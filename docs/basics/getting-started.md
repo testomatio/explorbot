@@ -58,6 +58,7 @@ That shorthand — `'provider/model-id'` — uses a provider package Explorbot s
 - `groq`
 - `mistral`
 - `openrouter`
+- `cloudflare`
 - `sambanova`
 
 The other style is explicit: install a Vercel AI SDK package (`npm i @ai-sdk/openai`) and build the client yourself. It works for the providers above too, and it is the only way to reach one that isn't bundled, a custom `baseURL`, or extra client options:

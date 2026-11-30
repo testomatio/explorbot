@@ -143,6 +143,7 @@
     "@types/pngjs": "^6.0.5",
     "@types/react": "^18.2.0",
     "@types/yargs": "^17.0.24",
+    "agents": "^0.34.1",
     "bunosh": "^0.4.0",
     "ink-testing-library": "^4.0.0",
     "langwatch": "^0.10.0",
@@ -163,5 +164,13 @@
     },
     "has-flag": "4.0.0",
     "supports-color": "7.2.0"
+  },
+  "peerDependencies": {
+    "agents": "^0.34.1"
+  },
+  "peerDependenciesMeta": {
+    "agents": {
+      "optional": true
+    }
   }
 }

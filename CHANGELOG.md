@@ -6,6 +6,14 @@
 - [Pilot] Every final verdict is checked against a fresh screenshot when a vision model is configured, not only a requested pass. A stop or a failed outcome can now be rejected with "continue" when the page shows the goal is reachable, and failed verdicts carry the screenshot in the report.
 - [Tester] A completing `record()` no longer asks Pilot for the verdict while other tools of the same step (such as `see()`) are still running; the verdict waits for the whole step, so the screenshot analysis is part of the evidence.
 - [Tester] A requested finish/stop review is honored before the stalled-execution check instead of being dropped and replaced by the generic final review.
+## 2026-11-30
+
+### Configuration
+- **`ai.recommendedModels: 'cloudflare'`** — Runs Explorbot on Cloudflare Workers AI through AI Gateway: `@cf/zai-org/glm-4.7-flash` reads pages, `@cf/deepseek-ai/deepseek-v4.1-flash-1017` reads screenshots and plans, and Cloudflare's `clef-flash` answers decision questions. Reads `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; `CLOUDFLARE_GATEWAY_ID` picks the gateway. Default gateway: `default`. Needs the `agents` package installed next to Explorbot (`npm i agents`).
+- **`ai.decisionModel: { provider: 'cloudflare', model: 'clef-flash' }`** — Cloudflare's clef decision models (`clef-flash`, `clef-omni`, `clef`) can answer Explorbot's yes/no and pick-one questions. Default: off unless `recommendedModels` is `cloudflare`.
+
+### Changes
+- With `CLOUDFLARE_API_TOKEN` set and no other provider key, Explorbot picks Cloudflare without a config file, and any role can name a Workers AI model as `cloudflare/@cf/author/model`.
 
 ## 2026-11-22
 

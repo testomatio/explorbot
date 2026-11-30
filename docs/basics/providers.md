@@ -316,11 +316,44 @@ Laguna XS is an agentic coding model — fast, cheap, and reliable at tool calli
 
 Keep `agenticModel` on another provider. Poolside's endpoint accepts `response_format: json_schema` but does not enforce it, so structured-output calls depend on the model volunteering valid JSON. Laguna XS usually does; Laguna S answers in prose instead, which makes it unusable for the Planner, Pilot, and Captain. Laguna S is also slow enough under page-sized prompts to hit Explorbot's request timeouts, so it is not a substitute for Laguna XS in the `model` role either.
 
+### Cloudflare
+
+Cloudflare serves its Workers AI models through [AI Gateway](https://developers.cloudflare.com/ai-gateway/). Explorbot reaches it with `createAI` from Cloudflare's `agents` package, which is not bundled — install it next to Explorbot:
+
+```bash
+npm i agents
+```
+
+Set the credentials and Explorbot picks the provider up:
+
+```bash
+export CLOUDFLARE_API_TOKEN=your-token      # Account › Workers AI › Read
+export CLOUDFLARE_ACCOUNT_ID=your-account-id
+export CLOUDFLARE_GATEWAY_ID=my-gateway     # optional, defaults to "default"
+```
+
+Use the recommended models with `ai: { recommendedModels: 'cloudflare' }`, or name one as `'cloudflare/@cf/author/model'`. The models set by `recommendedModels`:
+
+<!-- START provider:cloudflare -->
+```javascript
+export default {
+  ai: {
+    model: cloudflare('@cf/zai-org/glm-4.7-flash'),
+    visionModel: cloudflare('@cf/deepseek-ai/deepseek-v4.1-flash-1017'),
+    agenticModel: cloudflare('@cf/deepseek-ai/deepseek-v4.1-flash-1017'),
+    decisionModel: { provider: 'cloudflare', model: 'clef-flash' },
+  },
+};
+```
+<!-- END provider:cloudflare -->
+
+The decision model is Cloudflare's `clef-flash`, reached through the `@ai-sdk/typesafe-ai` provider (clef speaks Typesafe's System One API); `clef-omni` and `clef` are larger alternatives. Some Workers AI models need the Workers Paid plan or prepaid AI Gateway credits; the free plan includes 10,000 neurons a day. Cloudflare retires Workers AI models on short notice, so check the [model catalog](https://developers.cloudflare.com/workers-ai/models/) when a model starts returning a deprecation error.
+
 ## Decision Model
 
 A decision model is an optional fourth role. It does not generate text or call tools. It receives the current state and one closed question, and returns an answer with a probability. Explorbot uses it for narrow choices that would otherwise take a call to a larger model or a guess.
 
-Explorbot calls decision models through the Vercel AI SDK. It supports TypeSafe's Jev, reached through OpenRouter or through TypeSafe's API directly, OpenAI's Decisions API (`{ provider: 'openai', model: 'gpt-6-luna' }`) and Google's Gemini Decisions API (`{ provider: 'google', model: 'gemini-decision-1' }`). OpenRouter serves the OpenAI and Google models too, as `openai/gpt-6-luna-decisions` and `google/gemini-decision-1`.
+Explorbot calls decision models through the Vercel AI SDK. It supports TypeSafe's Jev, reached through OpenRouter or through TypeSafe's API directly, OpenAI's Decisions API (`{ provider: 'openai', model: 'gpt-6-luna' }`), Google's Gemini Decisions API (`{ provider: 'google', model: 'gemini-decision-1' }`) and Cloudflare's clef models (`{ provider: 'cloudflare', model: 'clef-flash' }`). OpenRouter serves the OpenAI and Google models too, as `openai/gpt-6-luna-decisions` and `google/gemini-decision-1`.
 
 ```javascript
 export default {
@@ -334,7 +367,7 @@ export default {
 
 | Option | Type | Description |
 |--------|------|-------------|
-| `provider` | `'openrouter' \| 'typesafe' \| 'openai' \| 'google'` | Authenticates with `OPENROUTER_API_KEY`, `TYPESAFE_API_KEY`, `OPENAI_API_KEY` or `GOOGLE_GENERATIVE_AI_API_KEY` |
+| `provider` | `'openrouter' \| 'typesafe' \| 'openai' \| 'google' \| 'cloudflare'` | Authenticates with `OPENROUTER_API_KEY`, `TYPESAFE_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY` or `CLOUDFLARE_API_TOKEN` (with `CLOUDFLARE_ACCOUNT_ID`) |
 | `model` | `string` | Model ID at that provider |
 | `tool` | `boolean` | Give Tester and Pilot a `judge` tool to ask their own questions. Default: `true` |
 | `direct` | `boolean` | Consult the model at Explorbot's built-in decision points. Default: `true` |
@@ -403,4 +436,6 @@ export ANTHROPIC_API_KEY=your-key-here
 export GOOGLE_API_KEY=your-key-here
 export MISTRAL_API_KEY=your-key-here
 export TYPESAFE_API_KEY=your-key-here
+export CLOUDFLARE_API_TOKEN=your-token-here
+export CLOUDFLARE_ACCOUNT_ID=your-account-id
 ```
