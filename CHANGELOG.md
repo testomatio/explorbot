@@ -29,6 +29,8 @@
 - **`explore.prefer`** — URL patterns (same grammar as knowledge `url:`) of pages `explore` and `freesail` go to first. Default: none; `--prefer` on the command line overrides it.
 - **`explore.maxDepth`** — Page levels below the start page that sub-page discovery may follow. Default: `3`.
 - **`ai.agents.scout.dirs`** — Entries may now be git repository URLs (`https://…/org/repo/tree/branch/path`, `git@…`), cloned under `output/scout/repos`.
+- **`ai.recommendedModels: 'cloudflare'`** — Runs Explorbot on Cloudflare Workers AI through AI Gateway: `@cf/zai-org/glm-4.7-flash` reads pages, `@cf/deepseek-ai/deepseek-v4.1-flash-1017` reads screenshots and plans, and Cloudflare's `clef-flash` answers decision questions. Reads `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; `CLOUDFLARE_GATEWAY_ID` picks the gateway. Default gateway: `default`. Needs the `agents` package installed next to Explorbot (`npm i agents`).
+- **`ai.decisionModel: { provider: 'cloudflare', model: 'clef-flash' }`** — Cloudflare's clef decision models (`clef-flash`, `clef-omni`, `clef`) can answer Explorbot's yes/no and pick-one questions. Default: off unless `recommendedModels` is `cloudflare`.
 
 ### Changes
 - [Planner] Sub-page discovery is recursive: pages found while testing a sub-page, and the links on every explored page, become candidates up to `explore.maxDepth` levels down. Before, only pages the start page's tests landed on were considered.
@@ -36,6 +38,14 @@
 - [Navigator] New `reach(pattern)` navigation: follows a link on the page that matches the pattern, otherwise plans the way there with the model, and verifies the arrival against the pattern.
 - [Planner] During sub-page discovery a page matching a preferred pattern is taken before the planner's own pick, even when it lies outside the start page's path.
 - [Docbot] `--prefer` reaches a page by pattern before crawling and documents it first, so its links are followed too; a pattern that cannot be reached is listed under `Skipped`.
+- With `CLOUDFLARE_API_TOKEN` set and no other provider key, Explorbot picks Cloudflare without a config file, and any role can name a Workers AI model as `cloudflare/@cf/author/model`.
+
+## 2026-11-29
+
+### Changes
+- [Pilot] Every final verdict is checked against a fresh screenshot when a vision model is configured, not only a requested pass. A stop or a failed outcome can now be rejected with "continue" when the page shows the goal is reachable, and failed verdicts carry the screenshot in the report.
+- [Tester] A completing `record()` no longer asks Pilot for the verdict while other tools of the same step (such as `see()`) are still running; the verdict waits for the whole step, so the screenshot analysis is part of the evidence.
+- [Tester] A requested finish/stop review is honored before the stalled-execution check instead of being dropped and replaced by the generic final review.
 
 ## 2026-11-22
 

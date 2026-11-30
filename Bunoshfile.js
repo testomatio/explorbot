@@ -16,7 +16,7 @@ import { SIGN_IN_OTP, startFixture } from './tests/regression/fixture/server.ts'
 import { parsePlansFromMarkdown } from './src/utils/test-plan-markdown.ts';
 import { htmlCombinedSnapshot, htmlTextSnapshot, minifyHtml } from './src/utils/html.js';
 import { analyzeDemoCandidates, createDemoVideo } from './.claude/skills/demo-video/demo-video.ts';
-import { EXPLORBOT_ENV_VARS } from './src/config.ts';
+import { ConfigParser, EXPLORBOT_ENV_VARS, PROVIDERS } from './src/config.ts';
 
 const { shell, writeToFile, task, stopOnFail, ai } = global.bunosh;
 
@@ -574,16 +574,23 @@ export async function regressionSmoke() {
 /**
  * Benchmark an AI model in one slot against the regression scenario.
  * Records per-request cost, tokens and latency; archives each run under tests/regression/.bench.
- * @param {string} [model] - OpenRouter model slug, e.g. inception/mercury-2.5
+ * Unswapped slots use the provider's models from models.json; with no model, all slots do.
+ * @param {string} [model] - Model id at the provider, e.g. inception/mercury-2.5 or @cf/zai-org/glm-4.7-flash
  * @param {object} options
  * @param {number} [options.runs=2] - Runs per model
  * @param {string} [options.slot=base] - Slot to swap: base|agentic|vision
+ * @param {string} [options.provider=openrouter] - Provider from models.json, e.g. openrouter, cloudflare
  * @param {string} [options.variant=native] - Widget variant: native|aria|plain|random
  * @param {number} [options.seed=42] - RNG seed for the random variant
  */
-export async function benchModel(model = '', options = { runs: 2, slot: 'base', variant: 'native', seed: 42 }) {
-  if (!(await requireKey())) return;
-  const slug = model || (await ask('Which OpenRouter model slug?'));
+export async function benchModel(model = '', options = { runs: 2, slot: 'base', provider: 'openrouter', variant: 'native', seed: 42 }) {
+  const provider = options.provider || 'openrouter';
+  if (!(await requireKey(provider))) return;
+  const slug = model || ConfigParser.recommendedModels()[provider]?.model;
+  if (!slug) {
+    yell(`No model given and no recommended model for "${provider}"`);
+    return;
+  }
   const variant = validateVariant(options.variant);
   if (!variant) return;
   const slotVar = SLOT_ENV[options.slot || 'base'];
@@ -593,14 +600,16 @@ export async function benchModel(model = '', options = { runs: 2, slot: 'base', 
   }
   const seed = Number(options.seed) || 42;
   const runs = Number(options.runs) || 2;
-  const label = `${slug} (${options.slot || 'base'})`;
+  let label = `${slug} (${options.slot || 'base'})`;
+  if (!model) label = `${provider} recommended`;
+  process.env.BENCH_PROVIDER = provider;
   mkdirSync(BENCH, { recursive: true });
 
   for (let run = 1; run <= runs; run++) {
     const dir = join(BENCH, `${benchSlug(label)}-${run}`);
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
-    process.env[slotVar] = `openrouter/${slug}`;
+    if (model) process.env[slotVar] = `${provider}/${slug}`;
     process.env.USAGE_FILE = join(dir, 'usage.jsonl');
     say(`Benchmarking ${label} — run ${run}/${runs} (${variant})`);
 
@@ -613,10 +622,11 @@ export async function benchModel(model = '', options = { runs: 2, slot: 'base', 
 
     const runDir = join(RUNS, dirName('basic', variant, seed));
     if (existsSync(runDir)) cpSync(runDir, join(dir, 'run'), { recursive: true });
-    writeFileSync(join(dir, 'meta.json'), JSON.stringify({ model: slug, label, slot: options.slot || 'base', run, variant, seed, tree: treeAfter, treeStable: treeBefore === treeAfter, passed: record.passed, durationSec: record.durationSec, details: record.details }, null, 2));
+    writeFileSync(join(dir, 'meta.json'), JSON.stringify({ model: slug, provider, label, slot: options.slot || 'base', run, variant, seed, tree: treeAfter, treeStable: treeBefore === treeAfter, passed: record.passed, durationSec: record.durationSec, details: record.details }, null, 2));
   }
 
   delete process.env[slotVar];
+  delete process.env.BENCH_PROVIDER;
   delete process.env.USAGE_FILE;
   await benchReport();
 }
@@ -862,9 +872,14 @@ async function gate(name, passed, failureMessage) {
   });
 }
 
-async function requireKey() {
-  const present = Boolean(process.env.OPENROUTER_API_KEY);
-  await gate('OPENROUTER_API_KEY present', present, 'OPENROUTER_API_KEY is not set');
+async function requireKey(provider = 'openrouter') {
+  const envKey = PROVIDERS[provider]?.envKey;
+  if (!envKey) {
+    yell(`Unknown provider "${provider}". Use one of: ${Object.keys(PROVIDERS).join(', ')}`);
+    return false;
+  }
+  const present = Boolean(process.env[envKey]);
+  await gate(`${envKey} present`, present, `${envKey} is not set`);
   return present;
 }
 

@@ -6,6 +6,7 @@ function buildTester(pilot: any): any {
     pilot,
     pendingReview: '',
     getCurrentState: () => ({ url: '/items' }),
+    stateManager: { getCurrentState: () => ({}) },
   });
 }
 
@@ -15,6 +16,7 @@ function buildTask(): any {
     startUrl: '/',
     notes: [] as string[],
     getVisitedUrls: () => [],
+    isComplete: () => true,
     addNote(note: string) {
       this.notes.push(note);
     },
@@ -69,5 +71,23 @@ describe('Tester defers the Pilot verdict', () => {
     await tools.finish.execute({ verify: 'Item Foo is visible in the list' });
 
     expect(task.hasFinished).toBe(true);
+  });
+
+  it('does not review a completing record while the tool batch is still running', async () => {
+    let reviewed = false;
+    const tester = buildTester({
+      reviewCompletion: async () => {
+        reviewed = true;
+      },
+    });
+    const task = buildTask();
+
+    const tools = tester.createTestFlowTools(task, { url: '/items' }, {});
+    const result = await tools.record.execute({ notes: ['Item Foo is not visible in the list'], status: 'fail' });
+
+    expect(reviewed).toBe(false);
+    expect(tester.pendingReview).toBe('completion');
+    expect(result.success).toBe(true);
+    expect(task.hasFinished).toBe(false);
   });
 });

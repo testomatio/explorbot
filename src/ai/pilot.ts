@@ -119,7 +119,7 @@ export class Pilot implements Agent {
 
     let visualAnalysis = '';
     let screenshotState: ActionResult | null = null;
-    if (type === 'finish' && this.provider.hasVision()) {
+    if (this.provider.hasVision()) {
       try {
         screenshotState = await this.explorer.capture({ screenshot: true });
         if (screenshotState.screenshot) {

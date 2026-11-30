@@ -375,6 +375,15 @@ export class Tester extends TaskAgent implements Agent {
               });
           }
 
+          if (this.pendingReview && this.pilot) {
+            const reviewed = this.pendingReview;
+            this.pendingReview = '';
+            const reviewState = this.getCurrentState();
+            if (reviewed === 'finish') await this.pilot.reviewFinish(task, reviewState, conversation, this.navigator);
+            if (reviewed === 'stop') await this.pilot.reviewStop(task, reviewState, conversation);
+            if (reviewed === 'completion') await this.pilot.reviewCompletion(task, reviewState, conversation, this.navigator);
+          }
+
           if (this.shouldStopForStalledExecution(task, currentState, result?.toolExecutions || [])) {
             stop();
             return;
@@ -396,14 +405,6 @@ export class Tester extends TaskAgent implements Agent {
                 ${task.expected.map((expectation) => `- ${expectation}`).join('\n')}
             `);
             }
-          }
-
-          if (this.pendingReview && this.pilot) {
-            const reviewed = this.pendingReview;
-            this.pendingReview = '';
-            const reviewState = this.getCurrentState();
-            if (reviewed === 'finish') await this.pilot.reviewFinish(task, reviewState, conversation, this.navigator);
-            if (reviewed === 'stop') await this.pilot.reviewStop(task, reviewState, conversation);
           }
 
           if (task.hasFinished) {
@@ -1158,8 +1159,7 @@ export class Tester extends TaskAgent implements Agent {
 
           if (input.status !== null && task.isComplete()) {
             if (this.pilot) {
-              const currentState = this.getCurrentState();
-              await this.pilot.reviewCompletion(task, currentState, conversation, this.navigator);
+              this.pendingReview = 'completion';
             } else {
               const hasPassed = task.hasAchievedAny();
               task.finish(hasPassed ? TestResult.PASSED : TestResult.FAILED);
