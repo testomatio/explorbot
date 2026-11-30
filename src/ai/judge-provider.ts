@@ -1,5 +1,5 @@
 import { type Experimental_DecisionQuestion, experimental_decide } from 'ai';
-import { PROVIDERS } from '../config.js';
+import { PROVIDERS, cloudflareSettings } from '../config.js';
 import { Observability } from '../observability.ts';
 import { redactSecrets } from '../utils/secrets.ts';
 
@@ -52,10 +52,27 @@ export class JudgeProvider {
       case 'openai':
       case 'google':
         return { keyName: PROVIDERS[provider].envKey, load: async (model) => ((await PROVIDERS[provider].load()) as any).decisionModel(model) };
+      case 'cloudflare':
+        return { keyName: PROVIDERS.cloudflare.envKey, load: cloudflareDecisionModel };
       default:
-        throw new Error(`Unknown decision model provider "${provider}" — use "openrouter", "typesafe", "openai" or "google"`);
+        throw new Error(`Unknown decision model provider "${provider}" — use "openrouter", "typesafe", "openai", "google" or "cloudflare"`);
     }
   }
+}
+
+async function cloudflareDecisionModel(model: string) {
+  const { accountId, apiToken, gateway } = cloudflareSettings();
+  const runUrl = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/@cf/cloudflare/${model}`;
+  const { createTypeSafeAi } = await import('@ai-sdk/typesafe-ai');
+  return createTypeSafeAi({
+    apiKey: apiToken,
+    headers: { 'cf-aig-gateway-id': gateway },
+    fetch: async (_url, init) => {
+      const response = await fetch(runUrl, init);
+      const body = await response.json();
+      return new Response(JSON.stringify(body.result || body), { status: response.status, headers: { 'content-type': 'application/json' } });
+    },
+  }).decisionModel(model);
 }
 
 export interface ProviderDecision {
