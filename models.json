@@ -35,5 +35,11 @@
     "visionModel": "gemini-3.1-flash-lite",
     "agenticModel": "gemini-3.5-flash",
     "decisionModel": "gemini-decision-1"
+  },
+  "cloudflare": {
+    "model": "@cf/zai-org/glm-4.7-flash",
+    "visionModel": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+    "agenticModel": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+    "decisionModel": "clef-flash"
   }
 }

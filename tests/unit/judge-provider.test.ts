@@ -3,7 +3,7 @@ import { Experimental_DecisionMockModelV4 } from 'ai/test';
 import { JudgeProvider } from '../../src/ai/judge-provider.ts';
 import { Observability } from '../../src/observability.ts';
 
-const KEYS = ['OPENROUTER_API_KEY', 'TYPESAFE_API_KEY', 'OPENAI_API_KEY', 'GOOGLE_GENERATIVE_AI_API_KEY'];
+const KEYS = ['OPENROUTER_API_KEY', 'TYPESAFE_API_KEY', 'OPENAI_API_KEY', 'GOOGLE_GENERATIVE_AI_API_KEY', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'];
 let saved: Record<string, string | undefined> = {};
 
 beforeEach(() => {
@@ -33,7 +33,7 @@ function capturing(provider: JudgeProvider, answer: any = { type: 'boolean', pro
 
 describe('JudgeProvider models', () => {
   it('builds a decision model from each supported provider', async () => {
-    const models = { openrouter: 'typesafe/jev-1.13', typesafe: 'jev-latest', openai: 'gpt-6-luna', google: 'gemini-decision-1' };
+    const models = { openrouter: 'typesafe/jev-1.13', typesafe: 'jev-latest', openai: 'gpt-6-luna', google: 'gemini-decision-1', cloudflare: 'clef-flash' };
     for (const [name, id] of Object.entries(models)) {
       const provider = new JudgeProvider(name, id);
       const model = await (provider as any).load(id);
@@ -95,6 +95,19 @@ describe('JudgeProvider.decide', () => {
     const bare = new JudgeProvider('openrouter', 'm');
     capturing(bare, { type: 'choice', choice: '0' });
     await expect(bare.decide({}, 'Which tab?', ['Details', 'History'])).rejects.toThrow('malformed_body');
+  });
+
+  it('asks Cloudflare clef through the Workers AI run endpoint and unwraps its result', async () => {
+    const calls: { url: string; body: any }[] = [];
+    const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((async (url: string, init: RequestInit) => {
+      calls.push({ url: String(url), body: JSON.parse(String(init.body)) });
+      return new Response(JSON.stringify({ result: { model: 'clef-flash', answers: { q: { type: 'noul', noul: 0.93 } }, usage: { input_tokens: 10, output_tokens: 0 } }, success: true }));
+    }) as any);
+    const answer = await new JudgeProvider('cloudflare', 'clef-flash').decide({ page: 'x' }, 'Was it created?');
+    fetchSpy.mockRestore();
+    expect(calls[0].url).toBe(`https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/ai/run/@cf/cloudflare/clef-flash`);
+    expect(calls[0].body).toMatchObject({ model: 'clef-flash', state: { page: 'x' }, questions: { q: { type: 'noul', instructions: 'Was it created?' } } });
+    expect(answer).toEqual({ value: 'yes', probability: 0.93 });
   });
 
   it('makes one attempt and aborts a request that outlives the timeout', async () => {
