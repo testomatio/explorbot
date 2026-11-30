@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'bun:test';
 import { ConfigParser } from '../../src/config';
 import { normalizeUrl } from '../../src/state-manager';
-import { extractStatePath, generalizeSegment, generalizeUrl, hasDynamicUrlSegment, isDynamicSegment, isSameHostFamily, isSamePageFamily, matchesNavigationUrl, matchesUrl } from '../../src/utils/url-matcher';
+import { extractStatePath, generalizeSegment, generalizeUrl, hasDynamicUrlSegment, isDynamicSegment, isSameHostFamily, isSamePageFamily, matchesAnyPattern, matchesNavigationUrl, matchesUrl } from '../../src/utils/url-matcher';
 
 describe('url-matcher', () => {
   beforeEach(() => {
@@ -248,6 +248,31 @@ describe('url-matcher', () => {
 
     it('requires the exact record when one was named', () => {
       expect(matchesNavigationUrl('/#/orders/01ARZ3NDEKTSV4RRFFQ69G5FAV', '/#/orders/01BX5ZZKBKACTAV9WEVGEMMVRZ')).toBe(false);
+    });
+
+    it('accepts any page covered by a wildcard pattern', () => {
+      expect(matchesNavigationUrl('/runs/*/launch', '/runs/8f2c1e/launch')).toBe(true);
+      expect(matchesNavigationUrl('/runs/*/launch', '/runs/8f2c1e')).toBe(false);
+      expect(matchesNavigationUrl('**/launch', '/projects/demo/runs/8f2c1e/launch')).toBe(true);
+      expect(matchesNavigationUrl('/launch/*', '/launch/8f2c1e?tab=2')).toBe(true);
+    });
+
+    it('accepts any page covered by a regex pattern', () => {
+      expect(matchesNavigationUrl('^/projects/[^/]+/runs/[^/]+/launch$', '/projects/demo/runs/8f2c1e/launch')).toBe(true);
+      expect(matchesNavigationUrl('^/projects/[^/]+/runs/[^/]+/launch$', '/projects/demo/runs')).toBe(false);
+    });
+  });
+
+  describe('matchesAnyPattern', () => {
+    it('matches a slash-less normalized URL against a leading-slash pattern', () => {
+      expect(matchesAnyPattern(['/launch/*'], 'launch/8f2c1e')).toBe(true);
+      expect(matchesAnyPattern(['**/launch'], 'runs/8f2c1e/launch')).toBe(true);
+      expect(matchesAnyPattern(['/launch/*', '/settings'], 'https://app.test/settings')).toBe(true);
+    });
+
+    it('matches nothing without patterns', () => {
+      expect(matchesAnyPattern([], '/launch/8f2c1e')).toBe(false);
+      expect(matchesAnyPattern(['/launch/*'], '/runs')).toBe(false);
     });
   });
 

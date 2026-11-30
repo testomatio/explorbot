@@ -6,7 +6,7 @@ import { tag } from '../utils/logger.js';
 import { loop } from '../utils/loop.js';
 import { UrlFilter } from '../utils/url-filter.ts';
 import { BaseCommand } from './base-command.js';
-import { DEADLINE_RESERVE_MS, DEADLINE_TEST_ALLOWANCE_MS, ExploreCommand } from './explore-command.js';
+import { DEADLINE_RESERVE_MS, DEADLINE_TEST_ALLOWANCE_MS, ExploreCommand, splitPatterns } from './explore-command.js';
 
 export class FreesailCommand extends BaseCommand {
   name = 'freesail';
@@ -20,6 +20,7 @@ export class FreesailCommand extends BaseCommand {
     { flags: '--max-tests <number>', description: 'Maximum number of tests to run' },
     { flags: '--max-duration <number>', description: 'Wall-clock budget in minutes for the whole run' },
     { flags: '--url-filter <spec>', description: 'Pick pages to explore: keys filter|exclude|limit, e.g. "filter:/admin/*;exclude:/admin/logs/*;limit:20"' },
+    { flags: '--prefer <patterns>', description: 'URL patterns of pages to steer toward first (comma-separated), e.g. "**/launch"' },
   ];
 
   async execute(args: string): Promise<void> {
@@ -30,6 +31,7 @@ export class FreesailCommand extends BaseCommand {
     if (opts.shallow) strategy = 'shallow';
     const scope = opts.scope as string | undefined;
     const urlFilter = new UrlFilter(opts.urlFilter as string | undefined);
+    const prefer = splitPatterns(opts.prefer as string | undefined);
     const maxTests = opts.maxTests ? Number.parseInt(opts.maxTests as string, 10) : undefined;
     const maxDuration = opts.maxDuration ? Number.parseInt(opts.maxDuration as string, 10) : undefined;
     let hardDeadlineAt: number | undefined;
@@ -69,7 +71,7 @@ export class FreesailCommand extends BaseCommand {
 
         const navigator = this.explorBot.agentNavigator();
         const visitedUrls = stateManager.getAllVisitedUrls();
-        const suggestion = await navigator.freeSail({ strategy, scope, visitedUrls, urlFilter });
+        const suggestion = await navigator.freeSail({ strategy, scope, visitedUrls, urlFilter, prefer });
         if (!suggestion) {
           tag('info').log('No navigation suggestion available');
           ctx.stop();

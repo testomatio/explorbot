@@ -258,6 +258,10 @@ interface ExplorbotConfig {
     maxReadLines?: number;
     disabled?: boolean;
   };
+  explore?: {
+    prefer?: string[];
+    maxDepth?: number;
+  };
   reporter?: ReporterConfig;
   api?: ApiConfig;
   stepsFile?: string;

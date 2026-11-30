@@ -1,5 +1,42 @@
 # Changelog
 
+## 2026-11-30
+
+### New CLI Options
+- **`--docs <source>`** — Documentation for the Scout agent: a markdown directory or a git repository URL such as `https://github.com/org/repo/tree/main/wiki` (repeatable). Repositories are cloned under `output/scout/repos`, refreshed once a day, and only the named sub-path is searched.
+  ```bash
+  explorbot explore / --docs https://github.com/testomatio/doc-map/tree/main/wiki
+  ```
+- **`explore --prefer <patterns>`** — Name deep pages by URL pattern instead of by URL; Explorbot navigates to a matching page by itself and tests it before the start page. Use it for pages several clicks away whose URL holds a dynamic id.
+  ```bash
+  explorbot explore / --prefer "**/launch"
+  explorbot explore / --prefer "**/launch,/settings/*"
+  ```
+- **`explore --max-depth <levels>`** — How many page levels below the start page sub-page discovery may follow. Default: `3`.
+  ```bash
+  explorbot explore / --max-depth 5
+  ```
+- **`freesail --prefer <patterns>`** — Steer the roam toward pages matching the patterns while none has been visited.
+  ```bash
+  explorbot freesail --prefer "**/launch"
+  ```
+- **`docs collect --prefer <patterns>`** — Deep pages to document first; Docbot navigates to a matching page by itself and documents it before the crawl.
+  ```bash
+  explorbot docs collect / --prefer "**/launch"
+  ```
+
+### Configuration
+- **`explore.prefer`** — URL patterns (same grammar as knowledge `url:`) of pages `explore` and `freesail` go to first. Default: none; `--prefer` on the command line overrides it.
+- **`explore.maxDepth`** — Page levels below the start page that sub-page discovery may follow. Default: `3`.
+- **`ai.agents.scout.dirs`** — Entries may now be git repository URLs (`https://…/org/repo/tree/branch/path`, `git@…`), cloned under `output/scout/repos`.
+
+### Changes
+- [Planner] Sub-page discovery is recursive: pages found while testing a sub-page, and the links on every explored page, become candidates up to `explore.maxDepth` levels down. Before, only pages the start page's tests landed on were considered.
+- [Planner] Scenarios carry a priority again (`critical` … `low`, by business value), and pending tests run critical first so a test budget goes to the most valuable scenarios. An unknown priority in a plan file falls back to `normal`.
+- [Navigator] New `reach(pattern)` navigation: follows a link on the page that matches the pattern, otherwise plans the way there with the model, and verifies the arrival against the pattern.
+- [Planner] During sub-page discovery a page matching a preferred pattern is taken before the planner's own pick, even when it lies outside the start page's path.
+- [Docbot] `--prefer` reaches a page by pattern before crawling and documents it first, so its links are followed too; a pattern that cannot be reached is listed under `Skipped`.
+
 ## 2026-11-22
 
 ### New Commands

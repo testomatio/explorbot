@@ -1,9 +1,11 @@
 import figureSet from 'figures';
+import type { Planner } from '../ai/planner.js';
 import { getStyles } from '../ai/planner/styles.js';
+import type { PageLink, SubPageCandidate } from '../ai/planner/subpages.js';
 import { outputPath } from '../config.js';
 import { normalizeUrl } from '../state-manager.js';
 import { Stats } from '../stats.js';
-import { type Plan, type Test, TestResult } from '../test-plan.js';
+import { PRIORITY_ORDER, type Plan, type Test, TestResult } from '../test-plan.js';
 import { browserErrorMessage } from '../utils/browser-errors.ts';
 import { getCliName } from '../utils/cli-name.ts';
 import { BlockedError, ErrorPageError, getStateErrorPageError } from '../utils/error-page.ts';
@@ -13,12 +15,13 @@ import { keepSiteUrls, readSitemap } from '../utils/sitemap.ts';
 import { parseSpecPairs } from '../utils/spec.ts';
 import { safeFilename } from '../utils/strings.ts';
 import { UrlFilter } from '../utils/url-filter.ts';
+import { extractStatePath, isSameHostFamily, matchesAnyPattern } from '../utils/url-matcher.ts';
 import { type ArgumentCompletion, BaseCommand, type Suggestion } from './base-command.js';
 import { PlanCommand } from './plan-command.js';
 
 const MAX_SUB_PAGE_ATTEMPTS = 30;
 const MAX_BLOCKED_PAGES = 3;
-const PRIORITY_ORDER: Record<string, number> = { critical: 0, important: 1, high: 2, normal: 3, low: 4 };
+const DEFAULT_MAX_DEPTH = 3;
 export const DEADLINE_RESERVE_MS = 3 * 60_000;
 export const DEADLINE_TEST_ALLOWANCE_MS = 5 * 60_000;
 
@@ -33,6 +36,8 @@ export class ExploreCommand extends BaseCommand {
     { flags: '--dry-run', description: 'Mark picked tests as skipped without executing or generating new ones' },
     { flags: '--sitemap <source>', description: 'Explore every page listed in a sitemap (file path, URL, or - for stdin) instead of discovering sub-pages' },
     { flags: '--url-filter <spec>', description: 'Pick pages to explore: keys filter|exclude|limit, plus sort:priority|lastmod for a sitemap, e.g. "filter:/admin/*;exclude:/admin/logs/*;limit:20"' },
+    { flags: '--prefer <patterns>', description: 'URL patterns of deep pages to explore first (comma-separated), e.g. "**/launch,/settings/*"; Explorbot navigates to a matching page by itself' },
+    { flags: '--max-depth <number>', description: 'How many page levels below the start page sub-page discovery may follow, counting both pages tests land on and links on explored pages. Default: 3' },
   ];
   suggestions: Suggestion[] = [
     { command: 'navigate <page>', hint: 'go to another page' },
@@ -46,12 +51,16 @@ export class ExploreCommand extends BaseCommand {
   dryRun = false;
   sitemapUrls?: string[];
   urlFilter = new UrlFilter();
+  prefer: string[] = [];
+  maxDepth = DEFAULT_MAX_DEPTH;
   private testsRun = 0;
   private deadlineLogged = false;
   private completedPlans: Plan[] = [];
   private failedSubPages = new Set<string>();
   private oldTestRefs = new Set<Test>();
   private priorityFilter?: Set<string>;
+  private pageLinks: PageLink[] = [];
+  private pageDepths = new Map<string, number>();
 
   private getCurrentPageUrl(): string | undefined {
     const state = this.explorBot.stateManager().getCurrentState();
@@ -82,10 +91,15 @@ export class ExploreCommand extends BaseCommand {
     const cfg = this.parseConfigure(opts.configure as string | undefined);
     if (cfg.priorities) this.priorityFilter = new Set(cfg.priorities);
     if (opts.dryRun) this.dryRun = true;
+    if (opts.prefer) this.prefer = splitPatterns(opts.prefer as string);
+    if (!this.prefer.length) this.prefer = [...(this.explorBot.getConfig().explore?.prefer ?? [])];
+    if (opts.maxDepth) this.maxDepth = Number.parseInt(opts.maxDepth as string, 10);
+    else if (this.maxDepth === DEFAULT_MAX_DEPTH) this.maxDepth = this.explorBot.getConfig().explore?.maxDepth ?? DEFAULT_MAX_DEPTH;
     if (this.dryRun) tag('info').log('Dry-run mode: planner runs to discover new tests; test execution is skipped');
     Stats.mode ??= 'explore';
     Stats.focus ??= feature;
     const mainUrl = this.getCurrentPageUrl();
+    if (mainUrl) this.pageDepths.set(normalizeUrl(mainUrl), 0);
     const startState = this.explorBot.stateManager().getCurrentState();
     const error = getStateErrorPageError(this.explorBot.stateManager().getCurrentState());
     if (error && !this.sitemapUrls) {
@@ -145,12 +159,14 @@ export class ExploreCommand extends BaseCommand {
   }
 
   private async runFreshMode(mainUrl: string | undefined, feature: string | undefined, styles?: string[]): Promise<void> {
+    await this.explorePreferredPages(mainUrl, styles);
     await this.runAllStyles(mainUrl, feature, undefined, styles);
     this.rememberCurrentPlan();
     const mainPlan = this.explorBot.getCurrentPlan();
     if (!mainPlan) return;
 
-    if (feature || this.isLimitReached()) return;
+    if (this.isLimitReached()) return;
+    if (feature) return;
 
     await this.discoverNewSubPages(mainPlan, mainUrl, styles, new Set());
   }
@@ -243,6 +259,8 @@ export class ExploreCommand extends BaseCommand {
 
     this.printPreview(`Picked old tests (${picked.length}):`, picked);
 
+    await this.explorePreferredPages(mainUrl, cfg.styles);
+
     let currentPlanRef: Plan | undefined;
     for (const test of picked) {
       if (this.isLimitReached()) break;
@@ -259,7 +277,10 @@ export class ExploreCommand extends BaseCommand {
 
     const subpagesMode = cfg.subpages || 'both';
 
-    if (mainUrl && !this.dryRun) await this.explorBot.visit(mainUrl);
+    if (mainUrl && !this.dryRun) {
+      await this.explorBot.visit(mainUrl);
+      this.rememberLinks(mainUrl);
+    }
     await this.replanAndRun(mainUrl, feature, mainPlan, cfg.styles);
 
     if (this.isLimitReached()) return;
@@ -290,6 +311,68 @@ export class ExploreCommand extends BaseCommand {
     }
   }
 
+  private async explorePreferredPages(mainUrl: string | undefined, styles: string[] | undefined): Promise<void> {
+    if (!this.prefer.length) return;
+    const navigator = this.explorBot.agentNavigator();
+    for (const pattern of this.prefer) {
+      if (this.isLimitReached()) return;
+      if (this.isPatternCovered(pattern)) continue;
+
+      const reached = await navigator.reach(pattern);
+      if (!reached.reached || !reached.url) {
+        tag('warning').log(`Could not reach a page matching ${pattern}: ${reached.reason || 'no path found'}`);
+        continue;
+      }
+      tag('info').log(`Exploring preferred page: ${reached.url} (${pattern})`);
+      this.pageDepths.set(normalizeUrl(reached.url), 1);
+      try {
+        await this.explorePage(reached.url, undefined, undefined, styles);
+      } catch (err) {
+        tag('warning').log(`Preferred page exploration failed: ${err instanceof Error ? err.message : err}`);
+      }
+      if (mainUrl && !this.dryRun) await this.explorBot.visit(mainUrl).catch((err) => tag('warning').log(`Could not return to ${mainUrl}: ${browserErrorMessage(err)}`));
+    }
+  }
+
+  private isPatternCovered(pattern: string): boolean {
+    const planner = this.explorBot.agentPlanner();
+    for (const url of this.explorBot.stateManager().getAllVisitedUrls()) {
+      if (matchesAnyPattern([pattern], url) && planner.findSimilarPlan(url)) return true;
+    }
+    return false;
+  }
+
+  private collectSubPageCandidates(planner: Planner, mainPlan: Plan, currentUrl: string): SubPageCandidate[] {
+    const seen = new Set<string>();
+    const collected: SubPageCandidate[] = [];
+    for (const plan of [mainPlan, ...this.completedPlans.filter((p) => p !== mainPlan)]) {
+      if (!plan.url) continue;
+      const opts = { prefer: this.prefer, links: this.pageLinks, depth: this.pageDepths.get(normalizeUrl(plan.url || '')) ?? 0 };
+      for (const candidate of planner.collectSubPageCandidates(plan, currentUrl, opts)) {
+        const norm = normalizeUrl(candidate.url);
+        if (seen.has(norm)) continue;
+        seen.add(norm);
+        collected.push(candidate);
+      }
+    }
+    return collected;
+  }
+
+  private rememberLinks(pageUrl: string): void {
+    const state = this.explorBot.stateManager().getCurrentState();
+    const depth = this.pageDepths.get(normalizeUrl(pageUrl)) ?? 0;
+    const baseUrl = this.explorBot.getConfig().playwright?.url || '';
+    const known = new Set(this.pageLinks.map((link) => link.url));
+    for (const link of state?.links || []) {
+      const url = extractStatePath(link.url);
+      if (!url.startsWith('/')) continue;
+      if (URL.parse(link.url) && !isSameHostFamily(link.url, baseUrl)) continue;
+      if (known.has(url)) continue;
+      known.add(url);
+      this.pageLinks.push({ url, title: link.title, depth });
+    }
+  }
+
   private async discoverNewSubPages(mainPlan: Plan, mainUrl: string | undefined, styles: string[] | undefined, knownUrls: Set<string>): Promise<void> {
     const planner = this.explorBot.agentPlanner();
     let attempts = 0;
@@ -297,17 +380,19 @@ export class ExploreCommand extends BaseCommand {
       attempts++;
       if (this.isLimitReached()) break;
 
-      const candidates = planner.collectSubPageCandidates(mainPlan, mainUrl || '/').filter((c) => {
+      const candidates = this.collectSubPageCandidates(planner, mainPlan, mainUrl || '/').filter((c) => {
         const norm = normalizeUrl(c.url);
-        return !this.failedSubPages.has(norm) && !knownUrls.has(norm) && this.urlFilter.allows(c.url);
+        return c.depth <= this.maxDepth && !this.failedSubPages.has(norm) && !knownUrls.has(norm) && this.urlFilter.allows(c.url);
       });
       if (candidates.length === 0) break;
 
-      const pick = await planner.pickNextSubPage(candidates);
+      const preferred = candidates.find((c) => matchesAnyPattern(this.prefer, c.url));
+      const pick = preferred ? { url: preferred.url, reason: `matches preferred pattern ${this.prefer.join(', ')}` } : await planner.pickNextSubPage(candidates);
       if (!pick) break;
       if (!this.urlFilter.admit(pick.url)) break;
 
       tag('info').log(`Exploring sub-page: ${pick.url} (${pick.reason})`);
+      this.pageDepths.set(normalizeUrl(pick.url), candidates.find((c) => c.url === pick.url)?.depth ?? 1);
       try {
         const explored = await this.explorePage(pick.url, undefined, mainPlan, styles);
         if (!explored) {
@@ -352,6 +437,7 @@ export class ExploreCommand extends BaseCommand {
   }
 
   private async runAllStyles(pageUrl?: string, feature?: string, parentPlan?: Plan, styles?: string[]): Promise<void> {
+    if (pageUrl) this.rememberLinks(pageUrl);
     const styleList = styles ?? Object.keys(getStyles());
     let fresh = true;
     for (const style of styleList) {
@@ -691,6 +777,18 @@ interface ConfigureSpec {
   subpages?: 'none' | 'same' | 'new' | 'both';
   pickBy?: 'priority' | 'random' | 'index';
   priorities?: string[];
+}
+
+export function splitPatterns(raw?: string): string[] {
+  if (!raw) return [];
+  return [
+    ...new Set(
+      raw
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    ),
+  ];
 }
 
 function parseRatio(s: string): number | null {
