@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-29
+
+### Changes
+- [Pilot] Every final verdict is checked against a fresh screenshot when a vision model is configured, not only a requested pass. A stop or a failed outcome can now be rejected with "continue" when the page shows the goal is reachable, and failed verdicts carry the screenshot in the report.
+- [Tester] A completing `record()` no longer asks Pilot for the verdict while other tools of the same step (such as `see()`) are still running; the verdict waits for the whole step, so the screenshot analysis is part of the evidence.
+- [Tester] A requested finish/stop review is honored before the stalled-execution check instead of being dropped and replaced by the generic final review.
 ## 2026-11-30
 
 ### Configuration
