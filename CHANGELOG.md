@@ -12,6 +12,45 @@
 - Each experience record now stores when it was added and when it was last used, as `<!-- added -->` and `<!-- used -->` comments under its heading. A record counts as used when an agent reads it, or when the same recipe is recorded again after it worked. The used date updates at most once a day.
 - Agents see how long ago each experience record was last used (`used 2 days ago`, `never used, added 9 days ago`), so they can prefer recipes that worked recently. `explorbot experience` shows the same.
 - AI compaction keeps the last-used date, so a used record does not get removed just because the compactor rewrote it.
+## 2026-11-29
+
+### Changes
+- [Pilot] Every final verdict is checked against a fresh screenshot when a vision model is configured, not only a requested pass. A stop or a failed outcome can now be rejected with "continue" when the page shows the goal is reachable, and failed verdicts carry the screenshot in the report.
+- [Tester] A completing `record()` no longer asks Pilot for the verdict while other tools of the same step (such as `see()`) are still running; the verdict waits for the whole step, so the screenshot analysis is part of the evidence.
+- [Tester] A requested finish/stop review is honored before the stalled-execution check instead of being dropped and replaced by the generic final review.
+## 2026-11-30
+
+### Configuration
+- **`ai.recommendedModels: 'cloudflare'`** — Runs Explorbot on Cloudflare Workers AI through AI Gateway: `@cf/zai-org/glm-4.7-flash` reads pages, `@cf/deepseek-ai/deepseek-v4.1-flash-1017` reads screenshots and plans, and Cloudflare's `clef-flash` answers decision questions. Reads `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; `CLOUDFLARE_GATEWAY_ID` picks the gateway. Default gateway: `default`. Needs the `agents` package installed next to Explorbot (`npm i agents`).
+- **`ai.decisionModel: { provider: 'cloudflare', model: 'clef-flash' }`** — Cloudflare's clef decision models (`clef-flash`, `clef-omni`, `clef`) can answer Explorbot's yes/no and pick-one questions. Default: off unless `recommendedModels` is `cloudflare`.
+
+### Changes
+- With `CLOUDFLARE_API_TOKEN` set and no other provider key, Explorbot picks Cloudflare without a config file, and any role can name a Workers AI model as `cloudflare/@cf/author/model`.
+
+## 2026-11-22
+
+### New Commands
+- **`prima status --purpose <text>`** — Show the current page, then every command run with that purpose, numbered, with its verdict, the first failed step and the hash to open it with `prima status <hash>`. The history prints even when no browser is open.
+  ```bash
+  prima status --purpose "checkout"
+  ```
+
+### Changes
+- [Prima] `check` and `do` open `### Result` with a `verdict:` line: PASSED, FAILED, or INCONCLUSIVE when the run settled nothing about the app, such as stopping before it finished, verifying no outcome, or a failed model call. The verdict is kept in the purpose log.
+- [Prima] `prima status <hash>` prints the full output of the earlier command again, with steps, outcomes and failure, not just the page.
+- [Prima] A console error raised during a `check` or `do` step is listed under that step. Only errors outside any step stay under page issues.
+- [Prima] While `--video` records a `check`, each step shows `@12.4s`, its offset into that command's `video.webm`, for cutting with `ffmpeg -ss`/`-to`.
+- [Prima] `--json` prints the result of any command as JSON instead of text.
+  ```bash
+  prima status 1a2b3c4 --json
+  ```
+- [Prima] `check` without `--expected` splits the scenario into the outcomes it asks to confirm and verifies each one separately.
+- [Prima] A state's aria file keeps its latest non-empty capture; a state never captured shows `aria: not captured`.
+- [Prima] `prima video` cuts by step. A `--video` recording keeps each browser step's time, with what the page logged and requested during it, and `video --list` numbers the steps of every command. `--steps` keeps chosen steps or a span in seconds, `--step-time` speeds up any step longer than the cap, and `--overlay` shows `console-errors`, `console-logs`, `network` or `network-errors` over the step they belong to and clears with the next one.
+  ```bash
+  prima video --purpose "checkout" --steps 0001=2-4 --steps 0003=@4.0-9.5 --step-time 1s --overlay console-errors --overlay network-errors
+  ```
+- [Prima] The prima skill explains what a video should show: the steps that prove a feature works, or the steps that lead to a defect, without automation trouble.
 
 ## 2026-11-19
 

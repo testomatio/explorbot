@@ -19,6 +19,17 @@ export const PROVIDERS: Record<string, ProviderInfo> = {
   groq: { envKey: 'GROQ_API_KEY', keyUrl: 'https://console.groq.com/keys', load: async () => (await import('@ai-sdk/groq')).createGroq() },
   mistral: { envKey: 'MISTRAL_API_KEY', keyUrl: 'https://console.mistral.ai/api-keys', load: async () => (await import('@ai-sdk/mistral')).createMistral() },
   openrouter: { envKey: 'OPENROUTER_API_KEY', keyUrl: 'https://openrouter.ai/keys', load: async () => (await import('@openrouter/ai-sdk-provider')).createOpenRouter() },
+  cloudflare: {
+    envKey: 'CLOUDFLARE_API_TOKEN',
+    keyUrl: 'https://dash.cloudflare.com/profile/api-tokens',
+    load: async () => {
+      const settings = cloudflareSettings();
+      const { createAI } = await import('agents/models/ai-sdk').catch(() => {
+        throw new Error('The Cloudflare provider needs the "agents" package: npm i agents');
+      });
+      return createAI(settings) as (modelId: string) => any;
+    },
+  },
   sambanova: { envKey: 'SAMBANOVA_API_KEY', keyUrl: 'https://cloud.sambanova.ai/apis', load: async () => (await import('sambanova-ai-provider')).createSambaNova() },
 };
 
@@ -1016,6 +1027,12 @@ export async function createModel(provider: string, modelId: string): Promise<an
   return (await info.load())(modelId);
 }
 
+export function cloudflareSettings(): CloudflareSettings {
+  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+  if (!accountId) throw new Error('CLOUDFLARE_ACCOUNT_ID is not set — the Cloudflare provider needs it alongside CLOUDFLARE_API_TOKEN');
+  return { accountId, apiToken: process.env.CLOUDFLARE_API_TOKEN || '', gateway: process.env.CLOUDFLARE_GATEWAY_ID || 'default' };
+}
+
 function screencastFromEnv(): boolean | ScreencastConfig | undefined {
   const raw = process.env.EXPLORBOT_SCREENCAST?.trim();
   if (!raw) return undefined;
@@ -1098,4 +1115,10 @@ interface EnvVar {
   secret?: boolean;
 }
 
-export type { ModelRole, EnvVar, ProviderInfo, ConfiguredModel };
+interface CloudflareSettings {
+  accountId: string;
+  apiToken: string;
+  gateway: string;
+}
+
+export type { ModelRole, EnvVar, ProviderInfo, ConfiguredModel, CloudflareSettings };
