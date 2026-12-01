@@ -268,6 +268,7 @@ interface ExplorbotConfig {
   experience?: {
     maxReadLines?: number;
     disabled?: boolean;
+    forgetUnusedAfterDays?: number | false;
   };
   explore?: {
     prefer?: string[];

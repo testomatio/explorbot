@@ -56,6 +56,12 @@
   prima status --purpose "checkout"
   ```
 
+### Configuration
+- **`experience.forgetUnusedAfterDays`** — The compactor removes experience records that were never used this many days after they were added. Defaults to 15. Set it to `0` or `false` to keep unused records.
+  ```js
+  experience: { forgetUnusedAfterDays: 30 }
+  ```
+
 ### Changes
 - [Prima] `check` and `do` open `### Result` with a `verdict:` line: PASSED, FAILED, or INCONCLUSIVE when the run settled nothing about the app, such as stopping before it finished, verifying no outcome, or a failed model call. The verdict is kept in the purpose log.
 - [Prima] `prima status <hash>` prints the full output of the earlier command again, with steps, outcomes and failure, not just the page.
@@ -72,6 +78,9 @@
   prima video --purpose "checkout" --steps 0001=2-4 --steps 0003=@4.0-9.5 --step-time 1s --overlay console-errors --overlay network-errors
   ```
 - [Prima] The prima skill explains what a video should show: the steps that prove a feature works, or the steps that lead to a defect, without automation trouble.
+- Each experience record now stores when it was added and when it was last used, as `<!-- added -->` and `<!-- used -->` comments under its heading. A record counts as used when an agent reads it, or when the same recipe is recorded again after it worked. The used date updates at most once a day.
+- Agents see how long ago each experience record was last used (`used 2 days ago`, `never used, added 9 days ago`), so they can prefer recipes that worked recently. `explorbot experience` shows the same.
+- AI compaction keeps the last-used date, so a used record does not get removed just because the compactor rewrote it.
 
 ## 2026-11-19
 
