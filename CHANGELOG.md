@@ -1,31 +1,52 @@
 # Changelog
 
-## 2026-11-22
+## 2026-11-30
 
-### Configuration
-- **`experience.forgetUnusedAfterDays`** — The compactor removes experience records that were never used this many days after they were added. Defaults to 15. Set it to `0` or `false` to keep unused records.
-  ```js
-  experience: { forgetUnusedAfterDays: 30 }
+### New CLI Options
+- **`--docs <source>`** — Documentation for the Scout agent: a markdown directory or a git repository URL such as `https://github.com/org/repo/tree/main/wiki` (repeatable). Repositories are cloned under `output/scout/repos`, refreshed once a day, and only the named sub-path is searched.
+  ```bash
+  explorbot explore / --docs https://github.com/testomatio/doc-map/tree/main/wiki
+  ```
+- **`explore --prefer <patterns>`** — Name deep pages by URL pattern instead of by URL; Explorbot navigates to a matching page by itself and tests it before the start page. Use it for pages several clicks away whose URL holds a dynamic id.
+  ```bash
+  explorbot explore / --prefer "**/launch"
+  explorbot explore / --prefer "**/launch,/settings/*"
+  ```
+- **`explore --max-depth <levels>`** — How many page levels below the start page sub-page discovery may follow. Default: `3`.
+  ```bash
+  explorbot explore / --max-depth 5
+  ```
+- **`freesail --prefer <patterns>`** — Steer the roam toward pages matching the patterns while none has been visited.
+  ```bash
+  explorbot freesail --prefer "**/launch"
+  ```
+- **`docs collect --prefer <patterns>`** — Deep pages to document first; Docbot navigates to a matching page by itself and documents it before the crawl.
+  ```bash
+  explorbot docs collect / --prefer "**/launch"
   ```
 
+### Configuration
+- **`explore.prefer`** — URL patterns (same grammar as knowledge `url:`) of pages `explore` and `freesail` go to first. Default: none; `--prefer` on the command line overrides it.
+- **`explore.maxDepth`** — Page levels below the start page that sub-page discovery may follow. Default: `3`.
+- **`ai.agents.scout.dirs`** — Entries may now be git repository URLs (`https://…/org/repo/tree/branch/path`, `git@…`), cloned under `output/scout/repos`.
+- **`ai.recommendedModels: 'cloudflare'`** — Runs Explorbot on Cloudflare Workers AI through AI Gateway: `@cf/zai-org/glm-4.7-flash` reads pages, `@cf/deepseek-ai/deepseek-v4.1-flash-1017` reads screenshots and plans, and Cloudflare's `clef-flash` answers decision questions. Reads `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; `CLOUDFLARE_GATEWAY_ID` picks the gateway. Default gateway: `default`. Needs the `agents` package installed next to Explorbot (`npm i agents`).
+- **`ai.decisionModel: { provider: 'cloudflare', model: 'clef-flash' }`** — Cloudflare's clef decision models (`clef-flash`, `clef-omni`, `clef`) can answer Explorbot's yes/no and pick-one questions. Default: off unless `recommendedModels` is `cloudflare`.
+
 ### Changes
-- Each experience record now stores when it was added and when it was last used, as `<!-- added -->` and `<!-- used -->` comments under its heading. A record counts as used when an agent reads it, or when the same recipe is recorded again after it worked. The used date updates at most once a day.
-- Agents see how long ago each experience record was last used (`used 2 days ago`, `never used, added 9 days ago`), so they can prefer recipes that worked recently. `explorbot experience` shows the same.
-- AI compaction keeps the last-used date, so a used record does not get removed just because the compactor rewrote it.
+- [Planner] Sub-page discovery is recursive: pages found while testing a sub-page, and the links on every explored page, become candidates up to `explore.maxDepth` levels down. Before, only pages the start page's tests landed on were considered.
+- [Planner] Scenarios carry a priority again (`critical` … `low`, by business value), and pending tests run critical first so a test budget goes to the most valuable scenarios. An unknown priority in a plan file falls back to `normal`.
+- [Navigator] New `reach(pattern)` navigation: follows a link on the page that matches the pattern, otherwise plans the way there with the model, and verifies the arrival against the pattern.
+- [Planner] During sub-page discovery a page matching a preferred pattern is taken before the planner's own pick, even when it lies outside the start page's path.
+- [Planner] Deep pages are remembered between runs: every page with a dynamic id that has a saved plan becomes a `--prefer` pattern for the next run, so a page reached once is reached again with a fresh id without configuration. `--sitemap` runs reach preferred pages before the listed ones.
+- [Docbot] `--prefer` reaches a page by pattern before crawling and documents it first, so its links are followed too; a pattern that cannot be reached is listed under `Skipped`.
+- With `CLOUDFLARE_API_TOKEN` set and no other provider key, Explorbot picks Cloudflare without a config file, and any role can name a Workers AI model as `cloudflare/@cf/author/model`.
+
 ## 2026-11-29
 
 ### Changes
 - [Pilot] Every final verdict is checked against a fresh screenshot when a vision model is configured, not only a requested pass. A stop or a failed outcome can now be rejected with "continue" when the page shows the goal is reachable, and failed verdicts carry the screenshot in the report.
 - [Tester] A completing `record()` no longer asks Pilot for the verdict while other tools of the same step (such as `see()`) are still running; the verdict waits for the whole step, so the screenshot analysis is part of the evidence.
 - [Tester] A requested finish/stop review is honored before the stalled-execution check instead of being dropped and replaced by the generic final review.
-## 2026-11-30
-
-### Configuration
-- **`ai.recommendedModels: 'cloudflare'`** — Runs Explorbot on Cloudflare Workers AI through AI Gateway: `@cf/zai-org/glm-4.7-flash` reads pages, `@cf/deepseek-ai/deepseek-v4.1-flash-1017` reads screenshots and plans, and Cloudflare's `clef-flash` answers decision questions. Reads `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; `CLOUDFLARE_GATEWAY_ID` picks the gateway. Default gateway: `default`. Needs the `agents` package installed next to Explorbot (`npm i agents`).
-- **`ai.decisionModel: { provider: 'cloudflare', model: 'clef-flash' }`** — Cloudflare's clef decision models (`clef-flash`, `clef-omni`, `clef`) can answer Explorbot's yes/no and pick-one questions. Default: off unless `recommendedModels` is `cloudflare`.
-
-### Changes
-- With `CLOUDFLARE_API_TOKEN` set and no other provider key, Explorbot picks Cloudflare without a config file, and any role can name a Workers AI model as `cloudflare/@cf/author/model`.
 
 ## 2026-11-22
 
@@ -33,6 +54,12 @@
 - **`prima status --purpose <text>`** — Show the current page, then every command run with that purpose, numbered, with its verdict, the first failed step and the hash to open it with `prima status <hash>`. The history prints even when no browser is open.
   ```bash
   prima status --purpose "checkout"
+  ```
+
+### Configuration
+- **`experience.forgetUnusedAfterDays`** — The compactor removes experience records that were never used this many days after they were added. Defaults to 15. Set it to `0` or `false` to keep unused records.
+  ```js
+  experience: { forgetUnusedAfterDays: 30 }
   ```
 
 ### Changes
@@ -51,6 +78,9 @@
   prima video --purpose "checkout" --steps 0001=2-4 --steps 0003=@4.0-9.5 --step-time 1s --overlay console-errors --overlay network-errors
   ```
 - [Prima] The prima skill explains what a video should show: the steps that prove a feature works, or the steps that lead to a defect, without automation trouble.
+- Each experience record now stores when it was added and when it was last used, as `<!-- added -->` and `<!-- used -->` comments under its heading. A record counts as used when an agent reads it, or when the same recipe is recorded again after it worked. The used date updates at most once a day.
+- Agents see how long ago each experience record was last used (`used 2 days ago`, `never used, added 9 days ago`), so they can prefer recipes that worked recently. `explorbot experience` shows the same.
+- AI compaction keeps the last-used date, so a used record does not get removed just because the compactor rewrote it.
 
 ## 2026-11-19
 
