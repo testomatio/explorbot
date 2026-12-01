@@ -1,6 +1,32 @@
 import { describe, expect, it } from 'bun:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Planner } from '../../src/ai/planner.ts';
+import { plannedPagePatterns } from '../../src/ai/planner/subpages.ts';
 import { Plan, Test } from '../../src/test-plan.ts';
+
+function planFile(url: string): string {
+  return ['<!-- suite -->', '# Plan', '', '<!-- test -->', '# Do something', '', '## Requirements', '', url, '', '## Steps', '* click', '', '## Expected', '* done', ''].join('\n');
+}
+
+describe('plannedPagePatterns', () => {
+  it('turns pages with dynamic ids from the saved plans into patterns, one per family', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'plans-'));
+    writeFileSync(join(dir, 'launch.md'), planFile('/projects/demo/launch/e9c595f1'));
+    writeFileSync(join(dir, 'launch-other-id.md'), planFile('/projects/demo/launch/01ARZ3NDEKTSV4RRFFQ69G5FAV'));
+    writeFileSync(join(dir, 'full-url.md'), planFile('https://app.test/projects/demo/runs/42'));
+    writeFileSync(join(dir, 'static.md'), planFile('/projects/demo/runs'));
+    writeFileSync(join(dir, 'notes.txt'), 'not a plan');
+
+    expect(plannedPagePatterns(dir).sort()).toEqual(['/projects/demo/launch/*', '/projects/demo/runs/*']);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('reads nothing when no plans were saved yet', () => {
+    expect(plannedPagePatterns(join(tmpdir(), 'no-such-plans-dir'))).toEqual([]);
+  });
+});
 
 function buildPlanner() {
   return Object.assign(Object.create(Planner.prototype), {

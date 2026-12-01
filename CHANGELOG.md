@@ -37,6 +37,7 @@
 - [Planner] Scenarios carry a priority again (`critical` … `low`, by business value), and pending tests run critical first so a test budget goes to the most valuable scenarios. An unknown priority in a plan file falls back to `normal`.
 - [Navigator] New `reach(pattern)` navigation: follows a link on the page that matches the pattern, otherwise plans the way there with the model, and verifies the arrival against the pattern.
 - [Planner] During sub-page discovery a page matching a preferred pattern is taken before the planner's own pick, even when it lies outside the start page's path.
+- [Planner] Deep pages are remembered between runs: every page with a dynamic id that has a saved plan becomes a `--prefer` pattern for the next run, so a page reached once is reached again with a fresh id without configuration. `--sitemap` runs reach preferred pages before the listed ones.
 - [Docbot] `--prefer` reaches a page by pattern before crawling and documents it first, so its links are followed too; a pattern that cannot be reached is listed under `Skipped`.
 - With `CLOUDFLARE_API_TOKEN` set and no other provider key, Explorbot picks Cloudflare without a config file, and any role can name a Workers AI model as `cloudflare/@cf/author/model`.
 

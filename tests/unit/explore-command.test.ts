@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { ExploreCommand, splitPatterns } from '../../src/commands/explore-command.ts';
 import { ConfigParser } from '../../src/config.ts';
 import type { ExplorBot } from '../../src/explorbot.ts';
@@ -150,6 +153,7 @@ describe('ExploreCommand picking algorithm (via dry-run execute)', () => {
   function setupCommand(plan: Plan, _configure: string, maxTests: number) {
     const explorBot = {
       getConfig: () => ({}),
+      getPlansDir: () => '__no_plans__',
       stateManager: () => ({ isPageBlocked: () => false, getBlockedPages: () => [], getCurrentState: () => ({ url: '/demo' }) }),
       generatePlanFilename: () => 'demo.md',
       loadPlans: () => [plan],
@@ -258,6 +262,7 @@ describe('ExploreCommand error page guard', () => {
     let saveCalled = 0;
     const explorBot = {
       getConfig: () => ({}),
+      getPlansDir: () => '__no_plans__',
       stateManager: () => ({
         isPageBlocked: () => false,
         getBlockedPages: () => [],
@@ -304,6 +309,7 @@ describe('ExploreCommand URL argument', () => {
     const visited: string[] = [];
     const explorBot = {
       getConfig: () => ({}),
+      getPlansDir: () => '__no_plans__',
       visit: async (url: string) => {
         visited.push(url);
       },
@@ -327,6 +333,7 @@ describe('ExploreCommand reporting survives a failed return to the main page', (
     let analysisCalled = false;
     const explorBot = {
       getConfig: () => ({}),
+      getPlansDir: () => '__no_plans__',
       stateManager: () => ({ isPageBlocked: () => false, getBlockedPages: () => [], getCurrentState: () => ({ url: '/live' }) }),
       generatePlanFilename: () => 'live.md',
       loadPlans: () => [fakePlan],
@@ -367,6 +374,7 @@ describe('ExploreCommand priority filter applies to NEW tests too', () => {
     let planCalled = 0;
     const explorBot = {
       getConfig: () => ({}),
+      getPlansDir: () => '__no_plans__',
       stateManager: () => ({ isPageBlocked: () => false, getBlockedPages: () => [], getCurrentState: () => ({ url: '/live' }) }),
       generatePlanFilename: () => 'live.md',
       loadPlans: () => [fakePlan],
@@ -410,6 +418,7 @@ describe('ExploreCommand max duration', () => {
     const counters = { plan: 0, test: 0, savePlans: 0, analysis: 0 };
     const explorBot = {
       getConfig: () => ({}),
+      getPlansDir: () => '__no_plans__',
       stateManager: () => ({ isPageBlocked: () => false, getBlockedPages: () => [], getCurrentState: () => ({ url: '/live' }) }),
       generatePlanFilename: () => 'live.md',
       loadPlans: () => [],
@@ -467,6 +476,7 @@ describe('ExploreCommand max duration', () => {
     let testerCalled = 0;
     const explorBot = {
       getConfig: () => ({}),
+      getPlansDir: () => '__no_plans__',
       stateManager: () => ({ isPageBlocked: () => false, getBlockedPages: () => [], getCurrentState: () => ({ url: '/live' }) }),
       generatePlanFilename: () => 'live.md',
       loadPlans: () => [fakePlan],
@@ -563,7 +573,7 @@ describe('ExploreCommand preferred pages', () => {
     expect(splitPatterns(undefined)).toEqual([]);
   });
 
-  function setup(opts: { reached: boolean; covered?: boolean; pick?: boolean; candidates?: { url: string; visitCount: number; depth: number }[] }) {
+  function setup(opts: { reached: boolean; covered?: boolean; pick?: boolean; plansDir?: string; candidates?: { url: string; visitCount: number; depth: number }[] }) {
     const visits: string[] = [];
     const reachedPatterns: string[] = [];
     const picks: unknown[] = [];
@@ -578,6 +588,7 @@ describe('ExploreCommand preferred pages', () => {
         getAllVisitedUrls: () => new Set(opts.covered ? ['runs/8f2c1e/launch'] : []),
       }),
       getConfig: () => ({}),
+      getPlansDir: () => opts.plansDir || '__no_plans__',
       generatePlanFilename: () => 'demo.md',
       agentPlanner: () => ({
         collectSubPageCandidates: () => opts.candidates || [],
@@ -717,5 +728,19 @@ describe('ExploreCommand preferred pages', () => {
     await cmd.execute('--prefer "**/launch,/settings/*"');
 
     expect(cmd.prefer).toEqual(['**/launch', '/settings/*']);
+  });
+
+  test('adds deep pages from the saved plans after the explicit ones, except a pattern the start page matches', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'plans-'));
+    const file = (url: string) => ['<!-- suite -->', '# P', '', '<!-- test -->', '# t', '', '## Requirements', '', url, '', '## Steps', '* click', '', '## Expected', '* ok', ''].join('\n');
+    writeFileSync(join(dir, 'launch.md'), file('/projects/demo/launch/e9c595f1'));
+    writeFileSync(join(dir, 'root.md'), file('/'));
+    const { cmd, reachedPatterns } = setup({ reached: false, plansDir: dir });
+
+    await cmd.execute('--prefer "**/launch"');
+
+    expect(cmd.prefer).toEqual(['**/launch', '/projects/demo/launch/*']);
+    expect(reachedPatterns).toEqual(['**/launch', '/projects/demo/launch/*']);
+    rmSync(dir, { recursive: true, force: true });
   });
 });

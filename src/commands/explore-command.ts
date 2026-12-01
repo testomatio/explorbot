@@ -1,7 +1,7 @@
 import figureSet from 'figures';
 import type { Planner } from '../ai/planner.js';
 import { getStyles } from '../ai/planner/styles.js';
-import type { PageLink, SubPageCandidate } from '../ai/planner/subpages.js';
+import { type PageLink, type SubPageCandidate, plannedPagePatterns } from '../ai/planner/subpages.js';
 import { outputPath } from '../config.js';
 import { normalizeUrl } from '../state-manager.js';
 import { Stats } from '../stats.js';
@@ -91,14 +91,15 @@ export class ExploreCommand extends BaseCommand {
     const cfg = this.parseConfigure(opts.configure as string | undefined);
     if (cfg.priorities) this.priorityFilter = new Set(cfg.priorities);
     if (opts.dryRun) this.dryRun = true;
-    if (opts.prefer) this.prefer = splitPatterns(opts.prefer as string);
-    if (!this.prefer.length) this.prefer = [...(this.explorBot.getConfig().explore?.prefer ?? [])];
     if (opts.maxDepth) this.maxDepth = Number.parseInt(opts.maxDepth as string, 10);
     else if (this.maxDepth === DEFAULT_MAX_DEPTH) this.maxDepth = this.explorBot.getConfig().explore?.maxDepth ?? DEFAULT_MAX_DEPTH;
     if (this.dryRun) tag('info').log('Dry-run mode: planner runs to discover new tests; test execution is skipped');
     Stats.mode ??= 'explore';
     Stats.focus ??= feature;
     const mainUrl = this.getCurrentPageUrl();
+    if (opts.prefer) this.prefer = splitPatterns(opts.prefer as string);
+    if (!this.prefer.length) this.prefer = [...(this.explorBot.getConfig().explore?.prefer ?? [])];
+    this.prefer = [...new Set([...this.prefer, ...this.rememberedPatterns(mainUrl)])];
     if (mainUrl) this.pageDepths.set(normalizeUrl(mainUrl), 0);
     const startState = this.explorBot.stateManager().getCurrentState();
     const error = getStateErrorPageError(this.explorBot.stateManager().getCurrentState());
@@ -174,6 +175,7 @@ export class ExploreCommand extends BaseCommand {
   private async runSitemapMode(sitemapUrls: string[], feature: string | undefined, styles?: string[]): Promise<void> {
     const urls = keepSiteUrls(sitemapUrls, this.explorBot.getConfig().playwright.url);
     tag('info').log(`Sitemap: ${urls.length} page(s) to explore`);
+    await this.explorePreferredPages(this.getCurrentPageUrl(), styles);
     for (const url of urls) {
       if (this.isLimitReached()) break;
       tag('info').log(`Exploring sitemap page: ${url}`);
@@ -340,6 +342,12 @@ export class ExploreCommand extends BaseCommand {
       if (matchesAnyPattern([pattern], url) && planner.findSimilarPlan(url)) return true;
     }
     return false;
+  }
+
+  private rememberedPatterns(mainUrl: string | undefined): string[] {
+    const patterns = plannedPagePatterns(this.explorBot.getPlansDir()).filter((pattern) => !matchesAnyPattern([pattern], mainUrl || ''));
+    if (patterns.length) tag('info').log(`Deep pages remembered from earlier runs: ${patterns.join(', ')}`);
+    return patterns;
   }
 
   private collectSubPageCandidates(planner: Planner, mainPlan: Plan, currentUrl: string): SubPageCandidate[] {

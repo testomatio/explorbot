@@ -296,7 +296,9 @@ npx explorbot explore / --prefer "**/launch"
 npx explorbot explore / --prefer "**/launch,/settings/*"
 ```
 
-For each pattern not covered by a plan, Explorbot navigates to a matching page before testing the start page: it follows a link on the current page when one fits, otherwise the Navigator plans the way there, starting whatever flow opens the page. The page is then tested with every planning style, Explorbot returns to the start page and continues there with the remaining budget; during sub-page discovery any page matching a pattern is also taken before the planner's own pick. Patterns use the same grammar as knowledge `url:` ([URL Patterns](../workflow/knowledge.md#url-patterns)); the same list can be set once as `explore.prefer` in the config file.
+For each pattern not covered by a plan, Explorbot navigates to a matching page before testing the start page: it follows a link on the current page when one fits, otherwise the Navigator plans the way there, starting whatever flow opens the page. The page is then tested with every planning style, Explorbot returns to the start page and continues there with the remaining budget; during sub-page discovery any page matching a pattern is also taken before the planner's own pick. Explorbot also remembers on its own: every page with a dynamic id that has a saved plan under `output/plans` becomes a pattern for the next run, so a deep page reached once is reached again — with a fresh id — without passing `--prefer`. Static pages are not remembered; discovery finds them through links. Patterns from `--prefer` come first, and the remembered list is printed at the start of the run. In `--sitemap` mode the preferred pages are reached before the listed ones.
+
+Patterns use the same grammar as knowledge `url:` ([URL Patterns](../workflow/knowledge.md#url-patterns)); the same list can be set once as `explore.prefer` in the config file.
 
 #### `--configure <spec>` — reuse, ratio, filters
 

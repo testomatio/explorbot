@@ -1,13 +1,34 @@
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import dedent from 'dedent';
 import { z } from 'zod';
 import { normalizeUrl } from '../../state-manager.ts';
 import type { StateManager } from '../../state-manager.ts';
 import type { Plan } from '../../test-plan.ts';
-import { isSamePageFamily, matchesAnyPattern } from '../../utils/url-matcher.ts';
+import { parsePlansFromMarkdown } from '../../utils/test-plan-markdown.ts';
+import { extractStatePath, generalizeUrl, hasDynamicUrlSegment, isSamePageFamily, matchesAnyPattern } from '../../utils/url-matcher.ts';
 import type { Provider } from '../provider.ts';
 import type { Constructor } from '../researcher/mixin.ts';
 
 const planRegistry: Map<string, PlanRecord> = new Map();
+
+export function plannedPagePatterns(plansDir: string): string[] {
+  if (!existsSync(plansDir)) return [];
+  const patterns = new Set<string>();
+  for (const file of readdirSync(plansDir).filter((name) => name.endsWith('.md'))) {
+    let plans: Plan[];
+    try {
+      plans = parsePlansFromMarkdown(join(plansDir, file));
+    } catch {
+      continue;
+    }
+    for (const plan of plans) {
+      const pageUrl = extractStatePath(plan.url || plan.tests[0]?.startUrl || '');
+      if (hasDynamicUrlSegment(pageUrl)) patterns.add(generalizeUrl(pageUrl, () => '*'));
+    }
+  }
+  return [...patterns];
+}
 
 export function registerPlan(url: string, plan: Plan, feature?: string, stateHash?: string): void {
   const key = buildKey(url, feature);
