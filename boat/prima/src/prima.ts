@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from 'cross-spawn';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -964,7 +964,9 @@ export class Prima {
     const stdio: any = ['ignore', 'ignore', 'inherit'];
     const local = spawnSync('playwright-cli', args, { stdio });
     if (!local.error) return local;
-    return spawnSync('npx', ['-y', '@playwright/cli', ...args], { stdio });
+    const fallback = spawnSync('npx', ['-y', '@playwright/cli', ...args], { stdio });
+    if (!fallback.error) return fallback;
+    throw new Error(`failed to launch playwright-cli (${fallback.error.message}); is it installed and on PATH?`);
   }
 
   private pwSessionTitle(): string | undefined {
