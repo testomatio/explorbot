@@ -11,7 +11,7 @@ import { createDocsCommands } from '../boat/doc-collector/src/cli.ts';
 import { createPrimaCommands } from '../boat/prima/src/cli.ts';
 import { flushTelemetry } from '../src/ai/provider.js';
 import { HelpJsonCommand } from '../src/commands/help-json-command.js';
-import { authOption, decisionModelOption, knowledgeOption, wsOption } from '../src/commands/options/index.js';
+import { authOption, decisionModelOption, knowledgeOption, reporterOption, wsOption } from '../src/commands/options/index.js';
 import { PlanCommand } from '../src/commands/plan-command.js';
 import { RecommendedModelsCommand } from '../src/commands/recommended-models-command.js';
 import { App } from '../src/components/App.js';
@@ -65,7 +65,7 @@ program
     },
   });
 
-const globalOptions = [knowledgeOption, authOption, decisionModelOption, wsOption];
+const globalOptions = [knowledgeOption, authOption, decisionModelOption, reporterOption, wsOption];
 for (const option of globalOptions) option.register(program);
 const isGlobalOption = (flags: string) => globalOptions.some((option) => option.flags === flags);
 

@@ -104,6 +104,17 @@ npx explorbot api explore /orders --auth 'Bearer: eyJhbGciOi...'
 
 Like `--knowledge`, it works on every command of `explorbot`, `api`, `docs` and `prima`, and can go anywhere on the line.
 
+### `--reporter`
+
+Turns the reporter on for one run, with no `TESTOMATIO` key and no change to `explorbot.config.js`. On its own it enables the reporter; a comma-separated list also switches on pipes: `html` and `markdown` write local reports, and `github` posts a summary to the pull request (the `GH_PAT` token must be set). It overrides `reporter.enabled: false` from the config and keeps any pipes the config already enables. See [Reporting](../workflow/reporting.md#enabling-the-reporter-per-run).
+
+```bash
+npx explorbot explore / --reporter markdown
+GH_PAT=$GITHUB_TOKEN npx explorbot test plan.md --reporter markdown,github
+```
+
+It works on every command of `explorbot` and `api`, and can go anywhere on the line.
+
 ### `--session`
 
 Saves browser state (cookies, localStorage, sessionStorage) to a JSON file. The next run restores the session, so you skip login and setup steps.
