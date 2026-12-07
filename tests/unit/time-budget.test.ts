@@ -3,7 +3,7 @@ import { TimeBudget } from '../../src/utils/time-budget.ts';
 
 describe('TimeBudget', () => {
   afterEach(() => {
-    delete process.env.EXPLORBOT_MAX_DURATION;
+    Reflect.deleteProperty(process.env, 'EXPLORBOT_MAX_DURATION');
   });
 
   it('is absent without an option or env', () => {
