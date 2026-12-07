@@ -4,9 +4,10 @@ import { normalizeUrl } from '../state-manager.js';
 import { Stats } from '../stats.js';
 import { tag } from '../utils/logger.js';
 import { loop } from '../utils/loop.js';
+import { DEADLINE_RESERVE_MS, DEADLINE_TEST_ALLOWANCE_MS } from '../utils/time-budget.ts';
 import { UrlFilter } from '../utils/url-filter.ts';
 import { BaseCommand } from './base-command.js';
-import { DEADLINE_RESERVE_MS, DEADLINE_TEST_ALLOWANCE_MS, ExploreCommand } from './explore-command.js';
+import { ExploreCommand } from './explore-command.js';
 
 export class FreesailCommand extends BaseCommand {
   name = 'freesail';

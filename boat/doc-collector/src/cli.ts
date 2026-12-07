@@ -6,6 +6,7 @@ import { RecommendedModelsCommand } from '../../../src/commands/recommended-mode
 import { remote } from '../../../src/remote.ts';
 import { isVerboseMode, setPreserveConsoleLogs, setQuietMode } from '../../../src/utils/logger.ts';
 import { readCliSitemap } from '../../../src/utils/sitemap.ts';
+import { TimeBudget } from '../../../src/utils/time-budget.ts';
 import { UrlFilter } from '../../../src/utils/url-filter.ts';
 import { DocBot, type DocbotOptions } from './docbot.ts';
 
@@ -48,6 +49,7 @@ export function createDocsCommands(name = 'docs'): Command {
       .option('--sitemap <source>', 'Document only the pages listed in a sitemap: file path, URL, or - for stdin (a piped stdin is read automatically)')
       .option('--url-filter <spec>', 'Pick sitemap pages: keys filter|exclude|sort|limit, e.g. "filter:/admin/*;exclude:/admin/logs/*;sort:priority;limit:20"')
       .option('--max-pages <count>', 'Maximum number of pages to document')
+      .option('--max-duration <minutes>', 'Wall-clock budget in minutes for the whole run; wraps up before the limit is hit (env: EXPLORBOT_MAX_DURATION)')
       .option('--no-collapse-template-pages', 'Visit every page even when its layout matches a documented page')
       .option('--template-similarity <percent>', 'Structural similarity percent that counts pages as the same layout (default 90)')
   ).action(async (pathArg, options) => {
@@ -71,7 +73,7 @@ export function createDocsCommands(name = 'docs'): Command {
         templateSimilarity = Number.parseInt(options.templateSimilarity, 10);
       }
 
-      const result = await bot.collect(startPath, { maxPages, collapseTemplatePages: options.collapseTemplatePages, templateSimilarity, sitemapUrls });
+      const result = await bot.collect(startPath, { maxPages, collapseTemplatePages: options.collapseTemplatePages, templateSimilarity, sitemapUrls, budget: TimeBudget.fromOption(options.maxDuration) });
 
       console.log(`\nDocumented ${result.pages.length} page(s)`);
       console.log(`Skipped ${result.skipped.length} page(s)`);

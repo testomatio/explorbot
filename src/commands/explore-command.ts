@@ -12,6 +12,7 @@ import { type NextStepSection, printNextSteps, relativeToCwd } from '../utils/ne
 import { keepSiteUrls, readSitemap } from '../utils/sitemap.ts';
 import { parseSpecPairs } from '../utils/spec.ts';
 import { safeFilename } from '../utils/strings.ts';
+import { DEADLINE_RESERVE_MS, DEADLINE_TEST_ALLOWANCE_MS } from '../utils/time-budget.ts';
 import { UrlFilter } from '../utils/url-filter.ts';
 import { type ArgumentCompletion, BaseCommand, type Suggestion } from './base-command.js';
 import { PlanCommand } from './plan-command.js';
@@ -19,8 +20,6 @@ import { PlanCommand } from './plan-command.js';
 const MAX_SUB_PAGE_ATTEMPTS = 30;
 const MAX_BLOCKED_PAGES = 3;
 const PRIORITY_ORDER: Record<string, number> = { critical: 0, important: 1, high: 2, normal: 3, low: 4 };
-export const DEADLINE_RESERVE_MS = 3 * 60_000;
-export const DEADLINE_TEST_ALLOWANCE_MS = 5 * 60_000;
 
 export class ExploreCommand extends BaseCommand {
   name = 'explore';

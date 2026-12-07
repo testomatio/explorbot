@@ -147,7 +147,7 @@ EXPLORBOT_AI_PROVIDER=openrouter \
 | `EXPLORBOT_API_HEADERS` | Headers sent with every API request, one "Name: value" per line |
 | `EXPLORBOT_NO_BANNER` | Suppress the startup banner, for machine-readable output |
 | `EXPLORBOT_TELEMETRY` | Tracing as "langfuse=https://<public-key>:<secret-key>@<host>; site=<host-glob>,…", or "off". A boat reads its own prefix first (PRIMA_CLI_TELEMETRY, APIBOT_TELEMETRY) |
-| `EXPLORBOT_MAX_DURATION` | Wall-clock budget in minutes for an explore run; same as --max-duration |
+| `EXPLORBOT_MAX_DURATION` | Wall-clock budget in minutes for explore, api explore and docs collect; same as --max-duration |
 <!-- END env -->
 
 `npx explorbot config` prints the values a run actually uses — models per role, the config file behind them, the output, knowledge and experience directories, and every `EXPLORBOT_*` variable currently set. The boats answer for their own configuration the same way: `npx explorbot api config`, `npx explorbot docs config`, `npx explorbot prima config`. Add `--json` on any of them to get the same values as an object a script can read.
@@ -648,6 +648,7 @@ npx explorbot docs collect https://teleportal.ua/ua/serials/stb/kod --path explo
 |---|---|
 | `--url <url>` | Base URL of the site, for a relative path argument. Same as `EXPLORBOT_URL`; an absolute path argument carries its own |
 | `--max-pages <count>` | Stop after documenting this many pages |
+| `--max-duration <minutes>` | Wall-clock budget for the whole run; stops documenting new pages before the limit and still writes the spec. Same as `EXPLORBOT_MAX_DURATION` |
 
 Output is written to:
 

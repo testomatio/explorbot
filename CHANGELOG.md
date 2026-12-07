@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-07
+
+### Changes
+- [API] `api explore` takes `--max-tests <n>` and `--max-duration <minutes>` (or `EXPLORBOT_MAX_DURATION`). Like `explore`, it starts no new planning or test in the budget's last 8 minutes, so plans and the report are written before a CI job's timeout.
+- [API] `api` commands stopped by `SIGTERM` or Ctrl+C save the current plan and finish the report before exiting.
+- [Docs] `docs collect` takes `--max-duration <minutes>` (or `EXPLORBOT_MAX_DURATION`): it stops documenting new pages before the limit and still writes the spec.
+
 ## 2026-11-22
 
 ### Configuration
