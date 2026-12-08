@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-08
+
+### Changes
+- Full-page screenshots no longer close open dropdowns, selects and popovers. Taking a screenshot of the whole page used to make the page think the window was resized, and many UI libraries close their open menus on resize — so a click that opened a dropdown was undone before the next step could pick an option. Screenshots still capture the whole page.
+- [Prima] `do` reports `verdict: INCONCLUSIVE` instead of `PASSED` when some instructions were never confirmed (`??` rows). The command still exits with `ok: true`, as before.
+
 ## 2026-11-22
 
 ### Configuration

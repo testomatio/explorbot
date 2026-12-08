@@ -290,7 +290,7 @@ export class Prima {
     envelope.changes = undefined;
     envelope.verdict = { status: 'passed' };
     const open = ledger.filter((entry) => entry.status === 'open').length;
-    if (open) envelope.verdict.reason = `${open} of ${ledger.length} instructions unconfirmed`;
+    if (open) envelope.verdict = { status: 'inconclusive', reason: `${open} of ${ledger.length} instructions unconfirmed` };
 
     const blocked = ledger.filter((entry) => entry.status === 'blocked');
     if (blocked.length) {

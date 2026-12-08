@@ -16,6 +16,7 @@ import { createDebug, setStepSpanParent, tag } from './utils/logger.js';
 import { Overlay, OverlayPage } from './utils/overlay.js';
 import { sleep, waitForPageReadiness } from './utils/page-readiness.ts';
 import type { Region } from './utils/region.js';
+import { fullPageScreenshot } from './utils/screenshot.ts';
 import { isInternalStep } from './utils/step-analyzer.ts';
 import { safeFilename } from './utils/strings.ts';
 import { isAppRequest } from './utils/url-matcher.js';
@@ -64,7 +65,7 @@ class Action {
     const stateHash = currentState?.hash || 'screenshot';
     const filename = `${stateHash}_${Date.now()}.png`;
     try {
-      await (this.actor as any).saveScreenshot(filename);
+      await fullPageScreenshot(this.playwrightHelper.page, outputPath('states', filename));
       if (currentState) currentState.screenshotFile = filename;
       tag('data').log('screenshot', { path: outputPath('states', filename) });
       return filename;
@@ -114,8 +115,7 @@ class Action {
         const filename = safeFilename(`${stateHash}_${timestamp}`, '.png');
         const screenshotPath = join(statesDir, filename);
         await page?.screencast?.hideOverlays().catch(() => {});
-        screenshotFile = await page
-          ?.screenshot({ path: screenshotPath, fullPage: true })
+        screenshotFile = await fullPageScreenshot(page, screenshotPath)
           .then(() => {
             tag('data').log('screenshot', { path: screenshotPath });
             return filename;
