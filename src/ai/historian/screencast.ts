@@ -8,6 +8,7 @@ import type Explorer from '../../explorer.ts';
 import type { PlaywrightRecorder } from '../../playwright-recorder.ts';
 import { tag } from '../../utils/logger.ts';
 import { relativeToCwd } from '../../utils/next-steps.ts';
+import { beginScreencast, endScreencast } from '../../utils/screenshot.ts';
 import { safeFilename } from '../../utils/strings.ts';
 import { type Constructor, debugLog } from './mixin.ts';
 
@@ -87,7 +88,7 @@ export function WithScreencast<T extends Constructor>(Base: T) {
       const quality = screencastOpts.quality ?? 95;
 
       try {
-        await page.screencast.start({ path: filePath, quality, size });
+        await beginScreencast(page, { path: filePath, quality, size });
         await page.screencast.showActions({ position: 'top-left' });
         this.screencastPage = page;
         this.screencastPath = filePath;
@@ -118,7 +119,7 @@ export function WithScreencast<T extends Constructor>(Base: T) {
       const task = this.screencastTask;
       let stopped = false;
       try {
-        await this.screencastPage.screencast.stop();
+        await endScreencast(this.screencastPage);
         stopped = true;
       } catch (err) {
         const message = (err as Error).message;

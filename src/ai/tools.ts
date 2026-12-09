@@ -504,6 +504,9 @@ export function createRefTools({ explorer, stateManager }: ToolDeps, task: Task)
         Prefer this over click() whenever the element you want carries a ref. A ref names one exact element, so it
         cannot match several by mistake and never needs disambiguating — it is the fastest way to click.
         Only pass a ref that appears in the page context you were given. Never invent or guess one.
+        When the target is named by its text or label, only a ref listed with that name is it — an unnamed element near
+        where you expected it is not a stand-in. If no ref carries that name, use click() with the role and name, which
+        searches the live page. Unnamed refs fit only targets described by their icon or position.
         If it reports the ref is gone, the page has been rebuilt: get fresh context and use the new ref.
       `,
       inputSchema: z.object({

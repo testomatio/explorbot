@@ -1,3 +1,15 @@
+const screencastPages = new WeakSet<object>();
+
+export async function beginScreencast(page: any, options: Record<string, unknown>): Promise<void> {
+  await page.screencast.start(options);
+  screencastPages.add(page);
+}
+
+export async function endScreencast(page: any): Promise<void> {
+  screencastPages.delete(page);
+  await page.screencast.stop();
+}
+
 export async function installResizeGuard(context: any): Promise<void> {
   if (!context?.addInitScript) return;
 
@@ -8,6 +20,11 @@ export async function installResizeGuard(context: any): Promise<void> {
 }
 
 export async function fullPageScreenshot(page: any, path: string): Promise<void> {
+  if (screencastPages.has(page)) {
+    await page.screenshot({ path });
+    return;
+  }
+
   await page
     .evaluate(() => {
       (window as any).__explorbotFreezeResize = true;

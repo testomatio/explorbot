@@ -73,6 +73,19 @@ describe('VideoTimeline', () => {
     ]);
   });
 
+  test('the wait before the first step is cut to a second, and every step moves with it', () => {
+    const late = new VideoTimeline([step('I.click("Add")', 3.5, 4), step('I.see("Total")', 6, 7)]);
+    expect(late.idleStart()).toBe(2.5);
+    late.shift(late.idleStart());
+    expect(late.steps.map(({ start, end }) => [start, end])).toEqual([
+      [1, 1.5],
+      [3.5, 4.5],
+    ]);
+    expect(late.idleStart()).toBe(0);
+    expect(new VideoTimeline([step('I.click("Go")', 0.4, 1)]).idleStart()).toBe(0);
+    expect(new VideoTimeline().idleStart()).toBe(0);
+  });
+
   test('a step that does not exist is refused', () => {
     expect(() => timeline.segments('7', [])).toThrow('this recording has 3 steps');
     expect(() => timeline.segments('@5-2', [])).toThrow('@<from>-<to>');

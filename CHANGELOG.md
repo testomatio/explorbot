@@ -3,6 +3,11 @@
 ## 2026-12-09
 
 ### Changes
+- Prima and session screencast videos no longer flash a shrunken page with a grey strip after page-changing actions. While a page is being recorded, evidence screenshots cover only the visible part of the page; outside recordings they still capture the whole page.
+- Clicks by ref no longer substitute an unnamed element for a target named by its text: when no ref carries the expected name, the AI clicks by role and name on the live page instead.
+- Playwright updated to 1.65.2. Page snapshots now keep the names of buttons that older versions dropped (for example a status button rendered next to an icon), so the AI no longer clicks a neighbouring icon by mistake. Run `bunx playwright install chromium` once after updating.
+- [Prima] `--video` recordings start one second before the first action instead of with several seconds of a still page; step times in `video --list` and the joined video shift with them.
+- [Prima] The installed skill tells agents to record only when the user asks for a video, and only through `--video` (a `playwright-cli video-start` recording has no action cursor and no step times).
 - When a click by ref fails because another element covers the target, the AI is now told so and warned not to retry that ref. It is told to look for a visible element with the same name or to close the covering layer. Before, it was told the ref was stale, so it refreshed the page context and clicked the same covered element again.
 - Actions that already ran are no longer lost when the AI provider fails mid-call, for example when the model calls a tool that does not exist. The run keeps the clicks and fills that happened and goes on from there, so reports no longer say "failed after 0 steps" while the page has moved on.
 - [Prima] `do` accepts instruction numbers that the model sends as text (`"1"`). Before, it dropped them silently, and a satisfied instruction could end up as `??` (unconfirmed).

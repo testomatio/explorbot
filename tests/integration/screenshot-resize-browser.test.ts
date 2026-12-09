@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type Browser, type BrowserContext, type Page, chromium } from 'playwright';
-import { fullPageScreenshot, installResizeGuard } from '../../src/utils/screenshot.ts';
+import { beginScreencast, endScreencast, fullPageScreenshot, installResizeGuard } from '../../src/utils/screenshot.ts';
 
 const TALL_PAGE_WITH_POPOVER = `
   <html><body style="margin:0">
@@ -83,6 +83,38 @@ describe('full-page screenshot of a page with a popover that closes on resize', 
     expect(await popoverOpen()).toBe(true);
   });
 
+  it('stretches a recorded frame when a full-page screenshot is taken during a screencast', async () => {
+    await page.setContent(TALL_PAGE_WITH_POPOVER);
+    const sizes = new Set<string>();
+    await page.screencast.start({ onFrame: (frame: { data: Buffer }) => sizes.add(jpegSize(frame.data)) });
+
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: join(dir, 'recorded-plain.png'), fullPage: true });
+    await page.waitForTimeout(300);
+    await page.screencast.stop();
+
+    expect(sizes.size).toBeGreaterThan(1);
+  });
+
+  it('keeps the viewport while the page is screencast, so no recorded frame is stretched', async () => {
+    await page.setContent(TALL_PAGE_WITH_POPOVER);
+    const sizes = new Set<string>();
+    await beginScreencast(page, { onFrame: (frame: { data: Buffer }) => sizes.add(jpegSize(frame.data)) });
+
+    const recorded = join(dir, 'recorded.png');
+    await page.waitForTimeout(300);
+    await fullPageScreenshot(page, recorded);
+    await page.waitForTimeout(300);
+    await endScreencast(page);
+
+    const after = join(dir, 'after-recording.png');
+    await fullPageScreenshot(page, after);
+
+    expect([...sizes]).toEqual(['800x600']);
+    expect(readFileSync(recorded).readUInt32BE(20)).toBe(600);
+    expect(readFileSync(after).readUInt32BE(20)).toBeGreaterThan(600);
+  });
+
   it('lets a real resize reach the page once the screenshot is done', async () => {
     await installResizeGuard(context);
     await page.setContent(TALL_PAGE_WITH_POPOVER);
@@ -95,3 +127,13 @@ describe('full-page screenshot of a page with a popover that closes on resize', 
     expect(await popoverOpen()).toBe(false);
   });
 });
+
+function jpegSize(data: Buffer): string {
+  let offset = 2;
+  while (offset < data.length) {
+    const marker = data[offset + 1];
+    if (marker >= 0xc0 && marker <= 0xc3) return `${data.readUInt16BE(offset + 7)}x${data.readUInt16BE(offset + 5)}`;
+    offset += 2 + data.readUInt16BE(offset + 2);
+  }
+  return '';
+}

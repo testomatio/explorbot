@@ -27,6 +27,7 @@ import { compactAriaSnapshot } from '../../../src/utils/aria.ts';
 import { browserErrorMessage } from '../../../src/utils/browser-errors.ts';
 import { pluralize } from '../../../src/utils/logger.ts';
 import { mdq } from '../../../src/utils/markdown-query.ts';
+import { beginScreencast, endScreencast } from '../../../src/utils/screenshot.ts';
 import { safeFilename, truncate } from '../../../src/utils/strings.ts';
 import { type ArtifactPaths, type EnvelopeData, type HistoryEntry, type InstanceInfo, STATUS_FILE, STEP_FILES, VIDEO_FILE, readArtifacts, writeArtifacts } from './envelope.ts';
 import { isFunctionExpression, takePwValue, toCodeceptWrapper } from './pw-parser.ts';
@@ -693,8 +694,8 @@ export class Prima {
     if (!page) return;
     mkdirSync(this.statusDir(), { recursive: true });
     const file = path.join(this.statusDir(), VIDEO_FILE);
-    await page.screencast.stop().catch(() => {});
-    await page.screencast.start({ path: file, size: page.viewportSize() || undefined });
+    await endScreencast(page).catch(() => {});
+    await beginScreencast(page, { path: file, size: page.viewportSize() || undefined });
     await page.screencast.showActions({ position: 'top-left' }).catch(() => {});
     this.recording = file;
     this.recordingStartedAt = performance.now();
@@ -704,11 +705,21 @@ export class Prima {
 
   async stopVideo(envelope: EnvelopeData): Promise<void> {
     if (!this.recording) return;
-    const stopped = await this.bot
-      .getExplorer()
-      .page?.screencast.stop()
-      .then(() => true)
-      .catch(() => false);
+    const page = this.bot.getExplorer().page;
+    let stopped = false;
+    if (page) {
+      stopped = await endScreencast(page)
+        .then(() => true)
+        .catch(() => false);
+    }
+    const idle = this.timeline?.idleStart() || 0;
+    if (stopped && idle && new VideoEditor().trimStart(this.recording, idle)) {
+      this.timeline?.shift(idle);
+      for (const step of envelope.steps || []) {
+        if (step.at === undefined) continue;
+        step.at = Math.max(0, step.at - idle);
+      }
+    }
     this.timeline?.save(path.dirname(this.recording));
     if (!stopped || !envelope.artifacts) return;
     envelope.artifacts.video = this.recording;

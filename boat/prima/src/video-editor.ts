@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -7,6 +7,7 @@ const DROP_STALE_FRAMES = 'mpdecimate=hi=64*48:lo=64*24:frac=0.5';
 const STILL_HOLD_SECONDS = 1;
 const FPS = 25;
 const MIN_SEGMENT_SECONDS = 0.05;
+const ENCODING = ['-c:v', 'libvpx', '-crf', '10', '-b:v', '2M'];
 
 export class VideoEditor {
   static requireFfmpeg(): void {
@@ -42,11 +43,22 @@ export class VideoEditor {
       const graph = `${chains.join(';')};${joined.join('')}concat=n=${joined.length}:v=1:a=0,tpad=stop_mode=clone:stop_duration=${STILL_HOLD_SECONDS}[out]`;
 
       mkdirSync(path.dirname(output), { recursive: true });
-      this.ffmpeg([...used.flatMap((clip) => ['-i', clip.file]), '-filter_complex', graph, '-map', '[out]', '-c:v', 'libvpx', '-crf', '10', '-b:v', '2M', output]);
+      this.ffmpeg([...used.flatMap((clip) => ['-i', clip.file]), '-filter_complex', graph, '-map', '[out]', ...ENCODING, output]);
       return { used, still };
     } finally {
       rmSync(workDir, { recursive: true, force: true });
     }
+  }
+
+  trimStart(file: string, seconds: number): boolean {
+    const trimmed = `${file}.trimmed.webm`;
+    const run = spawnSync('ffmpeg', ['-v', 'error', '-y', '-ss', String(seconds), '-i', file, '-an', ...ENCODING, trimmed]);
+    if (run.status !== 0) {
+      rmSync(trimmed, { force: true });
+      return false;
+    }
+    renameSync(trimmed, file);
+    return true;
   }
 
   private clipFilter(clip: VideoClip, size: { width: number; height: number }, textBase: string, segment: VideoSegment | null, last: boolean): string {
