@@ -30,14 +30,15 @@ describe('apibot run options', () => {
     expect(stylesOption()).toEqual(['normal', 'psycho']);
   });
 
-  it('lets a flag win over the environment, and leaves both unset when neither is given', () => {
+  it('lets a flag win over the environment', () => {
     process.env.EXPLORBOT_MAX_TESTS = '4';
     process.env.EXPLORBOT_STYLES = 'normal';
 
     expect(maxTestsOption('2')).toBe(2);
     expect(stylesOption('hacker')).toEqual(['hacker']);
-    delete process.env.EXPLORBOT_MAX_TESTS;
-    delete process.env.EXPLORBOT_STYLES;
+  });
+
+  it('leaves both unset when neither a flag nor the environment gives them', () => {
     expect(maxTestsOption()).toBeUndefined();
     expect(stylesOption(' , ')).toBeUndefined();
   });
