@@ -44,10 +44,17 @@ describe('apibot init', () => {
     expect(config).not.toContain('headers');
   });
 
-  it('writes the spec the run cannot start without', async () => {
+  it('writes the spec when one is given', async () => {
     const config = await init();
 
     expect(config).toContain("spec: ['openapi.yaml']");
+  });
+
+  it('writes a config without a spec when it is skipped', async () => {
+    const config = await init({ spec: '' });
+
+    expect(config).toContain("baseEndpoint: 'https://api.example.com/v1'");
+    expect(config).not.toContain('spec');
   });
 
   it('writes an env file with the provider keys', async () => {

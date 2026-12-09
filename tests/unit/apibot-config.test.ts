@@ -107,6 +107,18 @@ describe('ApibotConfigParser environment fallback', () => {
     expect(parser.resolveEndpointPath('/v1users')).toBe('/v1users');
   });
 
+  it('takes a {parameter} of the endpoint from the base endpoint path', async () => {
+    process.env.EXPLORBOT_AI_MODEL = 'openrouter/openai/gpt-oss-120b';
+    process.env.EXPLORBOT_OUTPUT = outputRoot;
+
+    await parser.loadConfig({ baseEndpoint: 'https://api.example.com/v1/acme' });
+
+    expect(parser.resolveEndpointPath('/v1/{project_id}/testruns/{id}')).toBe('/testruns/{id}');
+    expect(parser.resolveEndpointPath('/v1/acme/testruns')).toBe('/testruns');
+    expect(parser.resolveEndpointPath('/v1/{project_id}')).toBe('/');
+    expect(parser.resolveEndpointPath('/users/{id}')).toBe('/users/{id}');
+  });
+
   it('maps repeated --header options to api.headers', async () => {
     process.env.EXPLORBOT_AI_MODEL = 'openrouter/openai/gpt-oss-120b';
     process.env.EXPLORBOT_OUTPUT = outputRoot;

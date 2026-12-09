@@ -34,7 +34,7 @@
       "dir": "api-testing",
       "pages": [
         { "title": "Basics", "file": "api-testing/basics.md", "description": "Chief and Curler, configuration, your first API test" },
-        { "title": "Planning", "file": "api-testing/planning.md", "description": "Specs, endpoint knowledge, and planning styles" },
+        { "title": "Planning", "file": "api-testing/planning.md", "description": "Specs, focus, your own requests, endpoint knowledge, and planning styles" },
         { "title": "Running tests", "file": "api-testing/running-tests.md", "description": "Executing plans, request logs, autonomous explore" }
       ]
     },

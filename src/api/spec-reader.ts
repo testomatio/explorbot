@@ -4,12 +4,6 @@ import path from 'node:path';
 import { dereference } from '@scalar/openapi-parser';
 import { tag } from '../utils/logger.ts';
 
-export function validateSpecs(specs?: string[]): void {
-  if (!specs?.length) {
-    throw new Error('API spec is required. Pass --spec, set EXPLORBOT_API_SPEC, or set api.spec in your config file.');
-  }
-}
-
 export async function loadSpec(specPaths: string[], outputDir: string): Promise<any> {
   const contents: string[] = [];
 

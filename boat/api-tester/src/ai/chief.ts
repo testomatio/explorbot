@@ -11,6 +11,7 @@ import { RulesLoader } from '../../../../src/utils/rules-loader.ts';
 import { isSecretName, registerSecret } from '../../../../src/utils/secrets.ts';
 import type { ApiClient } from '../api-client.ts';
 import type { ApibotConfig } from '../config.ts';
+import { type SampleRequest, renderSampleRequests } from '../sample-request.ts';
 import { getActiveStyle, getStyles } from './chief/styles.ts';
 
 const debugLog = createDebug('explorbot:chief');
@@ -66,16 +67,17 @@ export class Chief extends ChiefBase {
     this.knowledgeTracker = knowledgeTracker;
   }
 
-  async plan(endpoint: string, opts?: { style?: string; specDefinition?: string }): Promise<Plan> {
+  async plan(endpoint: string, opts?: { style?: string; specDefinition?: string; hasSpec?: boolean; focus?: string; sampleRequests?: SampleRequest[] }): Promise<Plan> {
     tag('info').log(`Planning API tests for ${endpoint}`);
     if (opts?.style) tag('info').log(`Planning style: ${opts.style}`);
+    if (opts?.focus) tag('step').log(`Focusing on ${opts.focus}`);
 
     debugLog('Sending planning prompt to AI provider');
 
     await Observability.run(`chief: ${endpoint}`, { tags: ['chief'], sessionId: endpoint }, async () => {
       await this.prepareRequestDefaults(endpoint);
-      const sampleData = await this.collectSampleData(endpoint);
-      const conversation = this.buildConversation(endpoint, opts?.style, sampleData);
+      const sampleData = await this.collectSampleData(endpoint, opts?.hasSpec);
+      const conversation = this.buildConversation(endpoint, opts?.style, sampleData, opts);
 
       const knowledge = this.knowledgeTracker?.renderEndpointKnowledge(endpoint);
       if (knowledge) conversation.addUserText(knowledge);
@@ -191,20 +193,21 @@ export class Chief extends ChiefBase {
     }
   }
 
-  private async collectSampleData(endpoint: string): Promise<string> {
+  private async collectSampleData(endpoint: string, hasSpec = true): Promise<string> {
     if (!this.apiClient) return '';
 
     tag('info').log(`Collecting sample data for ${endpoint}`);
 
     try {
       const listResult = await this.apiClient.request({ method: 'GET', path: endpoint });
+      const methods = hasSpec ? '' : await this.allowedMethods(endpoint);
       if (listResult.error || listResult.status >= 400) {
         tag('warning').log(`Sample data fetch failed: ${listResult.error || listResult.status}`);
-        return '';
+        return methods;
       }
 
       const body = listResult.responseBody;
-      if (!body) return '';
+      if (!body) return methods;
 
       const items = Array.isArray(body) ? body : Array.isArray(body.data) ? body.data : Array.isArray(body.items) ? body.items : [];
       if (!items.length) return '';
@@ -224,6 +227,7 @@ export class Chief extends ChiefBase {
       }
 
       const lines: string[] = [];
+      if (methods) lines.push(methods);
       lines.push(`Records found: ${body.meta?.total || items.length}`);
       lines.push(`Fields: ${fields.join(', ')}`);
 
@@ -281,7 +285,14 @@ export class Chief extends ChiefBase {
     }
   }
 
-  private buildConversation(endpoint: string, style?: string, sampleData?: string): Conversation {
+  private async allowedMethods(endpoint: string): Promise<string> {
+    const result = await this.apiClient?.request({ method: 'OPTIONS', path: endpoint });
+    const allow = result?.responseHeaders?.allow;
+    if (!allow) return '';
+    return `Methods the endpoint announces (OPTIONS, Allow header): ${allow}`;
+  }
+
+  private buildConversation(endpoint: string, style?: string, sampleData?: string, opts: { hasSpec?: boolean; focus?: string; sampleRequests?: SampleRequest[] } = {}): Conversation {
     const model = this.provider.getAgenticModel('chief');
     const conversation = new Conversation([], model);
 
@@ -289,6 +300,13 @@ export class Chief extends ChiefBase {
 
     const { name, approach } = getActiveStyle(this.currentPlan?.iteration || 0, style);
     this.lastStyleName = name;
+
+    let specNote = '';
+    if (opts.hasSpec === false) {
+      specNote = dedent`
+        There is no OpenAPI spec for this API. Plan from the sample data, the knowledge and the standard REST conventions of a collection (GET, POST) and its items (GET, PUT, PATCH, DELETE).
+      `;
+    }
 
     const planningPrompt = dedent`
       <task>
@@ -307,12 +325,33 @@ export class Chief extends ChiefBase {
       <context>
       Endpoint: ${endpoint}
       Base URL: ${this.config.api.baseEndpoint}
+      ${specNote}
       Headers and authentication are handled automatically — do NOT include them in test steps.
       Steps should only contain relative paths (e.g. /tests, /tests/{id}), not full URLs.
       </context>
     `;
 
     conversation.addUserText(planningPrompt);
+
+    if (opts.focus) {
+      conversation.addUserText(dedent`
+        <focus>
+        The user asked to test one specific thing: "${opts.focus}"
+        Every scenario must be about it. Do not propose scenarios for other fields, parameters or behaviors of the endpoint.
+        Use the user's exact wording — do not substitute other entities.
+        The rest of the request is setup: a step sends valid values for it and no outcome asserts on it.
+        </focus>
+      `);
+    }
+
+    if (opts.sampleRequests?.length) {
+      conversation.addUserText(dedent`
+        <sample_requests>
+        Requests the user supplied for this API:
+        ${renderSampleRequests(opts.sampleRequests)}
+        </sample_requests>
+      `);
+    }
 
     if (sampleData) {
       conversation.addUserText(dedent`
@@ -321,7 +360,8 @@ export class Chief extends ChiefBase {
         </sample_data>
 
         Use this real data from the API when planning test scenarios:
-        - Reference real existing IDs for parent record references (e.g. use actual milestone_id, project_id values)
+        - Never invent an ID or another value the API has to know: take it from sample_data, or write a step that obtains it (a GET that lists records, or a POST that creates one)
+        - Use real existing IDs for parent record references (e.g. use actual milestone_id, project_id values)
         - Use real enum values discovered in the data
         - Each test MUST use DIFFERENT data — never reuse the same field values across tests
         - For "create" tests: base payload on a real record but change field values to create new unique data
