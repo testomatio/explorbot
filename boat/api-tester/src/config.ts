@@ -339,6 +339,14 @@ export class ApibotConfigParser {
   }
 }
 
+export function focusOption(flag?: string): string | undefined {
+  return flag || process.env.EXPLORBOT_FOCUS;
+}
+
+export function bodyOption(flag?: string): string | undefined {
+  return flag || process.env.EXPLORBOT_API_BODY;
+}
+
 function fillPathParameters(endpointPath: string, basePath: string): string {
   const segments = endpointPath.split('/');
   const baseSegments = basePath.split('/');

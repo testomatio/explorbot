@@ -143,10 +143,10 @@ EXPLORBOT_AI_PROVIDER=openrouter \
 | `EXPLORBOT_KNOWLEDGE_FILE` | Path to a knowledge markdown file |
 | `EXPLORBOT_AUTH` | Auth details in free form (credentials, a token), kept in memory for the run and never written to disk; same as --auth |
 | `EXPLORBOT_SPEC` | Docbot application spec directory or index.md, used as page knowledge |
-| `EXPLORBOT_API_SPEC` | OpenAPI spec path for the API boat |
+| `EXPLORBOT_API_SPEC` | OpenAPI spec path for the API boat. Optional: without a spec the endpoint is learned from its responses |
 | `EXPLORBOT_API_HEADERS` | Headers sent with every API request, one "Name: value" per line |
-| `EXPLORBOT_FOCUS` | The one thing to test, in free text; same as `--focus` of the API boat |
-| `EXPLORBOT_API_BODY` | Request body to test: inline JSON, or `@` plus the path of a JSON file or a Postman collection; same as `--body` |
+| `EXPLORBOT_FOCUS` | The one thing to test, in free text; only scenarios about it are planned. Same as --focus of the API boat |
+| `EXPLORBOT_API_BODY` | Request body to test: inline JSON, or @ plus the path of a JSON file or a Postman collection. Same as --body |
 | `EXPLORBOT_NO_BANNER` | Suppress the startup banner, for machine-readable output |
 | `EXPLORBOT_TELEMETRY` | Tracing as "langfuse=https://<public-key>:<secret-key>@<host>; site=<host-glob>,…", or "off". A boat reads its own prefix first (PRIMA_CLI_TELEMETRY, APIBOT_TELEMETRY) |
 | `EXPLORBOT_MAX_DURATION` | Wall-clock budget in minutes for an explore run; same as --max-duration |

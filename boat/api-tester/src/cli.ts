@@ -10,7 +10,7 @@ import { runInit } from './commands/init-command.ts';
 import { KnowCommand } from './commands/know-command.ts';
 import { PlanCommand } from './commands/plan-command.ts';
 import { TestCommand } from './commands/test-command.ts';
-import { ApibotConfigParser } from './config.ts';
+import { ApibotConfigParser, bodyOption, focusOption } from './config.ts';
 
 export function createApiCommands(name = 'api'): Command {
   const cmd = new Command(name);
@@ -133,8 +133,8 @@ export function buildOptions(options: any): ApibotOptions {
     baseEndpoint: options.endpoint,
     spec: options.spec,
     header: options.header,
-    focus: options.focus || process.env.EXPLORBOT_FOCUS,
-    body: options.body || process.env.EXPLORBOT_API_BODY,
+    focus: focusOption(options.focus),
+    body: bodyOption(options.body),
   };
 }
 
