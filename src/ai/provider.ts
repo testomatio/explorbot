@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { OpenTelemetry } from '@ai-sdk/otel';
 import { LangfuseSpanProcessor } from '@langfuse/otel';
 import { NodeSDK } from '@opentelemetry/sdk-node';
-import { APICallError, NoObjectGeneratedError, NoOutputGeneratedError, Output, ToolChoiceViolationError, asSchema, extractJsonMiddleware, generateText, isStepCount, parsePartialJson, registerTelemetry, tool, wrapLanguageModel } from 'ai';
+import { APICallError, NoObjectGeneratedError, NoOutputGeneratedError, Output, RetryError, ToolChoiceViolationError, asSchema, extractJsonMiddleware, generateText, isStepCount, parsePartialJson, registerTelemetry, tool, wrapLanguageModel } from 'ai';
 import type { ModelMessage } from 'ai';
 import dedent from 'dedent';
 import { z } from 'zod';
@@ -113,6 +113,7 @@ export class Provider {
   lastConversation: Conversation | null = null;
   private activeModelCalls = 0;
   private modelCallWaiters: (() => void)[] = [];
+  private modelsRejectingNarration = new Set<string>();
 
   constructor(config: AIConfig) {
     if (!config?.model) {
@@ -476,8 +477,10 @@ export class Provider {
     const agentToolChoice = this.config.agents?.[options.agentName as keyof typeof this.config.agents]?.toolChoice || this.config.toolChoice;
     if (agentToolChoice) options = { ...options, toolChoice: agentToolChoice };
 
+    let narrationTools = withHarmonyChannelFallback(tools);
+    if (this.modelsRejectingNarration.has(modelName)) narrationTools = tools;
     let toolsWithCommentary = tools;
-    if (options.toolChoice !== 'required') toolsWithCommentary = withHarmonyChannelFallback(tools);
+    if (options.toolChoice !== 'required') toolsWithCommentary = narrationTools;
     const toolNames = Object.keys(toolsWithCommentary || {});
     tag('debug').log(`Tools enabled: [${toolNames.join(', ')}]`);
     promptLog('Available tools:', toolNames);
@@ -491,6 +494,7 @@ export class Provider {
     let attemptMessages = messages;
     let invalidRequestFeedbackAdded = false;
     let requiredToolChoiceRelaxed = false;
+    let narrationRejection: APICallError | null = null;
     const executedStepMessages: ModelMessage[] = [];
     try {
       let response = await this.withModelRequestSlot(() =>
@@ -505,6 +509,15 @@ export class Provider {
               executedStepMessages.push(...stepMessages);
               attemptMessages = [...attemptMessages, ...stepMessages];
             }
+            let rejection = error;
+            if (RetryError.isInstance(error)) rejection = error.lastError;
+            if (!narrationRejection && config.tools?.[NARRATION_TOOL] && APICallError.isInstance(rejection) && rejection.statusCode !== 429 && (invalidRequestFeedbackAdded || (rejection.statusCode ?? 0) >= 500)) {
+              narrationRejection = rejection;
+              narrationTools = tools;
+              config = { ...config, tools };
+              tag('warning').log(`${modelName} rejected a request offering the ${NARRATION_TOOL} fallback tool — retrying without it`);
+              throw rejection;
+            }
             if (!invalidRequestFeedbackAdded) {
               const amended = withInvalidRequestFeedback(attemptMessages, error);
               invalidRequestFeedbackAdded = amended !== attemptMessages;
@@ -512,7 +525,7 @@ export class Provider {
             }
             if (!requiredToolChoiceRelaxed && isRequiredToolChoiceError(error)) {
               requiredToolChoiceRelaxed = true;
-              config = { ...config, tools: withHarmonyChannelFallback(tools), toolChoice: 'auto' };
+              config = { ...config, tools: narrationTools, toolChoice: 'auto' };
               tag('warning').log('Provider rejected required tool choice — retrying with automatic tool choice and channel fallback');
             }
             throw error;
@@ -527,6 +540,8 @@ export class Provider {
       );
 
       clearActivity();
+
+      if (narrationRejection?.statusCode && narrationRejection.statusCode < 500) this.modelsRejectingNarration.add(modelName);
 
       response = withExecutedSteps(response, executedStepMessages);
 
@@ -793,7 +808,7 @@ function withExecutedSteps(result: any, executed: ModelMessage[]): any {
 }
 
 function withInvalidRequestFeedback(messages: ModelMessage[], error: unknown): ModelMessage[] {
-  if (!(error instanceof APICallError) || error.statusCode !== 400) return messages;
+  if (!APICallError.isInstance(error) || error.statusCode !== 400) return messages;
   tag('warning').log('Provider rejected the request as invalid — relaying its reason before the retry');
   return [
     ...messages,

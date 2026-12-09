@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-09
+
+### Changes
+- AI provider: When a model's provider refuses a request because of the internal `commentary` tool that Explorbot adds to every tool call, the request is retried without it. If the provider calls the request invalid, Explorbot stops sending `commentary` to that model for the rest of the run. Tester and Navigator work again with `meta/muse-ember`, the default OpenRouter model, which had been failing every step with `[Meta] The request contains invalid parameters` or `[Google] internal server error`.
+- AI provider: When an OpenRouter model rejects a request as invalid, the provider's reason is now passed to the model before the retry, as it already was for other providers.
+
 ## 2026-11-22
 
 ### Configuration
