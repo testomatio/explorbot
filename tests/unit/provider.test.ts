@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { ModelMessage } from 'ai';
-import { APICallError, tool } from 'ai';
+import { APICallError, RetryError, tool } from 'ai';
 import { MockLanguageModelV3 } from 'ai/test';
 import { z } from 'zod';
 import { AiError, Provider } from '../../src/ai/provider.js';
@@ -262,6 +262,29 @@ describe('Provider', () => {
       expect(requests[1].toolChoice).toEqual({ type: 'auto' });
       expect(requests[1].toolNames).toContain('commentary');
       expect(JSON.stringify(requests[1].prompt)).toContain('Tool choice is required');
+    });
+
+    it('should drop the commentary tool after the SDK gives up retrying a server error', async () => {
+      const offered: string[][] = [];
+      const model = new MockLanguageModelV3({
+        provider: 'test',
+        modelId: 'commentary-server-error-model',
+        doGenerate: (async (params: any) => {
+          const toolNames = params.tools.map((t: any) => t.name);
+          offered.push(toolNames);
+          if (toolNames.includes('commentary')) {
+            const rejection = new APICallError({ url: 'http://test.local/v1/chat', requestBodyValues: {}, statusCode: 502, message: 'internal server error' });
+            throw new RetryError({ message: 'Failed after 3 attempts', reason: 'maxRetriesExceeded', errors: [rejection] });
+          }
+          return { text: 'ok', finishReason: 'stop' as const, usage: { inputTokens: 1, outputTokens: 1 }, content: [{ type: 'text' as const, text: 'ok' }], warnings: [] };
+        }) as any,
+      });
+      aiConfig.retryDelay = 1;
+
+      const response = await provider.generateWithTools([{ role: 'user', content: 'Use a tool' }], model, { click: tool({ description: 'Click', inputSchema: z.object({}) }) }, { maxRetries: 2 });
+
+      expect(response.text).toBe('ok');
+      expect(offered).toEqual([['click', 'commentary'], ['click']]);
     });
 
     it('should relax required tool choice when the model answers without a tool call', async () => {
