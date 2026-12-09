@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-09
+
+### New CLI Options
+- **`api --max-tests <count>`** — Cap how many tests a run makes: the scenarios of one plan for `api plan`, tests in total for `api explore` (it stops before the next style once the limit is reached), and the tests taken from a plan file for `api test`. Before, a plan always held 3–10 scenarios and `explore` ran every style. Environment twin: `EXPLORBOT_MAX_TESTS`.
+  ```bash
+  explorbot api explore /users --max-tests 5
+  ```
+- **`api --styles <list>`** — Planning styles to use, comma-separated. `api explore` runs every listed style in that order, `api plan` takes the first; a name that does not exist stops the run with the available list. Environment twin: `EXPLORBOT_STYLES`.
+  ```bash
+  explorbot api explore /users --styles psycho,hacker
+  ```
+
 ## 2026-11-22
 
 ### Configuration

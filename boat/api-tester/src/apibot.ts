@@ -115,7 +115,7 @@ export class ApiBot {
     const endpoint = this.configParser.resolveEndpointPath(target);
     const chief = this.agentChief();
     const specDefinition = this.getEndpointDefinition(endpoint);
-    this.currentPlan = await chief.plan(endpoint, { style: opts.style, specDefinition });
+    this.currentPlan = await chief.plan(endpoint, { style: opts.style, specDefinition, maxTests: this.options.maxTests });
     const savedPath = this.savePlan();
     if (savedPath) {
       tag('info').log(`Plan saved to: ${path.relative(process.cwd(), savedPath)}`);

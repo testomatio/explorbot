@@ -338,6 +338,21 @@ export class ApibotConfigParser {
   }
 }
 
+export function maxTestsOption(flag?: string): number | undefined {
+  const raw = flag || process.env.EXPLORBOT_MAX_TESTS;
+  if (!raw) return undefined;
+  const value = Number.parseInt(raw, 10);
+  if (!value || value < 1) throw new Error(`--max-tests needs a positive number, got "${raw}"`);
+  return value;
+}
+
+export function stylesOption(flag?: string): string[] | undefined {
+  const names = (flag || process.env.EXPLORBOT_STYLES || '').split(',').map((name) => name.trim().toLowerCase());
+  const styles = names.filter(Boolean);
+  if (!styles.length) return undefined;
+  return styles;
+}
+
 interface ApibotRunOptions {
   config?: string;
   path?: string;
@@ -345,6 +360,8 @@ interface ApibotRunOptions {
   baseEndpoint?: string;
   spec?: string;
   header?: string[];
+  maxTests?: number;
+  styles?: string[];
 }
 
 export type { ApibotConfig, ApiConfig, HookFn, ApibotRunOptions };

@@ -10,7 +10,7 @@ import { runInit } from './commands/init-command.ts';
 import { KnowCommand } from './commands/know-command.ts';
 import { PlanCommand } from './commands/plan-command.ts';
 import { TestCommand } from './commands/test-command.ts';
-import { ApibotConfigParser } from './config.ts';
+import { ApibotConfigParser, maxTestsOption, stylesOption } from './config.ts';
 
 export function createApiCommands(name = 'api'): Command {
   const cmd = new Command(name);
@@ -23,7 +23,7 @@ export function createApiCommands(name = 'api'): Command {
       await run(options, endpoint, async (bot) => {
         const command = new PlanCommand(bot);
         command.prefix = name;
-        command.style = options.style;
+        command.style = options.style || bot.getOptions().styles?.[0];
         command.fresh = !!options.fresh;
         await command.execute(endpoint);
         return 0;
@@ -133,6 +133,8 @@ function buildOptions(options: any): ApibotOptions {
     baseEndpoint: options.endpoint,
     spec: options.spec,
     header: options.header,
+    maxTests: maxTestsOption(options.maxTests),
+    styles: stylesOption(options.styles),
   };
 }
 
@@ -144,5 +146,7 @@ function addCommonOptions(cmd: Command): Command {
     .option('-p, --path <path>', 'Working directory path')
     .option('--endpoint <url>', 'Base API endpoint to test (env: EXPLORBOT_URL)')
     .option('--spec <path>', 'OpenAPI spec file or URL (env: EXPLORBOT_API_SPEC)')
-    .option('-H, --header <header>', 'Header sent with every request, as "Name: value". Repeatable (env: EXPLORBOT_API_HEADERS)', (value: string, previous: string[] = []) => [...previous, value]);
+    .option('-H, --header <header>', 'Header sent with every request, as "Name: value". Repeatable (env: EXPLORBOT_API_HEADERS)', (value: string, previous: string[] = []) => [...previous, value])
+    .option('--max-tests <count>', 'At most this many tests: per plan for plan, in total for explore, from a plan file for test (env: EXPLORBOT_MAX_TESTS)')
+    .option('--styles <list>', 'Planning styles to use, comma-separated: every listed one for explore, the first for plan. Default: every style (env: EXPLORBOT_STYLES)');
 }

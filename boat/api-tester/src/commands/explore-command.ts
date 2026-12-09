@@ -9,7 +9,7 @@ export class ExploreCommand extends ApiCommand {
   result: ExploreResult = { tests: 0, passed: 0, failed: 0 };
 
   async execute(endpoint: string): Promise<void> {
-    const styles = Object.keys(getStyles());
+    const styles = this.runStyles();
     const endpoints = this.bot.expandEndpoints(endpoint);
 
     for (const [index, target] of endpoints.entries()) {
@@ -18,11 +18,30 @@ export class ExploreCommand extends ApiCommand {
       if (endpoints.length > 1) tag('info').log(`Endpoint ${index + 1}/${endpoints.length}: ${target}`);
 
       for (const style of runStyles) {
+        if (this.reachedLimit()) break;
         await this.runStyle(target, style);
       }
+      if (this.reachedLimit()) break;
     }
 
     tag('info').log(`${figureSet.tick} ${this.result.tests} tests completed: ${this.result.passed} passed, ${this.result.failed} failed`);
+  }
+
+  private runStyles(): string[] {
+    const available = Object.keys(getStyles());
+    const wanted = this.bot.getOptions().styles;
+    if (!wanted) return available;
+
+    const unknown = wanted.filter((style) => !available.includes(style));
+    if (unknown.length) {
+      throw new Error(`Unknown planning style(s): ${unknown.join(', ')}. Available: ${available.join(', ')}`);
+    }
+    return wanted;
+  }
+
+  private reachedLimit(): boolean {
+    const maxTests = this.bot.getOptions().maxTests;
+    return !!maxTests && this.result.tests >= maxTests;
   }
 
   private async runStyle(endpoint: string, style: string): Promise<void> {
@@ -35,6 +54,7 @@ export class ExploreCommand extends ApiCommand {
     }
 
     for (const test of plan.getPendingTests()) {
+      if (this.reachedLimit()) break;
       const outcome = await this.bot.runTest(test);
       this.result.tests++;
       if (outcome.success) this.result.passed++;

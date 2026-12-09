@@ -13,7 +13,7 @@ export class TestCommand extends ApiCommand {
     const plan = this.bot.loadPlan(planfile);
     tag('info').log(`Plan loaded: "${plan.title}" (${plan.tests.length} tests)`);
 
-    const tests = selectTests(plan.tests, this.index);
+    const tests = selectTests(plan.tests, this.index).slice(0, this.bot.getOptions().maxTests);
     tag('info').log(`Running ${tests.length} test(s)`);
 
     let passed = 0;

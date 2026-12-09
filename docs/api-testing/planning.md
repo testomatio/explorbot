@@ -51,6 +51,21 @@ npx explorbot api plan /users --style hacker
 
 Without `--style`, Chief uses `normal`. Styles are markdown files in `rules/chief/styles/`, so you can edit them or drop in your own. The cycling and customization mechanism is shared with web planning — see [planning styles](../workflow/planning-styles.md).
 
+To run more than one style, list them with `--styles` — or with `EXPLORBOT_STYLES` for a host that sets variables. `explore` runs every listed style in that order; `plan` takes the first. A name that does not exist stops the run and lists the ones that do:
+
+```bash
+npx explorbot api explore /users --styles psycho,hacker
+EXPLORBOT_STYLES=normal npx explorbot api explore /users
+```
+
+## Limit the number of tests
+
+`--max-tests` — or `EXPLORBOT_MAX_TESTS` — caps how many tests a run makes: the scenarios of one plan for `plan`, tests in total for `explore` (it stops before the next style once the limit is reached), and the tests taken from a plan file for `test`. Without it a plan holds 3–10 scenarios and `explore` runs every style.
+
+```bash
+npx explorbot api explore /users --max-tests 5
+```
+
 ## Replan from scratch or add to a plan
 
 By default a `plan` run generates a fresh set of scenarios. When a plan already exists in the same run, Chief compares against it and adds only new, non-duplicate scenarios — it won't re-propose behavior it already covered, even under a different style. Pass `--fresh` to discard the in-progress plan and start clean:
