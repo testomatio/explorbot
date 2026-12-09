@@ -179,6 +179,7 @@ export class ApibotConfigParser {
 
     const basePath = base.pathname.replace(/\/$/, '');
     if (!basePath) return endpointPath;
+    endpointPath = fillPathParameters(endpointPath, basePath);
     if (endpointPath === basePath) return '/';
     if (endpointPath.startsWith(`${basePath}/`)) return endpointPath.slice(basePath.length);
     return endpointPath;
@@ -338,6 +339,17 @@ export class ApibotConfigParser {
   }
 }
 
+function fillPathParameters(endpointPath: string, basePath: string): string {
+  const segments = endpointPath.split('/');
+  const baseSegments = basePath.split('/');
+  for (const [index, segment] of baseSegments.entries()) {
+    if (segments[index] === segment) continue;
+    if (!segments[index]?.startsWith('{')) return endpointPath;
+    segments[index] = segment;
+  }
+  return segments.join('/');
+}
+
 interface ApibotRunOptions {
   config?: string;
   path?: string;
@@ -345,6 +357,8 @@ interface ApibotRunOptions {
   baseEndpoint?: string;
   spec?: string;
   header?: string[];
+  focus?: string;
+  body?: string;
 }
 
 export type { ApibotConfig, ApiConfig, HookFn, ApibotRunOptions };

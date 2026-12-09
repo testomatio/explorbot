@@ -28,11 +28,13 @@ Curler works through AI tool calls. Its toolset:
 - **`request`** — make an HTTP request (any method: GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS) with a body, headers, or query params. Returns status, timing, and a preview of the response; the full body is saved to disk. This is how Curler chains requests — it reads an ID from one response and feeds it into the next.
 - **`verifyStructure`** — check the response shape against a Zod schema. On success it reports the actual structure, which Curler uses to write correct value assertions.
 - **`verifyData`** — assert specific values with `expect()` (`toBe`, `toHaveProperty`, `toHaveLength`, and so on).
-- **`schemaFor`** — search the OpenAPI spec for related endpoints when a test needs to set up prerequisite data or discover a dependency.
+- **`schemaFor`** — search the OpenAPI spec for related endpoints when a test needs to set up prerequisite data or discover a dependency. Only available when a spec is configured; without one, Curler reads the shape from each response.
 - **`record`** — note a finding or observation as the test runs.
 - **`finish`** / **`stop`** — mark the test complete, or abandon it when the scenario is impossible.
 
 Curler favors verification over trust: for writes, it follows up with a `GET` to confirm the data actually persisted rather than believing the write response alone.
+
+It also keeps a model that got stuck from running up the cost: a write request the model sends twice in the same step is sent once, a `verifyData` call with no assertions is not a pass, and when a step only repeats the previous one Curler goes to its final review instead of the iteration limit.
 
 ## Debugging with request logs
 

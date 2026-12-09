@@ -1,5 +1,32 @@
 # Changelog
 
+## 2026-12-08
+
+### New CLI Options
+- **`api --focus <text>`** — Test only one thing on an endpoint: a field, a parameter or a change, described in free text. Chief plans only scenarios about it, and Curler treats the rest of the request as setup. The focus becomes part of the plan's file name, so a focused plan does not replace the plan of a full run. Environment twin: `EXPLORBOT_FOCUS`.
+  ```bash
+  explorbot api explore /testruns/42 --focus "the suite_id field"
+  explorbot api plan /users --focus "pagination"
+  ```
+- **`api --body <json|@file>`** — Bring a request you already have. Takes a request body as inline JSON, as `@file.json`, or as a whole Postman collection. Chief and Curler test that body, changing only the part a scenario is about. Environment twin: `EXPLORBOT_API_BODY`.
+  ```bash
+  explorbot api explore /users --body '{"name": "John", "email": "john@example.com"}'
+  explorbot api explore /testruns/42 --body @testruns.postman_collection.json
+  ```
+
+### Configuration
+- **`api.spec`** — Optional now. Without a spec, Explorbot learns each endpoint from its responses. Default: none.
+
+### Changes
+- [API] `api plan` and `api explore` run without an OpenAPI spec on a concrete endpoint: Chief reads what the endpoint has — its records and the methods it announces — and plans from that and your knowledge. `api init` lets you skip the spec. A pattern or a path parameter (`/*`, `/users/{id}`) still needs a spec or a concrete value.
+- [Curler] Without a spec there is no `schemaFor` tool; Curler checks each response against the shape it observes.
+- [API] A `{parameter}` in the endpoint is filled from the base endpoint path: with `--endpoint https://api.example.com/v1/acme`, `/v1/{project_id}/runs` is planned as `/runs`. Without a spec, `api plan` and `api explore` stop on a parameter that still has no value, instead of planning against a literal `{id}`.
+- [Curler] `verifyData` assertions written with `expect()` now run. Before, every one of them failed with `expect is not a function`, so value checks never passed.
+- [Curler] A request the API rejected (4xx or 5xx) is reported to the model as not successful, with its status. Before it was reported as a success, and a rejected request could be sent again and again.
+- [Curler] A test no longer burns its whole run on a model that got stuck. When a step only repeats the previous one, Curler tells the model so, and on the second repeat goes to the final review instead of the iteration limit.
+- [Curler] A write request (POST, PUT, PATCH, DELETE) that the model sends twice in the same step is sent once; the second call gets the first answer back, so a model that repeats itself no longer creates duplicate records. A request sent again later, after the model saw its answer, is always sent.
+- [Curler] `verifyData` called with no assertions no longer counts as a passed check. It answers that nothing was verified and shows the shape of the response, so the model can write the assertion.
+
 ## 2026-11-22
 
 ### Configuration

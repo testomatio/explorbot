@@ -4,7 +4,7 @@ Chief plans the scenarios; how good they are depends on the context you give it.
 
 ## Give Chief context
 
-**The API spec.** Chief reads the OpenAPI spec from your `spec` config to learn paths, methods, and request/response schemas. It also fetches live sample data from the endpoint — real IDs, enum values, field names — so the scenarios it writes reference data that actually exists instead of guessing. A good spec is the single biggest lever on plan quality.
+**The API spec** (optional). Chief reads the OpenAPI spec from your `spec` config, when there is one, to learn paths, methods, and request/response schemas. It also fetches live sample data from the endpoint — real IDs, enum values, field names — so the scenarios it writes reference data that actually exists instead of guessing. A good spec is the single biggest lever on plan quality; without one, Chief plans from the sample data, your knowledge, and standard REST conventions — see [Without a spec](./basics.md#without-a-spec).
 
 **Endpoint knowledge.** The spec says what an endpoint accepts, not how your business rules work. Add that with `know`:
 
@@ -31,6 +31,28 @@ endpoint: /users/*
 ---
 Send X-Api-Key: ${env.API_KEY} on every request'
 ```
+
+## Focus on one thing
+
+When only one part of an endpoint changed, say so instead of testing all of it:
+
+```bash
+npx explorbot api explore /testruns/42 --focus "the suite_id field"
+```
+
+Chief plans only scenarios about the focus — for one field, its valid, invalid and missing values, not the rest of the body. Curler gets the same focus, so it treats everything outside it as setup and reports on the focus alone. The focus goes into the plan's file name (`testruns_42_the_suite_id_field.md`), so a focused plan does not replace the plan of a full run. A host that sets variables instead of flags passes it as `EXPLORBOT_FOCUS`.
+
+## Bring your own requests
+
+A request you already have is the shortest way to show what to test. `--body` takes a request body as inline JSON, as a file, or as a whole Postman collection:
+
+```bash
+npx explorbot api explore /users --body '{"name": "John", "email": "john@example.com"}'
+npx explorbot api explore /users --body @user.json
+npx explorbot api explore /testruns/42 --body @testruns.postman_collection.json
+```
+
+Chief and Curler get these requests as given: a scenario sends the body and changes only the part it is about. From a collection, every request that has a body is taken with its method, path, name and description — a name like `Non-existent suite_id on create -> 404` tells Chief what to expect; a request to another endpoint shows how to prepare the data. Collection variables are filled in, and a value left in `{braces}` is yours to replace. Authentication is not taken from the collection — it stays in `-H` or `api.headers`. The environment twin of the flag is `EXPLORBOT_API_BODY`, with the same inline JSON or `@file` value.
 
 ## Choose a planning style
 
