@@ -492,17 +492,21 @@ export class Provider {
     let invalidRequestFeedbackAdded = false;
     let requiredToolChoiceRelaxed = false;
     const executedStepMessages: ModelMessage[] = [];
+    const executedSteps: any[] = [];
     try {
       let response = await this.withModelRequestSlot(() =>
         withRetry(async () => {
           const stepMessages: ModelMessage[] = [];
+          const steps: any[] = [];
           const onStepEnd = (step: any) => {
             stepMessages.push(...(step.response?.messages || []));
+            steps.push(step);
           };
           const result = (await this.raceWithIdleTimeout((signal) => generateText({ messages: attemptMessages, ...config, abortSignal: signal, onStepEnd }), config.timeout || 30000, busy).catch((error) => {
             if (stepMessages.length > 0) {
               tag('warning').log(`Keeping ${stepMessages.length} messages from tool steps that already ran before the failure`);
               executedStepMessages.push(...stepMessages);
+              executedSteps.push(...steps);
               attemptMessages = [...attemptMessages, ...stepMessages];
             }
             if (!invalidRequestFeedbackAdded) {
@@ -528,7 +532,7 @@ export class Provider {
 
       clearActivity();
 
-      response = withExecutedSteps(response, executedStepMessages);
+      response = withExecutedSteps(response, executedStepMessages, executedSteps);
 
       // Log tool usage summary
       if (response.toolCalls && response.toolCalls.length > 0) {
@@ -544,13 +548,17 @@ export class Provider {
     } catch (error: any) {
       clearActivity();
       if (isRequiredToolChoiceError(error)) {
-        return { text: '', toolCalls: [], toolResults: [], responseMessages: executedStepMessages, usage: null };
+        return withExecutedSteps({ text: '', toolCalls: [], toolResults: [], responseMessages: [], usage: null }, executedStepMessages, executedSteps);
       }
       if (error?.name === 'AbortError') throw error;
       if (error instanceof ContextLengthError) throw error;
       if (Provider.isContextLengthError(error)) {
         const recovered = await this.recoverFromContextLength(error, attemptMessages, options, (m, o) => this.generateWithTools(m, model, tools, o));
-        return withExecutedSteps(recovered, executedStepMessages);
+        return withExecutedSteps(recovered, executedStepMessages, executedSteps);
+      }
+      if (executedSteps.length > 0) {
+        tag('warning').log(`Model call failed after ${executedSteps.length} tool steps ran — returning those steps: ${error.message}`);
+        return withExecutedSteps({ text: '', toolCalls: [], toolResults: [], responseMessages: [], usage: null }, executedStepMessages, executedSteps);
       }
       if (error.constructor?.name === 'AI_APICallError') {
         responseLog(error.message);
@@ -787,9 +795,13 @@ function repairToolCall(options: ToolCallRepairOptions): any | null {
   return repairHarmonyChannel(options);
 }
 
-function withExecutedSteps(result: any, executed: ModelMessage[]): any {
-  if (executed.length === 0) return result;
-  return Object.defineProperty(result, 'responseMessages', { value: [...executed, ...(result.responseMessages || [])], configurable: true, enumerable: true });
+function withExecutedSteps(result: any, executed: ModelMessage[], steps: any[]): any {
+  if (executed.length === 0 && steps.length === 0) return result;
+  return Object.defineProperties(result, {
+    responseMessages: { value: [...executed, ...(result.responseMessages || [])], configurable: true, enumerable: true },
+    toolCalls: { value: [...steps.flatMap((step) => step.toolCalls || []), ...(result.toolCalls || [])], configurable: true, enumerable: true },
+    toolResults: { value: [...steps.flatMap((step) => step.toolResults || []), ...(result.toolResults || [])], configurable: true, enumerable: true },
+  });
 }
 
 function withInvalidRequestFeedback(messages: ModelMessage[], error: unknown): ModelMessage[] {

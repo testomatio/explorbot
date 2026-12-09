@@ -1152,7 +1152,7 @@ export class Prima {
         A reported instruction is finished — you will not be asked for it again and must not act on it again.
       `,
       inputSchema: z.object({
-        numbers: z.array(z.number()).describe('Numbers of the instructions now satisfied, as they are numbered in the instruction list'),
+        numbers: z.array(z.coerce.number()).describe('Numbers of the instructions now satisfied, as they are numbered in the instruction list'),
         proof: z.string().describe('What on the page shows they are satisfied'),
       }),
       execute: async () => ({ success: true, action: 'completed' }),
@@ -1166,7 +1166,7 @@ export class Prima {
         The rest of the sequence continues without it.
       `,
       inputSchema: z.object({
-        instruction: z.number().describe('Number of the instruction that cannot be carried out'),
+        instruction: z.coerce.number().describe('Number of the instruction that cannot be carried out'),
         reason: z.string().describe('What stopped it — what you looked for and what the page showed instead'),
       }),
       execute: async () => ({ success: true, action: 'blocked' }),

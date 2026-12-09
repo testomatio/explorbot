@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-09
+
+### Changes
+- When a click by ref fails because another element covers the target, the AI is now told so and warned not to retry that ref. It is told to look for a visible element with the same name or to close the covering layer. Before, it was told the ref was stale, so it refreshed the page context and clicked the same covered element again.
+- Actions that already ran are no longer lost when the AI provider fails mid-call, for example when the model calls a tool that does not exist. The run keeps the clicks and fills that happened and goes on from there, so reports no longer say "failed after 0 steps" while the page has moved on.
+- [Prima] `do` accepts instruction numbers that the model sends as text (`"1"`). Before, it dropped them silently, and a satisfied instruction could end up as `??` (unconfirmed).
+
 ## 2026-12-08
 
 ### Changes

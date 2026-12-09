@@ -527,7 +527,13 @@ export function createRefTools({ explorer, stateManager }: ToolDeps, task: Task)
 
         if (!(await action.attempt(run, `Click ${element}`))) {
           activeNote.commit(TestResult.FAILED);
-          return failedToolResult('clickRef', `Ref ${ref} could not be clicked: ${errorText(action.lastError)}`, {
+          const error = errorText(action.lastError);
+          if (String(action.lastError).includes('intercepts pointer events')) {
+            return failedToolResult('clickRef', `Ref ${ref} exists but is covered by another element, so the click never reached it: ${error}`, {
+              suggestion: 'Do not click this ref again. A covered element is usually not the one the user sees: look for another element with the same or a similar name outside the covered area, or close the layer covering it first.',
+            });
+          }
+          return failedToolResult('clickRef', `Ref ${ref} could not be clicked: ${error}`, {
             suggestion: 'The ref may belong to an older version of the page. Get fresh context and use the ref it gives, or fall back to click() with a locator.',
           });
         }
