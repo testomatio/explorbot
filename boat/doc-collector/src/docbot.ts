@@ -6,6 +6,7 @@ import { normalizeUrl } from '../../../src/state-manager.ts';
 import { tag } from '../../../src/utils/logger.ts';
 import { keepSiteUrls } from '../../../src/utils/sitemap.ts';
 import { sanitizeFilename } from '../../../src/utils/strings.ts';
+import { extractStatePath, matchesAnyPattern } from '../../../src/utils/url-matcher.ts';
 import { Documentarian, type PageDocumentation } from './ai/documentarian.ts';
 import type { DocStateTransition } from './ai/tools.ts';
 import { type DocbotConfig, DocbotConfigParser } from './config.ts';
@@ -74,6 +75,18 @@ class DocBot {
       this.enqueuePath(seed, queue, queued);
     }
 
+    const preVisited = new Set<string>();
+    if (seeds.length > 0) {
+      await this.explorBot.visit(seeds[0]);
+      preVisited.add(normalizeUrl(seeds[0]));
+      for (const pattern of opts.prefer || []) {
+        const reached = await this.reachPreferredPage(pattern, skipped);
+        if (!reached) continue;
+        preVisited.add(normalizeUrl(reached));
+        this.prioritizePath(reached, queue, queued);
+      }
+    }
+
     while (queue.length > 0 && pages.length < effectiveMaxPages) {
       const target = queue.shift();
       if (!target) {
@@ -86,7 +99,7 @@ class DocBot {
       }
 
       const stateManager = this.explorBot.stateManager();
-      if (followLinks && stateManager.hasVisitedState(target)) {
+      if (followLinks && !preVisited.has(normalizeUrl(target)) && stateManager.hasVisitedState(target)) {
         continue;
       }
 
@@ -375,6 +388,26 @@ class DocBot {
     }
   }
 
+  private async reachPreferredPage(pattern: string, skipped: SkippedPage[]): Promise<string | null> {
+    const visited = this.explorBot.stateManager().getAllVisitedUrls();
+    if ([...visited].some((url) => matchesAnyPattern([pattern], url))) return null;
+
+    const reached = await this.explorBot.agentNavigator().reach(pattern);
+    if (!reached.reached || !reached.url) {
+      skipped.push({ url: pattern, reason: reached.reason || 'could not reach a page matching the pattern' });
+      return null;
+    }
+    return extractStatePath(reached.url);
+  }
+
+  private prioritizePath(target: string, queue: string[], queued: Set<string>): void {
+    const key = this.getPageKey(target);
+    const existing = queue.findIndex((item) => this.getPageKey(item) === key);
+    if (existing >= 0) queue.splice(existing, 1);
+    queue.unshift(target);
+    queued.add(key);
+  }
+
   private enqueuePath(inputPath: string, queue: string[], queued: Set<string>): void {
     const normalized = normalizeUrl(inputPath);
     const pageKey = this.getPageKey(inputPath);
@@ -568,6 +601,7 @@ interface CollectOptions {
   collapseTemplatePages?: boolean;
   templateSimilarity?: number;
   sitemapUrls?: string[];
+  prefer?: string[];
 }
 
 interface CollectionResult {

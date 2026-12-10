@@ -1,13 +1,34 @@
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import dedent from 'dedent';
 import { z } from 'zod';
 import { normalizeUrl } from '../../state-manager.ts';
 import type { StateManager } from '../../state-manager.ts';
 import type { Plan } from '../../test-plan.ts';
-import { isSamePageFamily } from '../../utils/url-matcher.ts';
+import { parsePlansFromMarkdown } from '../../utils/test-plan-markdown.ts';
+import { extractStatePath, generalizeUrl, hasDynamicUrlSegment, isSamePageFamily, matchesAnyPattern } from '../../utils/url-matcher.ts';
 import type { Provider } from '../provider.ts';
 import type { Constructor } from '../researcher/mixin.ts';
 
 const planRegistry: Map<string, PlanRecord> = new Map();
+
+export function plannedPagePatterns(plansDir: string): string[] {
+  if (!existsSync(plansDir)) return [];
+  const patterns = new Set<string>();
+  for (const file of readdirSync(plansDir).filter((name) => name.endsWith('.md'))) {
+    let plans: Plan[];
+    try {
+      plans = parsePlansFromMarkdown(join(plansDir, file));
+    } catch {
+      continue;
+    }
+    for (const plan of plans) {
+      const pageUrl = extractStatePath(plan.url || plan.tests[0]?.startUrl || '');
+      if (hasDynamicUrlSegment(pageUrl)) patterns.add(generalizeUrl(pageUrl, () => '*'));
+    }
+  }
+  return [...patterns];
+}
 
 export function registerPlan(url: string, plan: Plan, feature?: string, stateHash?: string): void {
   const key = buildKey(url, feature);
@@ -58,24 +79,22 @@ export function WithSubPages<T extends Constructor>(Base: T) {
     declare provider: Provider;
     declare stateManager: StateManager;
 
-    collectSubPageCandidates(plan: Plan, currentUrl: string): SubPageCandidate[] {
-      const visited = plan.getVisitedPages();
+    collectSubPageCandidates(plan: Plan, currentUrl: string, opts: SubPageOptions = {}): SubPageCandidate[] {
       const currentPath = normalizeUrl(currentUrl);
-
+      const planDepth = opts.depth ?? 0;
       const candidates: SubPageCandidate[] = [];
-      for (const page of visited) {
-        const pagePath = normalizeUrl(page.url);
-        if (!pagePath.startsWith(currentPath) || pagePath === currentPath) continue;
-        if (this.findSimilarPlan(page.url)) continue;
-        if (candidates.some((c) => normalizeUrl(c.url) === pagePath)) continue;
 
-        candidates.push({
-          url: page.url,
-          title: page.title,
-          h1: page.h1,
-          visitCount: this.stateManager.getVisitCount(page.url),
-        });
-      }
+      const add = (url: string, depth: number, title?: string, h1?: string) => {
+        const pagePath = normalizeUrl(url);
+        const preferred = matchesAnyPattern(opts.prefer || [], url);
+        if ((!preferred && !pagePath.startsWith(currentPath)) || pagePath === currentPath) return;
+        if (this.findSimilarPlan(url)) return;
+        if (candidates.some((c) => normalizeUrl(c.url) === pagePath)) return;
+        candidates.push({ url, title, h1, visitCount: this.stateManager.getVisitCount(url), depth });
+      };
+
+      for (const page of plan.getVisitedPages()) add(page.url, planDepth + 1, page.title, page.h1);
+      for (const link of opts.links || []) add(link.url, link.depth + 1, link.title);
 
       candidates.sort((a, b) => b.visitCount - a.visitCount);
       return candidates;
@@ -133,4 +152,8 @@ export function WithSubPages<T extends Constructor>(Base: T) {
 
 type PlanRecord = { plan: Plan; feature?: string; url: string; stateHash?: string };
 
-type SubPageCandidate = { url: string; title?: string; h1?: string; visitCount: number };
+export type SubPageCandidate = { url: string; title?: string; h1?: string; visitCount: number; depth: number };
+
+export type PageLink = { url: string; title?: string; depth: number };
+
+type SubPageOptions = { prefer?: string[]; links?: PageLink[]; depth?: number };
