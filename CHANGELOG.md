@@ -1,6 +1,25 @@
 # Changelog
 
+## 2026-12-10
+
+### Changes
+- [Provider] Explorbot no longer adds an internal `commentary` tool to every tool call. Providers of `meta/muse-ember`, the default OpenRouter model, had started refusing requests that offer it, so Tester and Navigator failed every step with `[Meta] The request contains invalid parameters` or `[Google] internal server error`.
+- [Provider] Tool names written in the `gpt-oss` channel format (`click<|channel|>commentary`) are no longer repaired. A `gpt-oss` model that answers this way gets the call rejected and has to try again.
+- [Provider] When an OpenRouter model rejects a request as invalid, the provider's reason is now passed to the model before the retry, as it already was for other providers.
+
+## 2026-12-07
+
+### Changes
+- [Analyst] The session report ends with a `## States` section: a Mermaid flowchart of the pages the session's tests went through. Each page block shows its heading, path, visit count and the tests (`ET-n`) that reached it. Pages with more than 5 visits are marked as tested, the rest as visited. Arrows show the moves tests made between pages.
+
 ## 2026-11-30
+
+## 2026-11-24
+
+### Changes
+- ARIA snapshots sent to the AI no longer repeat the same text down the tree. A table row's name (its cells joined), a cell name equal to its link's, and a `text:` line equal to its parent's name are dropped; button and link names and all element refs are kept. Across 400 recorded snapshots they are about 22% smaller, and 11% smaller in interactive-only mode.
+
+## 2026-11-22
 
 ### New CLI Options
 - **`--docs <source>`** — Documentation for the Scout agent: a markdown directory or a git repository URL such as `https://github.com/org/repo/tree/main/wiki` (repeatable). Repositories are cloned under `output/scout/repos`, refreshed once a day, and only the named sub-path is searched.

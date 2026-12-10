@@ -100,6 +100,7 @@
     "cli-highlight": "^2.1.11",
     "codeceptjs": "^4.2.4",
     "commander": "^14.0.1",
+    "cross-spawn": "^8.0.0",
     "debug": "^4.4.3",
     "dedent": "^1.6.0",
     "expect": "^30.3.0",
