@@ -17,11 +17,11 @@ import { NavigationBlockedError, isLoginPage } from '../utils/error-page.ts';
 import { HooksRunner } from '../utils/hooks-runner.ts';
 import { createDebug, pluralize, tag } from '../utils/logger.js';
 import { loop, pause } from '../utils/loop.js';
-import { RulesLoader } from '../utils/rules-loader.ts';
 import { waitForAppRequest, waitForDomChange } from '../utils/page-readiness.ts';
+import { RulesLoader } from '../utils/rules-loader.ts';
 import { normalizeInlineText } from '../utils/strings.ts';
 import type { UrlFilter } from '../utils/url-filter.ts';
-import { extractStatePath, isSameHostFamily, matchesNavigationUrl } from '../utils/url-matcher.js';
+import { extractStatePath, isSameHostFamily, matchesNavigationUrl, matchesUrl } from '../utils/url-matcher.js';
 import type { Agent, AgentDeps } from './agent.js';
 import { type Decision, JUDGE_PAGE_CAP, type Judge, UNDECIDED } from './judge.ts';
 import type { Provider } from './provider.js';
@@ -32,6 +32,7 @@ import { createLearnExperienceTool } from './tools.ts';
 
 const debugLog = createDebug('explorbot:navigator');
 const MAX_TRIED_STEPS = 5;
+const MAX_DIRECT_LINKS = 3;
 const SETTLE_MS = 1000;
 
 class Navigator implements Agent {
@@ -144,6 +145,34 @@ class Navigator implements Agent {
     return this.isOnExpectedPage(url, this.stateManager);
   }
 
+  async reach(pattern: string): Promise<{ reached: boolean; url?: string; reason?: string }> {
+    const current = this.stateManager.getCurrentState();
+    if (!current) return { reached: false, reason: 'no page is open' };
+    if (this.isOnPattern(pattern)) return { reached: true, url: current.fullUrl || current.url };
+
+    tag('info').log(`Navigator reaching for a page matching ${pattern}`);
+    for (const href of this.linksMatching(pattern)) {
+      await this.visit(href).catch((err: unknown) => debugLog(`Direct link ${href} failed:`, err));
+      if (!this.isOnPattern(pattern)) continue;
+      tag('success').log(`Reached ${href} matching ${pattern}`);
+      return { reached: true, url: this.stateManager.getCurrentState()?.fullUrl || href };
+    }
+
+    const action = this.explorer.action();
+    const actionResult = action.actionResult || ActionResult.fromState(this.stateManager.getCurrentState()!);
+    const message = dedent`
+      Navigate to a page whose URL matches the pattern "${pattern}". Current page: ${actionResult.url || 'unknown'}.
+      The target may be several steps away: follow the links and controls that lead to it, and start whatever flow opens it
+      when needed (a record may have to be created or opened before its page exists). The browser address must match the pattern.
+    `;
+    const resolved = await this.resolveState(message, actionResult, { action, expectedUrl: pattern });
+    if (!resolved || !this.isOnPattern(pattern)) return { reached: false, reason: this.lastFailureReason || undefined };
+
+    const state = this.stateManager.getCurrentState();
+    tag('success').log(`Reached ${state?.url} matching ${pattern}`);
+    return { reached: true, url: state?.fullUrl || state?.url };
+  }
+
   async visit(url: string, opts: { recover?: boolean } = {}): Promise<boolean> {
     return this.visitOnce(url, opts.recover !== false);
   }
@@ -204,6 +233,24 @@ class Navigator implements Agent {
     const currentUrl = this.stateManager.getCurrentState()?.url || '';
     const tried = this.executedSteps.slice(-MAX_TRIED_STEPS).map((step) => step.command);
     return new NavigationBlockedError(url, currentUrl, this.lastFailureReason || fallback, tried);
+  }
+
+  private isOnPattern(pattern: string): boolean {
+    const current = this.stateManager.getCurrentState();
+    if (!current) return false;
+    return matchesUrl(pattern, extractStatePath(current.url));
+  }
+
+  private linksMatching(pattern: string): string[] {
+    const links = this.stateManager.getCurrentState()?.links || [];
+    const hrefs = new Set<string>();
+    for (const link of links) {
+      if (!matchesUrl(pattern, extractStatePath(link.url))) continue;
+      if (URL.parse(link.url) && !isSameHostFamily(link.url, this.config.playwright.url)) continue;
+      hrefs.add(link.url);
+      if (hrefs.size >= MAX_DIRECT_LINKS) break;
+    }
+    return [...hrefs];
   }
 
   private failureReason(stopReason: string | null, knowledge: string, url: string): string | null {
@@ -600,7 +647,7 @@ class Navigator implements Agent {
     return { learnExperience: createLearnExperienceTool({ getExperienceTracker: () => this.experienceTracker, getState }) };
   }
 
-  async freeSail(opts?: { strategy?: 'deep' | 'shallow'; scope?: string; visitedUrls?: Set<string>; urlFilter?: UrlFilter }, actionResult?: ActionResult): Promise<{ target: string; reason: string } | null> {
+  async freeSail(opts?: { strategy?: 'deep' | 'shallow'; scope?: string; visitedUrls?: Set<string>; urlFilter?: UrlFilter; prefer?: string[] }, actionResult?: ActionResult): Promise<{ target: string; reason: string } | null> {
     const stateManager = this.stateManager;
     const state = stateManager.getCurrentState();
     if (!state) {
@@ -653,6 +700,12 @@ class Navigator implements Agent {
     }
     if (opts?.urlFilter?.exclude.length) {
       scopeInstruction += `\nNever suggest URLs matching these patterns: ${opts.urlFilter.exclude.join(', ')}`;
+    }
+
+    const knownUrls = [state.url, ...visitCounts.keys()];
+    const pendingPrefer = (opts?.prefer || []).filter((pattern) => !knownUrls.some((url) => matchesUrl(pattern, extractStatePath(url))));
+    if (pendingPrefer.length) {
+      scopeInstruction += `\nPages matching these URL patterns have not been reached yet: ${pendingPrefer.join(', ')}. Prefer a link that leads toward one of them, directly or through a page closer to it.`;
     }
 
     const prompt = dedent`

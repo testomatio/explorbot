@@ -48,7 +48,9 @@ npx explorbot api explore /users
 
 For each style — `normal`, `curious`, `psycho`, `hacker` — it plans a fresh set of scenarios, runs them with Curler, and saves one plan file per style (`users_normal.md`, `users_hacker.md`, and so on). Scenarios are de-duplicated across styles, so the same test won't run twice. When every style is done, it prints the combined totals.
 
-Use `explore` to hammer an endpoint from every angle in one command; use `plan` plus `test` when you want to review or edit scenarios before running them. To spend less, `--max-tests 5` stops after five tests in total and `--styles normal,psycho` picks the styles — see [Planning API tests](./planning.md).
+Use `explore` to hammer an endpoint from every angle in one command; use `plan` plus `test` when you want to review or edit scenarios before running them.
+
+Two options cap a run. `--max-tests <n>` stops after that many tests (or `EXPLORBOT_MAX_TESTS`), and `--styles normal,psycho` picks the planning styles — see [Planning API tests](./planning.md). `--max-duration <minutes>` (or `EXPLORBOT_MAX_DURATION`) is a wall-clock budget: no new planning or test starts in its last 8 minutes, so the plans and the report are written before a CI job's timeout. A run stopped by `SIGTERM` or Ctrl+C also saves its current plan and report before it exits.
 
 ## Results and reporting
 

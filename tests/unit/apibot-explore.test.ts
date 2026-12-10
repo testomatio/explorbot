@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import type { ApiBot } from '../../boat/api-tester/src/apibot.ts';
 import { ExploreCommand } from '../../boat/api-tester/src/commands/explore-command.ts';
 import { Plan, Test } from '../../src/test-plan.ts';
+import { TimeBudget } from '../../src/utils/time-budget.ts';
 
 interface Planned {
   endpoint: string;
@@ -63,6 +64,26 @@ describe('ExploreCommand', () => {
     expect(command.result).toEqual({ tests: 2, passed: 1, failed: 1 });
   });
 
+  it('stops at max tests', async () => {
+    const planned: Planned[] = [];
+    const command = new ExploreCommand(fakeBot(['/a', '/b', '/c'], planned));
+    command.maxTests = 2;
+    await command.execute('/*');
+
+    expect(command.result.tests).toBe(2);
+    expect(planned.map((p) => p.endpoint)).toEqual(['/a', '/b']);
+  });
+
+  it('starts no new work once the time budget is spent', async () => {
+    const planned: Planned[] = [];
+    const command = new ExploreCommand(fakeBot(['/a', '/b'], planned));
+    command.budget = new TimeBudget(1);
+    await command.execute('/*');
+
+    expect(planned).toEqual([]);
+    expect(command.result.tests).toBe(0);
+  });
+
   it('runs only the styles it was given, in their order', async () => {
     const planned: Planned[] = [];
     await new ExploreCommand(fakeBot(['/users'], planned, [true], { styles: ['psycho', 'normal'] })).execute('/users');
@@ -75,16 +96,6 @@ describe('ExploreCommand', () => {
     await new ExploreCommand(fakeBot(['/a', '/b', '/c'], planned, [true], { styles: ['hacker', 'curious'] })).execute('/*');
 
     expect(planned.map((p) => p.style)).toEqual(['hacker', 'curious', 'hacker']);
-  });
-
-  it('stops at the test limit instead of starting the next style', async () => {
-    const planned: Planned[] = [];
-    const command = new ExploreCommand(fakeBot(['/users'], planned, [true], { maxTests: 2 }));
-
-    await command.execute('/users');
-
-    expect(planned.map((p) => p.style)).toEqual(['normal', 'curious']);
-    expect(command.result.tests).toBe(2);
   });
 
   it('names the styles that do not exist', async () => {

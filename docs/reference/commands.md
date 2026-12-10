@@ -104,6 +104,17 @@ npx explorbot api explore /orders --auth 'Bearer: eyJhbGciOi...'
 
 Like `--knowledge`, it works on every command of `explorbot`, `api`, `docs` and `prima`, and can go anywhere on the line.
 
+### `--reporter`
+
+Turns the reporter on for one run, with no `TESTOMATIO` key and no change to `explorbot.config.js`. On its own it enables the reporter; a comma-separated list also switches on pipes: `html` and `markdown` write local reports, and `github` posts a summary to the pull request (the `GH_PAT` token must be set). It overrides `reporter.enabled: false` from the config and keeps any pipes the config already enables. See [Reporting](../workflow/reporting.md#enabling-the-reporter-per-run).
+
+```bash
+npx explorbot explore / --reporter markdown
+GH_PAT=$GITHUB_TOKEN npx explorbot test plan.md --reporter markdown,github
+```
+
+It works on every command of `explorbot` and `api`, and can go anywhere on the line.
+
 ### `--session`
 
 Saves browser state (cookies, localStorage, sessionStorage) to a JSON file. The next run restores the session, so you skip login and setup steps.
@@ -147,7 +158,7 @@ EXPLORBOT_AI_PROVIDER=openrouter \
 | `EXPLORBOT_API_HEADERS` | Headers sent with every API request, one "Name: value" per line |
 | `EXPLORBOT_NO_BANNER` | Suppress the startup banner, for machine-readable output |
 | `EXPLORBOT_TELEMETRY` | Tracing as "langfuse=https://<public-key>:<secret-key>@<host>; site=<host-glob>,…", or "off". A boat reads its own prefix first (PRIMA_CLI_TELEMETRY, APIBOT_TELEMETRY) |
-| `EXPLORBOT_MAX_DURATION` | Wall-clock budget in minutes for an explore run; same as --max-duration |
+| `EXPLORBOT_MAX_DURATION` | Wall-clock budget in minutes for explore, api explore and docs collect; same as --max-duration |
 | `EXPLORBOT_MAX_TESTS` | API boat: at most this many tests — per plan for plan, in total for explore, from a plan file for test. Same as --max-tests |
 | `EXPLORBOT_STYLES` | API boat: planning styles to use, comma-separated — every listed one for explore, the first for plan. Default: every style. Same as --styles |
 <!-- END env -->
@@ -284,6 +295,23 @@ The CLI form navigates to `<path>` first. The TUI form always runs on the curren
 | `--focus <feature>` | Narrow planning to a single feature area (e.g. `--focus checkout`). The focus also becomes part of the saved plan filename. |
 | `--configure <spec>` | Reuse a saved plan, mix old + new tests, filter by style/priority, control sub-page behavior. See below. |
 | `--dry-run` | Mark every picked test as `skipped` instead of executing. New-test planning still runs (so you can preview what would be picked) but no AI tester actions and no plan-file writes. |
+| `--prefer <patterns>` | URL patterns of deep pages to test first, comma-separated. See below. |
+| `--max-depth <levels>` | How many page levels below the start page sub-page discovery may follow. Default: `3` |
+
+#### Sub-page discovery and `--prefer <patterns>` — reaching deep pages
+
+After the start page is tested, Explorbot discovers sub-pages to test next: every page the tests landed on, plus every link on the explored pages that stays within the start page's path. Discovery is recursive — pages found while testing a sub-page feed the next round — up to `--max-depth` levels below the start page (default 3); the planner picks the most business-relevant candidate each round and collapses template pages, so one dynamic page stands for its whole family.
+
+A page that opens only after a flow is started, or that lies outside the start page's path, still needs a hint. `--prefer` names such pages by pattern instead of by URL:
+
+```bash
+npx explorbot explore / --prefer "**/launch"
+npx explorbot explore / --prefer "**/launch,/settings/*"
+```
+
+For each pattern not covered by a plan, Explorbot navigates to a matching page before testing the start page: it follows a link on the current page when one fits, otherwise the Navigator plans the way there, starting whatever flow opens the page. The page is then tested with every planning style, Explorbot returns to the start page and continues there with the remaining budget; during sub-page discovery any page matching a pattern is also taken before the planner's own pick. Explorbot also remembers on its own: every page with a dynamic id that has a saved plan under `output/plans` becomes a pattern for the next run, so a deep page reached once is reached again — with a fresh id — without passing `--prefer`. Static pages are not remembered; discovery finds them through links. Patterns from `--prefer` come first, and the remembered list is printed at the start of the run. In `--sitemap` mode the preferred pages are reached before the listed ones.
+
+Patterns use the same grammar as knowledge `url:` ([URL Patterns](../workflow/knowledge.md#url-patterns)); the same list can be set once as `explore.prefer` in the config file.
 
 #### `--configure <spec>` — reuse, ratio, filters
 
@@ -399,6 +427,7 @@ npx explorbot freesail /dashboard --scope /app --max-tests 20
 | `--scope <prefix>` | Restrict navigation to URLs starting with this prefix |
 | `--max-tests <n>` | Maximum number of tests to run |
 | `--max-duration <minutes>` | Wall-clock budget in minutes for the whole run; freesail stops starting new pages before the limit |
+| `--prefer <patterns>` | URL patterns of pages to steer toward first, comma-separated (e.g. `--prefer "**/launch"`). While no visited page matches, every next-target suggestion is asked to favor a link leading toward one of them. Same grammar as [explore `--prefer`](#explore). |
 
 ### research
 
@@ -644,12 +673,15 @@ npx explorbot docs collect /users/sign_in
 npx explorbot docs collect /docs/openapi#tag/project-analytics-tags --max-pages 20
 npx explorbot docs collect /dashboard --url https://app.example.com
 npx explorbot docs collect https://teleportal.ua/ua/serials/stb/kod --path explorbot-testing --show --session --max-pages 20
+npx explorbot docs collect / --prefer "**/launch"
 ```
 
 | Option | Description |
 |---|---|
 | `--url <url>` | Base URL of the site, for a relative path argument. Same as `EXPLORBOT_URL`; an absolute path argument carries its own |
 | `--max-pages <count>` | Stop after documenting this many pages |
+| `--prefer <patterns>` | URL patterns of deep pages to document first, comma-separated. Docbot navigates to a matching page by itself — following a link on the page when one fits, otherwise planning the way there — and documents it before the crawl, so its links are followed too. A pattern a visited page already matches is skipped; one that cannot be reached is listed under `Skipped` |
+| `--max-duration <minutes>` | Wall-clock budget for the whole run; stops documenting new pages before the limit and still writes the spec. Same as `EXPLORBOT_MAX_DURATION` |
 
 Output is written to:
 
@@ -783,6 +815,7 @@ Every command takes these:
 | `--session [file]` | Cookies and storage persisted across processes; ignored while attached, since the attached session keeps its own |
 | `--url <url>` | Page to open when the session has no page yet |
 | `--spec <path>` | A Docbot application spec directory or its `index.md`, read as page knowledge. Same as `EXPLORBOT_SPEC` / `PRIMA_CLI_SPEC` |
+| `--docs <source>` | Documentation for the Scout agent: a markdown directory, or a git repository URL such as `https://github.com/org/repo/tree/main/wiki` (repeatable). Repositories are cloned under `output/scout/repos` and refreshed once a day; needs `git` on PATH |
 | `--ephemeral` | Keep no state between runs. Applies to config-free runs only — with a config file the output directory comes from the config |
 | `--framework <name>` | Parsed but not active yet; reported code is CodeceptJS whatever you pass |
 | `-c, --config <path>`, `-p, --path <path>` | As on every other Explorbot command |

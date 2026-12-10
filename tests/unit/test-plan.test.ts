@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:
 import os, { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { registerSite } from '../../src/global-config.ts';
-import { Plan, Test } from '../../src/test-plan.ts';
+import { Plan, Test, parsePriority } from '../../src/test-plan.ts';
 
 describe('Plan', () => {
   const testFilePath = join('/tmp', 'test-plan.md');
@@ -557,5 +557,37 @@ priority: normal
 
       rmSync(dir, { recursive: true, force: true });
     });
+  });
+});
+
+describe('Test priority', () => {
+  test('pending tests run critical first, keeping the plan order within a priority', () => {
+    const plan = new Plan('Order');
+    for (const [scenario, priority] of [
+      ['a', 'normal'],
+      ['b', 'low'],
+      ['c', 'critical'],
+      ['d', 'normal'],
+      ['e', 'important'],
+    ] as const) {
+      plan.addTest(new Test(scenario, priority, [], '/'));
+    }
+    plan.tests[4].enabled = false;
+
+    expect(plan.getPendingTests().map((t) => t.scenario)).toEqual(['c', 'a', 'd', 'b']);
+  });
+
+  test('parsePriority keeps the five known values and falls back to normal', () => {
+    expect(parsePriority('high')).toBe('high');
+    expect(parsePriority('medium')).toBe('normal');
+    expect(parsePriority(undefined)).toBe('normal');
+  });
+
+  test('a plan comment with an unknown priority parses as normal', () => {
+    const file = join(tmpdir(), `priority-${Date.now()}.md`);
+    writeFileSync(file, '<!-- suite -->\n# P\n\n<!-- test\npriority: urgent\n-->\n# Do it\n\n## Requirements\n\n/\n\n## Steps\n* click\n\n## Expected\n* done\n', 'utf-8');
+
+    expect(Plan.fromMarkdown(file).tests[0].priority).toBe('normal');
+    unlinkSync(file);
   });
 });

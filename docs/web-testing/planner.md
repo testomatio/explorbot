@@ -109,15 +109,17 @@ Rules are additive. The Planner concatenates all matching rules and appends them
 
 ## Test Priorities
 
-The Planner assigns priorities by business importance:
+The Planner assigns priorities by business importance, following the same order it uses to pick scenarios: tests that change application data before tests that only change what is displayed.
 
-| Priority | Meaning | Examples |
-|----------|---------|---------|
-| **critical** | Core business functionality | Login, checkout, primary CRUD |
-| **important** | Key user flows | Profile edit, search, main filters |
-| **high** | Secondary features | Edge cases for critical flows |
-| **normal** | Supporting actions | Settings, configuration |
-| **low** | Minor interactions | Cosmetic checks, boundary tests |
+| Priority | Meaning |
+|----------|---------|
+| **critical** | The core flow of the page, the one that changes application data |
+| **important** | Other flows that create, update, or delete data |
+| **high** | The main viewing, filtering, or navigation behavior of the page |
+| **normal** | Secondary behavior, edge cases, validation |
+| **low** | Cosmetic or informational checks |
+
+Pending tests run in this order, so a `--max-tests` budget is spent on the most valuable scenarios first; within one priority the plan order is kept. A hand-edited plan may set any level in its `<!-- test priority: … -->` comment — an unknown value falls back to `normal`.
 
 ## See Also
 

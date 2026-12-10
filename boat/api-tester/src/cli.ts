@@ -3,7 +3,8 @@ import { flushTelemetry } from '../../../src/ai/provider.ts';
 import { ConfigCommand } from '../../../src/commands/config-command.ts';
 import { RecommendedModelsCommand } from '../../../src/commands/recommended-models-command.ts';
 import { listSites } from '../../../src/global-config.ts';
-import { setPreserveConsoleLogs } from '../../../src/utils/logger.ts';
+import { setPreserveConsoleLogs, tag } from '../../../src/utils/logger.ts';
+import { TimeBudget } from '../../../src/utils/time-budget.ts';
 import { ApiBot, type ApibotOptions } from './apibot.ts';
 import { ExploreCommand } from './commands/explore-command.ts';
 import { runInit } from './commands/init-command.ts';
@@ -59,14 +60,19 @@ export function createApiCommands(name = 'api'): Command {
     });
   });
 
-  addCommonOptions(cmd.command('explore <endpoint>').description('Full cycle: plan, execute tests, re-plan. Use * to cover many endpoints, or the base endpoint for all of them')).action(async (endpoint, options) => {
-    await run(options, endpoint, async (bot) => {
-      const command = new ExploreCommand(bot);
-      await command.execute(endpoint);
-      if (command.result.failed) return 1;
-      return 0;
+  addCommonOptions(cmd.command('explore <endpoint>').description('Full cycle: plan, execute tests, re-plan. Use * to cover many endpoints, or the base endpoint for all of them'))
+    .option('--max-tests <count>', 'Maximum number of tests to run (env: EXPLORBOT_MAX_TESTS)')
+    .option('--max-duration <minutes>', 'Wall-clock budget in minutes for the whole run; wraps up before the limit is hit (env: EXPLORBOT_MAX_DURATION)')
+    .action(async (endpoint, options) => {
+      await run(options, endpoint, async (bot) => {
+        const command = new ExploreCommand(bot);
+        command.maxTests = maxTestsOption(options.maxTests);
+        command.budget = TimeBudget.fromOption(options.maxDuration);
+        await command.execute(endpoint);
+        if (command.result.failed) return 1;
+        return 0;
+      });
     });
-  });
 
   cmd
     .command('init')
@@ -106,6 +112,8 @@ async function run(options: any, endpoint: string | undefined, body: (bot: ApiBo
   try {
     if (endpoint && URL.canParse(endpoint)) options.endpoint ||= endpoint;
     const bot = new ApiBot({ ...buildOptions(options), endpoint });
+    process.once('SIGTERM', () => interrupt(bot));
+    process.once('SIGINT', () => interrupt(bot));
     await bot.start();
     const code = await body(bot);
     await bot.stop();
@@ -115,6 +123,14 @@ async function run(options: any, endpoint: string | undefined, body: (bot: ApiBo
     await flushTelemetry();
     process.exit(1);
   }
+}
+
+async function interrupt(bot: ApiBot): Promise<void> {
+  tag('warning').log('Interrupted: saving the plan and the report');
+  bot.savePlan();
+  await bot.stop();
+  await flushTelemetry();
+  process.exit(130);
 }
 
 async function askDescription(endpoint: string): Promise<string> {
@@ -147,6 +163,5 @@ function addCommonOptions(cmd: Command): Command {
     .option('--endpoint <url>', 'Base API endpoint to test (env: EXPLORBOT_URL)')
     .option('--spec <path>', 'OpenAPI spec file or URL (env: EXPLORBOT_API_SPEC)')
     .option('-H, --header <header>', 'Header sent with every request, as "Name: value". Repeatable (env: EXPLORBOT_API_HEADERS)', (value: string, previous: string[] = []) => [...previous, value])
-    .option('--max-tests <count>', 'At most this many tests: per plan for plan, in total for explore, from a plan file for test (env: EXPLORBOT_MAX_TESTS)')
     .option('--styles <list>', 'Planning styles to use, comma-separated: every listed one for explore, the first for plan. Default: every style (env: EXPLORBOT_STYLES)');
 }
