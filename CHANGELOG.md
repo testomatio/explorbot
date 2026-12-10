@@ -12,6 +12,11 @@
 ### Changes
 - [Analyst] The session report ends with a `## States` section: a Mermaid flowchart of the pages the session's tests went through. Each page block shows its heading, path, visit count and the tests (`ET-n`) that reached it. Pages with more than 5 visits are marked as tested, the rest as visited. Arrows show the moves tests made between pages.
 
+## 2026-11-24
+
+### Changes
+- ARIA snapshots sent to the AI no longer repeat the same text down the tree. A table row's name (its cells joined), a cell name equal to its link's, and a `text:` line equal to its parent's name are dropped; button and link names and all element refs are kept. Across 400 recorded snapshots they are about 22% smaller, and 11% smaller in interactive-only mode.
+
 ## 2026-11-22
 
 ### Configuration
