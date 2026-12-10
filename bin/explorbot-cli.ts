@@ -96,6 +96,7 @@ interface CLIOptions {
   incognito?: boolean;
   session?: string | boolean;
   spec?: string | string[];
+  docs?: string[];
 }
 
 function buildExplorBotOptions(from: string | undefined, options: CLIOptions): ExplorBotOptions {
@@ -111,6 +112,7 @@ function buildExplorBotOptions(from: string | undefined, options: CLIOptions): E
     incognito: options.incognito,
     session: options.session,
     applicationSpec: spec,
+    docs: options.docs,
   } as ExplorBotOptions;
 }
 
@@ -125,6 +127,7 @@ function addCommonOptions(cmd: Command): Command {
     .option('--headless', 'Run browser in headless mode')
     .option('--incognito', 'Run without recording experiences')
     .option('--spec <path>', 'Use a Docbot application spec directory or index.md (repeatable)', (val: string, acc: string[]) => [...(acc || []), val])
+    .option('--docs <source>', 'Documentation for the Scout agent: a markdown directory or a git repository URL such as https://github.com/org/repo/tree/main/wiki (repeatable; cloned under output/scout/repos, refreshed daily)', (val: string, acc: string[]) => [...(acc || []), val])
     .option('--session [file]', 'Save/restore browser session from file');
 }
 
@@ -211,6 +214,8 @@ addCommonOptions(
     .option('--focus <feature>', 'Focus area for exploration')
     .option('--configure <spec>', 'Reuse spec: keys new|from|style|subpages|pick_by|priority, e.g. "new:25%;pick_by=random;priority=critical,high"')
     .option('--dry-run', 'Mark picked tests as skipped without executing or generating new ones')
+    .option('--prefer <patterns>', 'URL patterns of deep pages to explore first, comma-separated, e.g. "**/launch,/settings/*"')
+    .option('--max-depth <levels>', 'How many page levels below the start page sub-page discovery may follow. Default: 3')
 ).action(async (explorePath, options) => {
   let explorBot: ExplorBot | undefined;
   try {
@@ -226,10 +231,12 @@ addCommonOptions(
     if (options.maxTests) cmd.maxTests = Number.parseInt(options.maxTests, 10);
     if (options.maxDuration) cmd.maxDurationMinutes = Number.parseInt(options.maxDuration, 10);
     else if (process.env.EXPLORBOT_MAX_DURATION) cmd.maxDurationMinutes = Number.parseInt(process.env.EXPLORBOT_MAX_DURATION, 10);
+    if (options.maxDepth) cmd.maxDepth = Number.parseInt(options.maxDepth, 10);
     if (options.dryRun) cmd.dryRun = true;
     const execArgs: string[] = [];
     if (options.focus) execArgs.push('--focus', `"${options.focus}"`);
     if (options.configure) execArgs.push('--configure', `"${options.configure}"`);
+    if (options.prefer) execArgs.push('--prefer', `"${options.prefer}"`);
     if (options.dryRun) execArgs.push('--dry-run');
     await cmd.execute(execArgs.join(' '));
     await explorBot.stop();
@@ -251,10 +258,19 @@ addCommonOptions(
     .option('--max-tests <count>', 'Maximum number of tests to run')
     .option('--max-duration <minutes>', 'Wall-clock budget in minutes for the whole run')
     .option('--url-filter <spec>', 'Pick pages to explore: keys filter|exclude|limit, e.g. "filter:/admin/*;exclude:/admin/logs/*;limit:20"')
+    .option('--prefer <patterns>', 'URL patterns of pages to steer toward first, comma-separated, e.g. "**/launch"')
 ).action(async (startUrl, options) => {
   const explorBot = new ExplorBot(buildExplorBotOptions(startUrl || '/', options));
   await explorBot.start();
-  const args = [options.deep && '--deep', options.shallow && '--shallow', options.scope && `--scope ${options.scope}`, options.maxTests && `--max-tests ${options.maxTests}`, options.maxDuration && `--max-duration ${options.maxDuration}`, options.urlFilter && `--url-filter "${options.urlFilter}"`]
+  const args = [
+    options.deep && '--deep',
+    options.shallow && '--shallow',
+    options.scope && `--scope ${options.scope}`,
+    options.maxTests && `--max-tests ${options.maxTests}`,
+    options.maxDuration && `--max-duration ${options.maxDuration}`,
+    options.urlFilter && `--url-filter "${options.urlFilter}"`,
+    options.prefer && `--prefer "${options.prefer}"`,
+  ]
     .filter(Boolean)
     .join(' ');
   const { FreesailCommand } = await import('../src/commands/freesail-command.js');
