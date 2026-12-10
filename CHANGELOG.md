@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-07
+
+### Changes
+- [Analyst] The session report ends with a `## States` section: a Mermaid flowchart of the pages the session's tests went through. Each page block shows its heading, path, visit count and the tests (`ET-n`) that reached it. Pages with more than 5 visits are marked as tested, the rest as visited. Arrows show the moves tests made between pages.
+
 ## 2026-11-22
 
 ### Configuration
