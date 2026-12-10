@@ -280,9 +280,27 @@ ai: {
 | Option | Type | Description |
 |--------|------|-------------|
 | `enabled` | `boolean` | Turn Scout on. Default: off. |
-| `dirs` | `string[]` | Markdown directories added to the corpus, resolved relative to the project |
+| `dirs` | `string[]` | Markdown directories added to the corpus, resolved relative to the project. An entry may also be a git repository URL such as `https://github.com/org/repo/tree/main/wiki`: it is cloned under `output/scout/repos` (refreshed once a day, needs `git` on PATH) and only the named sub-path is searched. The `--docs` flag adds entries for one run. |
 
 The corpus combines the [application spec](../workflow/application-spec.md) bundle (`--spec` / `EXPLORBOT_SPEC` / `dirs.spec`, set by `explorbot docs collect`) with the `dirs` above. Scout scans it with the same `bash` + `readFile` tools Captain uses: the corpus is loaded into an in-memory sandbox and the model itself runs `rg` (or `grep` — whichever is installed) to explore it. One of the two must be on PATH — Scout fails loudly when neither is found. Pages already injected for the current URL as `<application_spec>` are excluded from the Scout corpus, so the two blocks never duplicate each other. Files under `dirs` that carry no page URL are listed as hand-written notes for Scout to inspect when they are relevant.
+
+### Explore
+
+```javascript
+explore: {
+  prefer: ['**/launch', '/settings/*'],
+  maxDepth: 3,
+},
+```
+
+| Option | Type | Description |
+|--------|------|-------------|
+| `prefer` | `string[]` | URL patterns of deep pages that `explore` and `freesail` steer toward first. Default: none. |
+| `maxDepth` | `number` | How many page levels below the start page sub-page discovery may follow, counting both pages tests land on and links on explored pages. Default: `3`. |
+
+`explore` discovers sub-pages from the pages its tests land on and from the links on explored pages, recursively up to `maxDepth` levels, so a page several clicks away is reached when a test or a link leads there. A page that opens only after a flow is started, or that lies outside the start page's path, needs `prefer`: before testing the start page, Explorbot navigates to a page matching each pattern (following a link on the current page when one fits, otherwise planning the way there with the Navigator), tests it with every planning style, returns to the start page, and gives any other page matching a pattern priority over the planner's choice during sub-page discovery. A pattern already covered by a plan is skipped, so one dynamic page stands for its whole family. `prefer` is not the only source: every page with a dynamic id that has a saved plan under `output/plans` is remembered as a pattern for the next run, so a deep page reached once is reached again with a fresh id without any configuration; the remembered list is printed at the start of the run.
+
+Patterns use the same grammar as knowledge `url:` ([URL Patterns](../workflow/knowledge.md#url-patterns)): an exact path, a `/*` prefix, a `^regex`, or a glob such as `**/launch` for a page at any depth. `--prefer` on the command line overrides this key.
 
 ## Playwright settings
 
@@ -621,6 +639,12 @@ export default {
     disabled: true,                // Stop writing experience; reading still works
     maxReadLines: 100,             // Lines of experience injected into prompts
     forgetUnusedAfterDays: 15,     // Compactor drops records never used this many days after being added; 0 or false keeps them
+  },
+
+  // Explore and freesail: deep pages to reach and test first, and how deep discovery goes
+  explore: {
+    prefer: ['**/launch'],         // URL patterns (same grammar as knowledge `url:`), explored before sub-page discovery
+    maxDepth: 3,                   // Page levels below the start page that sub-page discovery may follow
   },
 };
 ```

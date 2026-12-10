@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Command } from 'commander';
 import { ConfigCommand } from '../../../src/commands/config-command.ts';
+import { splitPatterns } from '../../../src/commands/explore-command.ts';
 import { RecommendedModelsCommand } from '../../../src/commands/recommended-models-command.ts';
 import { remote } from '../../../src/remote.ts';
 import { isVerboseMode, setPreserveConsoleLogs, setQuietMode } from '../../../src/utils/logger.ts';
@@ -52,6 +53,7 @@ export function createDocsCommands(name = 'docs'): Command {
       .option('--max-duration <minutes>', 'Wall-clock budget in minutes for the whole run; wraps up before the limit is hit (env: EXPLORBOT_MAX_DURATION)')
       .option('--no-collapse-template-pages', 'Visit every page even when its layout matches a documented page')
       .option('--template-similarity <percent>', 'Structural similarity percent that counts pages as the same layout (default 90)')
+      .option('--prefer <patterns>', 'URL patterns of deep pages to document first, comma-separated (e.g. "**/launch"); Docbot navigates to a matching page by itself')
   ).action(async (pathArg, options) => {
     setPreserveConsoleLogs(true);
 
@@ -73,7 +75,7 @@ export function createDocsCommands(name = 'docs'): Command {
         templateSimilarity = Number.parseInt(options.templateSimilarity, 10);
       }
 
-      const result = await bot.collect(startPath, { maxPages, collapseTemplatePages: options.collapseTemplatePages, templateSimilarity, sitemapUrls, budget: TimeBudget.fromOption(options.maxDuration) });
+      const result = await bot.collect(startPath, { maxPages, collapseTemplatePages: options.collapseTemplatePages, templateSimilarity, sitemapUrls, prefer: splitPatterns(options.prefer), budget: TimeBudget.fromOption(options.maxDuration) });
 
       console.log(`\nDocumented ${result.pages.length} page(s)`);
       console.log(`Skipped ${result.skipped.length} page(s)`);

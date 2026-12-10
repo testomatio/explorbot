@@ -270,6 +270,10 @@ interface ExplorbotConfig {
     disabled?: boolean;
     forgetUnusedAfterDays?: number | false;
   };
+  explore?: {
+    prefer?: string[];
+    maxDepth?: number;
+  };
   reporter?: ReporterConfig;
   api?: ApiConfig;
   stepsFile?: string;
