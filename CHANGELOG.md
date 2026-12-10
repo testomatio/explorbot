@@ -12,6 +12,16 @@
 ### Changes
 - [Analyst] The session report ends with a `## States` section: a Mermaid flowchart of the pages the session's tests went through. Each page block shows its heading, path, visit count and the tests (`ET-n`) that reached it. Pages with more than 5 visits are marked as tested, the rest as visited. Arrows show the moves tests made between pages.
 
+## 2026-12-06
+
+### New CLI Options
+- **`--reporter [pipes]`** — Turns the reporter on for one run without a `TESTOMATIO` key or a config change. Optional comma-separated pipes: `html` and `markdown` write local reports, `github` posts a summary to the pull request (needs `GH_PAT`). Overrides `reporter.enabled: false` and keeps pipes the config already enables. Works on `explorbot` commands and `apibot`.
+  ```bash
+  explorbot explore / --reporter                          # reporter on, pipes as configured
+  explorbot explore / --reporter markdown,html            # write local markdown and HTML reports
+  GH_PAT=$GITHUB_TOKEN explorbot test plan.md --reporter github   # comment on the PR
+  ```
+
 ## 2026-11-30
 
 ## 2026-11-24
