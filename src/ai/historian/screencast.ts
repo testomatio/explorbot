@@ -8,7 +8,7 @@ import type Explorer from '../../explorer.ts';
 import type { PlaywrightRecorder } from '../../playwright-recorder.ts';
 import { tag } from '../../utils/logger.ts';
 import { relativeToCwd } from '../../utils/next-steps.ts';
-import { beginScreencast, endScreencast } from '../../utils/screenshot.ts';
+import { Screencast } from '../../utils/screencast.ts';
 import { safeFilename } from '../../utils/strings.ts';
 import { type Constructor, debugLog } from './mixin.ts';
 
@@ -26,9 +26,7 @@ export function WithScreencast<T extends Constructor>(Base: T) {
     declare savedFiles: Set<string>;
     declare playwright: { recorder: PlaywrightRecorder; explorer: Explorer } | undefined;
 
-    private screencastPage: any = null;
-    private screencastActive = false;
-    private screencastPath: string | null = null;
+    private screencast: Screencast | null = null;
     private screencastListenersInstalled = false;
     private screencastTask: any = null;
     private screencastLastChapter: string | null = null;
@@ -37,7 +35,7 @@ export function WithScreencast<T extends Constructor>(Base: T) {
     private onTestAfter?: () => void;
 
     isScreencastActive(): boolean {
-      return this.screencastActive;
+      return !!this.screencast;
     }
 
     attachScreencast(): void {
@@ -63,7 +61,7 @@ export function WithScreencast<T extends Constructor>(Base: T) {
     }
 
     private async startScreencast(test: any): Promise<void> {
-      if (this.screencastActive) return;
+      if (this.screencast) return;
       const page = this.playwright?.explorer?.page;
       if (!page?.screencast?.start) return;
 
@@ -84,15 +82,11 @@ export function WithScreencast<T extends Constructor>(Base: T) {
 
       const screencastConfig = this.config?.ai?.agents?.historian?.screencast;
       const screencastOpts = typeof screencastConfig === 'object' ? screencastConfig : {};
-      const size = screencastOpts.size ?? page.viewportSize?.() ?? undefined;
-      const quality = screencastOpts.quality ?? 95;
+      const screencast = new Screencast(page, filePath);
 
       try {
-        await beginScreencast(page, { path: filePath, quality, size });
-        await page.screencast.showActions({ position: 'top-left' });
-        this.screencastPage = page;
-        this.screencastPath = filePath;
-        this.screencastActive = true;
+        await screencast.start({ quality: 95, ...screencastOpts });
+        this.screencast = screencast;
         this.screencastTask = test?._explorbotTest || null;
         this.screencastLastChapter = null;
       } catch (err) {
@@ -101,25 +95,25 @@ export function WithScreencast<T extends Constructor>(Base: T) {
     }
 
     private async emitChapter(_step: any): Promise<void> {
-      if (!this.screencastActive) return;
+      if (!this.screencast) return;
       const explanation = this.screencastTask?.activeNote?.getMessage?.();
       if (!explanation) return;
       if (explanation === this.screencastLastChapter) return;
       this.screencastLastChapter = explanation;
       try {
-        await this.screencastPage.screencast.showChapter(explanation);
+        await this.screencast.showChapter(explanation);
       } catch (err) {
         debugLog('screencast.showChapter failed:', err);
       }
     }
 
     async stopScreencast(): Promise<void> {
-      if (!this.screencastActive) return;
-      const path = this.screencastPath;
+      if (!this.screencast) return;
+      const { path } = this.screencast;
       const task = this.screencastTask;
       let stopped = false;
       try {
-        await endScreencast(this.screencastPage);
+        await this.screencast.stop();
         stopped = true;
       } catch (err) {
         const message = (err as Error).message;
@@ -129,12 +123,10 @@ export function WithScreencast<T extends Constructor>(Base: T) {
           tag('operation').log(`Screencast stop failed: ${message}`);
         }
       }
-      this.screencastActive = false;
-      this.screencastPage = null;
-      this.screencastPath = null;
+      this.screencast = null;
       this.screencastTask = null;
       this.screencastLastChapter = null;
-      if (path && stopped) {
+      if (stopped) {
         this.savedFiles.add(path);
         task?.addArtifact?.(path);
         tag('operation').log(`Saved screencast: ${relativeToCwd(path)}`);

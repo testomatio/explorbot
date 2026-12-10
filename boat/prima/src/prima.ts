@@ -27,7 +27,7 @@ import { compactAriaSnapshot } from '../../../src/utils/aria.ts';
 import { browserErrorMessage } from '../../../src/utils/browser-errors.ts';
 import { pluralize } from '../../../src/utils/logger.ts';
 import { mdq } from '../../../src/utils/markdown-query.ts';
-import { beginScreencast, endScreencast } from '../../../src/utils/screenshot.ts';
+import { Screencast } from '../../../src/utils/screencast.ts';
 import { safeFilename, truncate } from '../../../src/utils/strings.ts';
 import { type ArtifactPaths, type EnvelopeData, type HistoryEntry, type InstanceInfo, STATUS_FILE, STEP_FILES, VIDEO_FILE, readArtifacts, writeArtifacts } from './envelope.ts';
 import { isFunctionExpression, takePwValue, toCodeceptWrapper } from './pw-parser.ts';
@@ -82,7 +82,7 @@ export class Prima {
   private sessionUrl?: string;
   private attached: string | null = null;
   private session: SessionRun | null = null;
-  private recording: string | null = null;
+  private screencast: Screencast | null = null;
   private recordingStartedAt = 0;
   private timeline: VideoTimeline | null = null;
 
@@ -693,36 +693,33 @@ export class Prima {
     const page = this.bot.getExplorer().page;
     if (!page) return;
     mkdirSync(this.statusDir(), { recursive: true });
-    const file = path.join(this.statusDir(), VIDEO_FILE);
-    await endScreencast(page).catch(() => {});
-    await beginScreencast(page, { path: file, size: page.viewportSize() || undefined });
-    await page.screencast.showActions({ position: 'top-left' }).catch(() => {});
-    this.recording = file;
+    const screencast = new Screencast(page, path.join(this.statusDir(), VIDEO_FILE));
+    await screencast.stop().catch(() => {});
+    await screencast.start();
+    this.screencast = screencast;
     this.recordingStartedAt = performance.now();
     this.timeline = new VideoTimeline();
     this.timeline.start(this.recordingStartedAt);
   }
 
   async stopVideo(envelope: EnvelopeData): Promise<void> {
-    if (!this.recording) return;
-    const page = this.bot.getExplorer().page;
-    let stopped = false;
-    if (page) {
-      stopped = await endScreencast(page)
-        .then(() => true)
-        .catch(() => false);
-    }
+    if (!this.screencast) return;
+    const recording = this.screencast.path;
+    const stopped = await this.screencast
+      .stop()
+      .then(() => true)
+      .catch(() => false);
     const idle = this.timeline?.idleStart() || 0;
-    if (stopped && idle && new VideoEditor().trimStart(this.recording, idle)) {
+    if (stopped && idle && new VideoEditor().trimStart(recording, idle)) {
       this.timeline?.shift(idle);
       for (const step of envelope.steps || []) {
         if (step.at === undefined) continue;
         step.at = Math.max(0, step.at - idle);
       }
     }
-    this.timeline?.save(path.dirname(this.recording));
+    this.timeline?.save(path.dirname(recording));
     if (!stopped || !envelope.artifacts) return;
-    envelope.artifacts.video = this.recording;
+    envelope.artifacts.video = recording;
   }
 
   async video(edits: VideoEdits = {}): Promise<string> {

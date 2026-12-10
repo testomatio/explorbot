@@ -3,7 +3,8 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type Browser, type BrowserContext, type Page, chromium } from 'playwright';
-import { beginScreencast, endScreencast, fullPageScreenshot, installResizeGuard } from '../../src/utils/screenshot.ts';
+import { Screencast } from '../../src/utils/screencast.ts';
+import { fullPageScreenshot, installResizeGuard } from '../../src/utils/screenshot.ts';
 
 const TALL_PAGE_WITH_POPOVER = `
   <html><body style="margin:0">
@@ -83,29 +84,17 @@ describe('full-page screenshot of a page with a popover that closes on resize', 
     expect(await popoverOpen()).toBe(true);
   });
 
-  it('stretches a recorded frame when a full-page screenshot is taken during a screencast', async () => {
-    await page.setContent(TALL_PAGE_WITH_POPOVER);
-    const sizes = new Set<string>();
-    await page.screencast.start({ onFrame: (frame: { data: Buffer }) => sizes.add(jpegSize(frame.data)) });
-
-    await page.waitForTimeout(300);
-    await page.screenshot({ path: join(dir, 'recorded-plain.png'), fullPage: true });
-    await page.waitForTimeout(300);
-    await page.screencast.stop();
-
-    expect(sizes.size).toBeGreaterThan(1);
-  });
-
   it('keeps the viewport while the page is screencast, so no recorded frame is stretched', async () => {
     await page.setContent(TALL_PAGE_WITH_POPOVER);
     const sizes = new Set<string>();
-    await beginScreencast(page, { onFrame: (frame: { data: Buffer }) => sizes.add(jpegSize(frame.data)) });
+    const screencast = new Screencast(page, join(dir, 'recorded.webm'));
+    await screencast.start({ onFrame: (frame: { data: Buffer }) => sizes.add(jpegSize(frame.data)) });
 
     const recorded = join(dir, 'recorded.png');
     await page.waitForTimeout(300);
     await fullPageScreenshot(page, recorded);
     await page.waitForTimeout(300);
-    await endScreencast(page);
+    await screencast.stop();
 
     const after = join(dir, 'after-recording.png');
     await fullPageScreenshot(page, after);

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-10
+
+### Changes
+- [Prima] Video commands also find `ffmpeg` and `ffprobe` on Windows when they are installed as `.cmd` wrappers, the same way `playwright-cli` is found.
+
 ## 2026-12-09
 
 ### Changes
