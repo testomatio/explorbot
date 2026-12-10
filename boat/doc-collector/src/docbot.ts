@@ -7,6 +7,7 @@ import { tag } from '../../../src/utils/logger.ts';
 import { keepSiteUrls } from '../../../src/utils/sitemap.ts';
 import { sanitizeFilename } from '../../../src/utils/strings.ts';
 import { extractStatePath, matchesAnyPattern } from '../../../src/utils/url-matcher.ts';
+import type { TimeBudget } from '../../../src/utils/time-budget.ts';
 import { Documentarian, type PageDocumentation } from './ai/documentarian.ts';
 import type { DocStateTransition } from './ai/tools.ts';
 import { type DocbotConfig, DocbotConfigParser } from './config.ts';
@@ -88,6 +89,10 @@ class DocBot {
     }
 
     while (queue.length > 0 && pages.length < effectiveMaxPages) {
+      if (opts.budget?.spent()) {
+        tag('info').log(`Time budget reached after ${pages.length} page(s): stopping new work and writing the spec`);
+        break;
+      }
       const target = queue.shift();
       if (!target) {
         continue;
@@ -602,6 +607,7 @@ interface CollectOptions {
   templateSimilarity?: number;
   sitemapUrls?: string[];
   prefer?: string[];
+  budget?: TimeBudget;
 }
 
 interface CollectionResult {

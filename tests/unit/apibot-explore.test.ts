@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import type { ApiBot } from '../../boat/api-tester/src/apibot.ts';
 import { ExploreCommand } from '../../boat/api-tester/src/commands/explore-command.ts';
 import { Plan, Test } from '../../src/test-plan.ts';
+import { TimeBudget } from '../../src/utils/time-budget.ts';
 
 interface Planned {
   endpoint: string;
@@ -60,5 +61,25 @@ describe('ExploreCommand', () => {
     await command.execute('/*');
 
     expect(command.result).toEqual({ tests: 2, passed: 1, failed: 1 });
+  });
+
+  it('stops at max tests', async () => {
+    const planned: Planned[] = [];
+    const command = new ExploreCommand(fakeBot(['/a', '/b', '/c'], planned));
+    command.maxTests = 2;
+    await command.execute('/*');
+
+    expect(command.result.tests).toBe(2);
+    expect(planned.map((p) => p.endpoint)).toEqual(['/a', '/b']);
+  });
+
+  it('starts no new work once the time budget is spent', async () => {
+    const planned: Planned[] = [];
+    const command = new ExploreCommand(fakeBot(['/a', '/b'], planned));
+    command.budget = new TimeBudget(1);
+    await command.execute('/*');
+
+    expect(planned).toEqual([]);
+    expect(command.result.tests).toBe(0);
   });
 });

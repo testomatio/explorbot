@@ -12,6 +12,13 @@
 ### Changes
 - [Analyst] The session report ends with a `## States` section: a Mermaid flowchart of the pages the session's tests went through. Each page block shows its heading, path, visit count and the tests (`ET-n`) that reached it. Pages with more than 5 visits are marked as tested, the rest as visited. Arrows show the moves tests made between pages.
 
+## 2026-12-07
+
+### Changes
+- [API] `api explore` takes `--max-tests <n>` and `--max-duration <minutes>` (or `EXPLORBOT_MAX_DURATION`). Like `explore`, it starts no new planning or test in the budget's last 8 minutes, so plans and the report are written before a CI job's timeout.
+- [API] `api` commands stopped by `SIGTERM` or Ctrl+C save the current plan and finish the report before exiting.
+- [Docs] `docs collect` takes `--max-duration <minutes>` (or `EXPLORBOT_MAX_DURATION`): it stops documenting new pages before the limit and still writes the spec.
+
 ## 2026-12-06
 
 ### New CLI Options
