@@ -13,7 +13,7 @@ export class ExploreCommand extends ApiCommand {
   private stopLogged = false;
 
   async execute(endpoint: string): Promise<void> {
-    const styles = Object.keys(getStyles());
+    const styles = this.runStyles();
     const endpoints = this.bot.expandEndpoints(endpoint);
 
     for (const [index, target] of endpoints.entries()) {
@@ -26,9 +26,22 @@ export class ExploreCommand extends ApiCommand {
         if (this.isDone()) break;
         await this.runStyle(target, style);
       }
+      if (this.isDone()) break;
     }
 
     tag('info').log(`${figureSet.tick} ${this.result.tests} tests completed: ${this.result.passed} passed, ${this.result.failed} failed`);
+  }
+
+  private runStyles(): string[] {
+    const available = Object.keys(getStyles());
+    const wanted = this.bot.getOptions().styles;
+    if (!wanted) return available;
+
+    const unknown = wanted.filter((style) => !available.includes(style));
+    if (unknown.length) {
+      throw new Error(`Unknown planning style(s): ${unknown.join(', ')}. Available: ${available.join(', ')}`);
+    }
+    return wanted;
   }
 
   private async runStyle(endpoint: string, style: string): Promise<void> {

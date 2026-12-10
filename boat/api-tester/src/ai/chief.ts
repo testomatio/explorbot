@@ -66,16 +66,17 @@ export class Chief extends ChiefBase {
     this.knowledgeTracker = knowledgeTracker;
   }
 
-  async plan(endpoint: string, opts?: { style?: string; specDefinition?: string }): Promise<Plan> {
+  async plan(endpoint: string, opts?: { style?: string; specDefinition?: string; maxTests?: number }): Promise<Plan> {
     tag('info').log(`Planning API tests for ${endpoint}`);
     if (opts?.style) tag('info').log(`Planning style: ${opts.style}`);
 
     debugLog('Sending planning prompt to AI provider');
+    const maxTasks = this.maxTasks(opts?.maxTests);
 
     await Observability.run(`chief: ${endpoint}`, { tags: ['chief'], sessionId: endpoint }, async () => {
       await this.prepareRequestDefaults(endpoint);
       const sampleData = await this.collectSampleData(endpoint);
-      const conversation = this.buildConversation(endpoint, opts?.style, sampleData);
+      const conversation = this.buildConversation(endpoint, opts?.style, sampleData, maxTasks);
 
       const knowledge = this.knowledgeTracker?.renderEndpointKnowledge(endpoint);
       if (knowledge) conversation.addUserText(knowledge);
@@ -99,7 +100,8 @@ export class Chief extends ChiefBase {
         throw new Error('No test scenarios generated');
       }
 
-      const tests = aiResult.object.scenarios.map((s: any) => new Test(s.scenario, s.priority, s.expectedOutcomes, endpoint, s.steps || []));
+      const scenarios = aiResult.object.scenarios.slice(0, maxTasks);
+      const tests = scenarios.map((s: any) => new Test(s.scenario, s.priority, s.expectedOutcomes, endpoint, s.steps || []));
 
       if (!this.currentPlan) {
         const planName = aiResult.object.planName || `API Tests: ${endpoint}`;
@@ -281,7 +283,12 @@ export class Chief extends ChiefBase {
     }
   }
 
-  private buildConversation(endpoint: string, style?: string, sampleData?: string): Conversation {
+  private maxTasks(limit?: number): number {
+    if (!limit) return this.MAX_TASKS;
+    return Math.max(1, Math.min(limit, this.MAX_TASKS));
+  }
+
+  private buildConversation(endpoint: string, style?: string, sampleData?: string, maxTasks = this.MAX_TASKS): Conversation {
     const model = this.provider.getAgenticModel('chief');
     const conversation = new Conversation([], model);
 
@@ -292,7 +299,7 @@ export class Chief extends ChiefBase {
 
     const planningPrompt = dedent`
       <task>
-      Create ${this.MIN_TASKS}-${this.MAX_TASKS} API testing scenarios for endpoint: ${endpoint}
+      Create ${Math.min(this.MIN_TASKS, maxTasks)}-${maxTasks} API testing scenarios for endpoint: ${endpoint}
       Base URL: ${this.config.api.baseEndpoint}
       </task>
 

@@ -50,7 +50,7 @@ For each style — `normal`, `curious`, `psycho`, `hacker` — it plans a fresh 
 
 Use `explore` to hammer an endpoint from every angle in one command; use `plan` plus `test` when you want to review or edit scenarios before running them.
 
-Two options cap a run. `--max-tests <n>` stops after that many tests. `--max-duration <minutes>` (or `EXPLORBOT_MAX_DURATION`) is a wall-clock budget: no new planning or test starts in its last 8 minutes, so the plans and the report are written before a CI job's timeout. A run stopped by `SIGTERM` or Ctrl+C also saves its current plan and report before it exits.
+Two options cap a run. `--max-tests <n>` stops after that many tests (or `EXPLORBOT_MAX_TESTS`), and `--styles normal,psycho` picks the planning styles — see [Planning API tests](./planning.md). `--max-duration <minutes>` (or `EXPLORBOT_MAX_DURATION`) is a wall-clock budget: no new planning or test starts in its last 8 minutes, so the plans and the report are written before a CI job's timeout. A run stopped by `SIGTERM` or Ctrl+C also saves its current plan and report before it exits.
 
 ## Results and reporting
 

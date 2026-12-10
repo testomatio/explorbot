@@ -7,6 +7,17 @@
 - [Provider] Tool names written in the `gpt-oss` channel format (`click<|channel|>commentary`) are no longer repaired. A `gpt-oss` model that answers this way gets the call rejected and has to try again.
 - [Provider] When an OpenRouter model rejects a request as invalid, the provider's reason is now passed to the model before the retry, as it already was for other providers.
 
+## 2026-12-09
+
+### New CLI Options
+- **`api --styles <list>`** — Planning styles to use, comma-separated. `api explore` runs every listed style in that order, `api plan` takes the first; a name that does not exist stops the run with the available list. Environment twin: `EXPLORBOT_STYLES`.
+  ```bash
+  explorbot api explore /users --styles psycho,hacker
+  ```
+
+### Changes
+- [API] `--max-tests` has an environment twin, `EXPLORBOT_MAX_TESTS`, and also caps `api plan` (the scenarios of one plan) and `api test` (the tests taken from a plan file). `api explore` stops before the next style once the limit is reached.
+
 ## 2026-12-07
 
 ### Changes
