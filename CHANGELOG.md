@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-10
+
+### Changes
+- [Provider] Explorbot no longer adds an internal `commentary` tool to every tool call. Providers of `meta/muse-ember`, the default OpenRouter model, had started refusing requests that offer it, so Tester and Navigator failed every step with `[Meta] The request contains invalid parameters` or `[Google] internal server error`.
+- [Provider] Tool names written in the `gpt-oss` channel format (`click<|channel|>commentary`) are no longer repaired. A `gpt-oss` model that answers this way gets the call rejected and has to try again.
+- [Provider] When an OpenRouter model rejects a request as invalid, the provider's reason is now passed to the model before the retry, as it already was for other providers.
+
 ## 2026-12-07
 
 ### Changes
