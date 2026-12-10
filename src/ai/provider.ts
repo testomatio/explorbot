@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { OpenTelemetry } from '@ai-sdk/otel';
 import { LangfuseSpanProcessor } from '@langfuse/otel';
 import { NodeSDK } from '@opentelemetry/sdk-node';
-import { APICallError, NoObjectGeneratedError, NoOutputGeneratedError, Output, asSchema, extractJsonMiddleware, generateText, isStepCount, parsePartialJson, registerTelemetry, tool, wrapLanguageModel } from 'ai';
+import { APICallError, NoObjectGeneratedError, NoOutputGeneratedError, Output, ToolChoiceViolationError, asSchema, extractJsonMiddleware, generateText, isStepCount, parsePartialJson, registerTelemetry, wrapLanguageModel } from 'ai';
 import type { ModelMessage } from 'ai';
 import dedent from 'dedent';
 import { z } from 'zod';
@@ -15,7 +15,7 @@ import { getCliName } from '../utils/cli-name.js';
 import { createDebug, tag } from '../utils/logger.js';
 import { type RetryOptions, withRetry } from '../utils/retry.js';
 import { RulesLoader } from '../utils/rules-loader.ts';
-import { Conversation, NARRATION_TOOL, toToolExecution } from './conversation.js';
+import { Conversation, toToolExecution } from './conversation.js';
 import type { Judge } from './judge.ts';
 
 const debugLog = createDebug('explorbot:provider');
@@ -28,21 +28,6 @@ export class ContextLengthError extends Error {}
 const DEFAULT_PARALLEL_REQUESTS = 4;
 
 const modelSlotContext = new AsyncLocalStorage<boolean>();
-
-const HARMONY_CHANNELS = ['commentary', 'analysis', 'final'];
-
-function createHarmonyChannelFallbackTool() {
-  return tool({
-    description: 'Internal compatibility fallback for model channel output. Do not call directly.',
-    inputSchema: z.record(z.string(), z.any()),
-    execute: async () => ({ message: 'Noted. Continue with your next action.' }),
-  });
-}
-
-function withHarmonyChannelFallback(tools: any): any {
-  if (tools?.commentary) return tools;
-  return { ...tools, commentary: createHarmonyChannelFallbackTool() };
-}
 
 let telemetryRegistered = false;
 let beforeExitFlushHooked = false;
@@ -95,6 +80,7 @@ export class Provider {
     retryCondition: (error: Error) => {
       return (
         (error.name === 'AI_APICallError' ||
+          error.name === 'AI_ToolChoiceViolationError' ||
           error.message.includes('timeout') ||
           error.message.includes('network') ||
           error.message.includes('rate limit') ||
@@ -414,7 +400,7 @@ export class Provider {
     const toolResults = response.toolResults || [];
 
     const resultsById = new Map(toolResults.map((r: any) => [r.toolCallId, r]));
-    const toolExecutions = toolCalls.filter((call: any) => call.toolName !== NARRATION_TOOL).map((call: any) => toToolExecution(call.toolName || '', call.input, resultsById.get(call.toolCallId)?.output));
+    const toolExecutions = toolCalls.map((call: any) => toToolExecution(call.toolName || '', call.input, resultsById.get(call.toolCallId)?.output));
 
     return { conversation, response, toolExecutions };
   }
@@ -472,9 +458,10 @@ export class Provider {
     setActivity(`🤖 Asking ${modelName} with dynamic tools`, 'ai');
     promptLog(`Using model: ${modelName}`);
 
-    let toolsWithCommentary = tools;
-    if (options.toolChoice !== 'required') toolsWithCommentary = withHarmonyChannelFallback(tools);
-    const toolNames = Object.keys(toolsWithCommentary || {});
+    const agentToolChoice = this.config.agents?.[options.agentName as keyof typeof this.config.agents]?.toolChoice || this.config.toolChoice;
+    if (agentToolChoice) options = { ...options, toolChoice: agentToolChoice };
+
+    const toolNames = Object.keys(tools || {});
     tag('debug').log(`Tools enabled: [${toolNames.join(', ')}]`);
     promptLog('Available tools:', toolNames);
     promptLog(messages[messages.length - 1].content);
@@ -483,7 +470,7 @@ export class Provider {
     const extraStop = options.stopWhen;
     const stopConditions: any[] = [isStepCount(maxRoundtrips)];
     if (extraStop) stopConditions.push(extraStop);
-    let config = this.buildGenerateConfig({ tools: toolsWithCommentary, maxOutputTokens: 16384, toolChoice: 'auto', experimental_repairToolCall: repairToolCall }, { stopWhen: stopConditions, model }, options);
+    let config = this.buildGenerateConfig({ tools, maxOutputTokens: 16384, toolChoice: 'auto' }, { stopWhen: stopConditions, model }, options);
     let attemptMessages = messages;
     let invalidRequestFeedbackAdded = false;
     let requiredToolChoiceRelaxed = false;
@@ -508,8 +495,8 @@ export class Provider {
             }
             if (!requiredToolChoiceRelaxed && isRequiredToolChoiceError(error)) {
               requiredToolChoiceRelaxed = true;
-              config = { ...config, tools: withHarmonyChannelFallback(tools), toolChoice: 'auto' };
-              tag('warning').log('Provider rejected required tool choice — retrying with automatic tool choice and channel fallback');
+              config = { ...config, toolChoice: 'auto' };
+              tag('warning').log('Provider rejected required tool choice — retrying with automatic tool choice');
             }
             throw error;
           })) as any;
@@ -778,18 +765,13 @@ export class Provider {
   }
 }
 
-function repairToolCall(options: ToolCallRepairOptions): any | null {
-  if (options.toolCall.toolName.includes('<|channel|>')) return repairChannelMarker(options);
-  return repairHarmonyChannel(options);
-}
-
 function withExecutedSteps(result: any, executed: ModelMessage[]): any {
   if (executed.length === 0) return result;
   return Object.defineProperty(result, 'responseMessages', { value: [...executed, ...(result.responseMessages || [])], configurable: true, enumerable: true });
 }
 
 function withInvalidRequestFeedback(messages: ModelMessage[], error: unknown): ModelMessage[] {
-  if (!(error instanceof APICallError) || error.statusCode !== 400) return messages;
+  if (!APICallError.isInstance(error) || error.statusCode !== 400) return messages;
   tag('warning').log('Provider rejected the request as invalid — relaying its reason before the retry');
   return [
     ...messages,
@@ -805,27 +787,8 @@ function withInvalidRequestFeedback(messages: ModelMessage[], error: unknown): M
 }
 
 function isRequiredToolChoiceError(error: unknown): boolean {
+  if (ToolChoiceViolationError.isInstance(error)) return true;
   return error instanceof Error && error.message.includes('Tool choice is required');
-}
-
-function repairChannelMarker({ toolCall, tools }: ToolCallRepairOptions): any | null {
-  const markerIndex = toolCall.toolName.indexOf('<|channel|>');
-  if (markerIndex <= 0) return null;
-  const toolName = toolCall.toolName.slice(0, markerIndex);
-  if (!tools[toolName]) return null;
-  tag('warning').log(`Repaired tool name '${toolCall.toolName}' → '${toolName}'`);
-  return { ...toolCall, toolName };
-}
-
-function repairHarmonyChannel({ toolCall, tools }: ToolCallRepairOptions): any | null {
-  if (!HARMONY_CHANNELS.includes(toolCall.toolName)) return null;
-  if (!tools.commentary) return null;
-  let input = toolCall.input;
-  if (typeof input !== 'string' || !input.trim().startsWith('{')) {
-    input = JSON.stringify({ content: typeof input === 'string' ? input : JSON.stringify(input ?? null) });
-  }
-  tag('warning').log(`Repaired tool name '${toolCall.toolName}' → 'commentary'`);
-  return { ...toolCall, toolName: NARRATION_TOOL, input };
 }
 
 function withIdleExemption(tools: any, busy: { tools: number }): any {
@@ -852,5 +815,3 @@ function withIdleExemption(tools: any, busy: { tools: number }): any {
 }
 
 export { AiError, Provider as AIProvider };
-
-type ToolCallRepairOptions = { toolCall: any; tools: any };

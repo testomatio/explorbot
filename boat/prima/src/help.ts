@@ -1,85 +1,86 @@
+import path from 'node:path';
 import dedent from 'dedent';
 
-export const helpContract = dedent`
-  Prima drives the browser opened by playwright-cli.
+const NPX_HINT = 'npx adds about 5 seconds to every call. Install once with: npm install -g prima-cli, then call prima-cli directly.';
 
-    playwright-cli open <url>    starts the session
-    prima <command> ...          drives it
-    playwright-cli close         ends it
+export class PrimaHelp {
+  readonly name: string;
 
-  One call runs a whole job:
+  constructor(name = PrimaHelp.invokedAs()) {
+    this.name = name;
+  }
 
-    prima check "a workflow can be created and appears in the list" --expected "the new workflow is listed"
-    prima do "open the account menu" "choose the settings entry" "switch the theme to dark" "check it took effect"
-    prima pw "({ page }) => page.click('[data-test=submit]')"
+  static invokedAs(argv = process.argv, env = process.env): string {
+    const script = argv[1] || '';
+    const bin = path.basename(script, path.extname(script));
+    let name = 'prima-cli';
+    if (bin === 'prima' || path.basename(env._ || '') === 'prima') name = 'prima';
+    if (bin.startsWith('explorbot')) name = 'explorbot prima';
+    if (env.npm_command === 'exec') return `npx ${name}`;
+    if (script.split(path.sep).some((part) => part.startsWith('bunx-'))) return `bunx ${name}`;
+    return name;
+  }
 
-  Only research maps a page. Other commands read the accessibility tree; a cached
-  research map joins when present. On large or unclear pages, run prima research first.
-  Without a usable AI model only pw works; otherwise use playwright-cli.
-  DEBUG='explorbot:*' in front of a command logs everything it does.
-`;
+  mainUsage(): string {
+    const cli = this.name;
+    return dedent(`
+      Typical run: commands toward one goal share a purpose and are recorded as evidence
+        ${cli} do "<step>" "<step>" --purpose "<goal>" --video
+        ${cli} check "<outcome>" --expected "<result>" --purpose "<goal>" --video
+        ${cli} video --purpose "<goal>"     join the recordings into one video
+        ${cli} status --purpose "<goal>"    current page and every command of that goal
+    `);
+  }
 
-export const checkHelp = dedent`
-  check states the outcome, not the clicks; it finds the path itself. It stays
-  on the current page and never reloads it, so an open dialog survives.
-  --expected  one required outcome, repeatable for several. Without it the
-              scenario text is the outcome. Each returns under
-              ### Expected outcomes as PASSED, FAILED, CONTRADICTION or not verified.
-              "not verified" means never checked, not false; the line under it names
-              what kept the run from checking it.
-  Proof is a full-page screenshot: what a user sees counts, the log only shows actions.
-  When screenshot and log disagree, the page structure breaks the tie: the outcome
-  becomes PASSED or FAILED with a "resolved:" line naming the side that was wrong.
-  CONTRADICTION remains when it cannot be broken, or when the page holds something
-  it does not display; judge the html, aria and screenshot under ### Artifacts yourself.
-  ok is false when any outcome FAILED or CONTRADICTED, when none was verified, or when
-  the run could not finish, reported as such rather than as an app failure.
-  ### Steps lists only the steps that failed.
-  Side issues found on the way go under ### Page issues, not as step failures.
-`;
+  bare(): string {
+    const cli = this.name;
+    const commands = dedent(`
+      ${cli} browser start <url>                       open browser (playwright-cli), print AI model
+      ${cli} go "<page>"                               navigate: url, path or page name
+      ${cli} do "<step>" "<step>" ...                  act on the page
+      ${cli} check "<outcome>" --expected "<result>"   act, then judge the result
+      ${cli} ux [focus]                                UX review
+      ${cli} browser stop                              close browser
 
-export const doHelp = dedent`
-  ### Steps marks each instruction ok, FAIL or ??. ?? means it ran but the run ended
-  without confirming it - read the steps above. Only FAIL fails the command.
-  Nothing runs past the last instruction. Batch the whole sequence in one call;
-  that is what keeps this tier cheap.
-`;
+      do/check options:
+        --purpose "<name>"   group commands into one session, report and video
+        --video              record video; needs --purpose and ffmpeg
 
-export const askHelp = dedent`
-  Answers from a page screenshot, or from its structure with --no-vision.
-`;
+      ${cli} state                    page as it is: overlay, aria, html, screenshot (no AI)
+      ${cli} verify "<statement>"     assert a statement, no actions
+      ${cli} ask "<question>"         answer a question about the page
+      ${cli} research                 map the page into locators
+      ${cli} pw "<fn>"                run a Playwright function (no AI)
 
-export const verifyHelp = dedent`
-  Reports each expressible assertion as PASSED or FAILED with its playwright form;
-  no overall verdict, read the lines. "none ran" means unexpressible, not false.
-`;
+      ${cli} skill              usage guide for coding agents
+      ${cli} skill --install    install it: local (default) or global
+      ${cli} --help             all commands and options
+      ${cli} <command> --help   options of one command
+    `);
+    const indented = [this.mainUsage(), commands].map((block) =>
+      block
+        .split('\n')
+        .map((line) => `  ${line}`.trimEnd())
+        .join('\n')
+    );
+    return ['Declarative browser testing on top of playwright-cli', ...indented].join('\n\n');
+  }
 
-export const researchHelp = dedent`
-  The map is saved per page state and joins later commands there, so one research run pays for all that follow it.
-`;
+  footer(): string {
+    return `Options of one command: ${this.name} <command> --help\nUsage guide: ${this.name} skill`;
+  }
 
-export const uxHelp = dedent`
-  Reviews one area, not the page. A named focus is shown first with at most one click,
-  which may open a dialog, tab or section or go to another page; nothing is submitted. The area reviewed is the dialog or region open on the page,
-  else the named focus, else where the session's commands on this page acted, else main.
-  Measures it at the current width, 768px and 375px, then restores the viewport.
-  Findings come under ### Answer by priority; the review reports problems and never
-  proposes wording or visual style. ok stays true whatever it finds.
-`;
+  install(): string {
+    return dedent(`
+      Install this skill for Claude Code, Codex and OpenCode:
 
-export const statusHelp = dedent`
-  Reads recorded files, so it needs no browser and outlives the session.
-  The hash is matched across all recorded sites. ### Artifacts lists every kept
-  file: aria, html, screenshot and network log when captured, plus per-step captures of a do run.
-`;
+        ${this.name} skill --install          into this project
+        ${this.name} skill --install global   into your home directory
+    `);
+  }
+}
 
-export const reportHelp = dedent`
-  Built from the command log, so it needs no browser and outlives the session.
-  Reports the latest session unless --pw-session names another.
-`;
-
-export const sessionHelp = dedent`
-  Parallel jobs need one --instance each. --session is ignored when attached,
-  since the attached session keeps its own. --framework is parsed but inactive;
-  reported code is CodeceptJS either way.
-`;
+export function npxHint(): string {
+  if (process.env.npm_command !== 'exec') return '';
+  return NPX_HINT;
+}

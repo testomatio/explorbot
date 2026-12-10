@@ -5,6 +5,7 @@ import { outputPath } from '../config.ts';
 import { Stats } from '../stats.ts';
 import type { Test } from '../test-plan.ts';
 import { tag } from '../utils/logger.ts';
+import { extractStatePath } from '../utils/url-matcher.ts';
 import type { Agent } from './agent.ts';
 import type { Provider } from './provider.ts';
 
@@ -110,7 +111,11 @@ export class SessionAnalyst implements Agent {
       { agentName: 'analyst' }
     );
 
-    return decodeEscapes((response?.text || '').trim());
+    const report = decodeEscapes((response?.text || '').trim());
+    if (!report) return '';
+    const diagram = this.statesDiagram(eligible);
+    if (!diagram) return report;
+    return `${report}\n\n${diagram}`;
   }
 
   writeReport(markdown: string): string {
@@ -120,6 +125,44 @@ export class SessionAnalyst implements Agent {
     writeFileSync(filePath, markdown);
     tag('data').log('report', { path: filePath, content: markdown });
     return filePath;
+  }
+
+  private statesDiagram(tests: Test[]): string {
+    const nodes = new Map<string, { label: string; visits: number; refs: Set<string> }>();
+    const edges = new Set<string>();
+
+    tests.forEach((test, i) => {
+      const ref = `ET-${i + 1}`;
+      const path = [{ url: test.startUrl, label: '' }, ...test.states.map((s) => ({ url: s.url, label: s.h1 || s.title || '' }))].filter((s) => s.url);
+      let prev: string | undefined;
+      for (const state of path) {
+        const url = extractStatePath(state.url);
+        const node = nodes.get(url) || { label: '', visits: 0, refs: new Set<string>() };
+        node.visits++;
+        node.refs.add(ref);
+        if (state.label) node.label = state.label;
+        nodes.set(url, node);
+        if (prev && prev !== url) edges.add(`${prev}\n${url}`);
+        prev = url;
+      }
+    });
+
+    if (nodes.size === 0) return '';
+
+    const ids = new Map([...nodes.keys()].map((url, i) => [url, `S${i + 1}`]));
+    const lines = ['flowchart TD', '  classDef visited fill:#eef,stroke:#88a', '  classDef tested fill:#dfd,stroke:#4a4,stroke-width:2px'];
+    for (const [url, node] of nodes) {
+      const kind = node.visits > TESTED_STATE_VISITS ? 'tested' : 'visited';
+      const title = [node.label, url].filter(Boolean).join('<br/>');
+      const label = `${title}<br/><small>${kind} · ${node.visits} visits · ${[...node.refs].join(', ')}</small>`;
+      lines.push(`  ${ids.get(url)}["${label.replaceAll('"', '#quot;')}"]:::${kind}`);
+    }
+    for (const edge of edges) {
+      const [from, to] = edge.split('\n');
+      lines.push(`  ${ids.get(from)} --> ${ids.get(to)}`);
+    }
+
+    return ['## States', '', '```mermaid', ...lines, '```'].join('\n');
   }
 
   private serializeTest(test: Test, ref: number): string {
@@ -165,6 +208,8 @@ export class SessionAnalyst implements Agent {
     `;
   }
 }
+
+const TESTED_STATE_VISITS = 5;
 
 function decodeEscapes(text: string): string {
   return text.replace(/\\u\{([0-9a-fA-F]+)\}/g, (_, hex) => String.fromCodePoint(Number.parseInt(hex, 16))).replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCodePoint(Number.parseInt(hex, 16)));

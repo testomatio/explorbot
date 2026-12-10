@@ -1116,6 +1116,75 @@ describe('Prima.check', () => {
     expect(output).not.toContain('### Answer');
   });
 
+  test('a console error raised during a step is reported on that step', async () => {
+    const { prima } = fakePrima();
+    (prima as any).bot.agentTester = () => ({
+      test: async (test: any) => {
+        test.addStep("I.fillField('Key', 'x')", 0, 'passed');
+        test.addStep("I.click('Sign in')", 0, 'failed', 'click timed out');
+        test.addObservation('Console error: Minified React error');
+        test.finish(TestResult.FAILED);
+        return { success: false };
+      },
+    });
+    (prima as any).bot.agentPilot = () => ({ settleExpectations: async () => [new SettledExpectation('signed in', 'failed')] });
+
+    const envelope = await prima.check('sign in', ['signed in']);
+
+    expect(envelope.steps?.[1].proof).toBe('click timed out\nConsole error: Minified React error');
+    expect(envelope.pageIssues).toBeUndefined();
+  });
+
+  test('steps carry their offset into the recording when one is running', async () => {
+    const { prima } = fakePrima();
+    (prima as any).recordingStartedAt = performance.now();
+    (prima as any).bot.agentTester = () => ({
+      test: async (test: any) => {
+        test.addStep("I.click('Sign in')", 0, 'passed');
+        test.finish(TestResult.PASSED);
+        return { success: true };
+      },
+    });
+    (prima as any).bot.agentPilot = () => ({ settleExpectations: async () => [new SettledExpectation('signed in', 'passed')] });
+
+    const envelope = await prima.check('sign in', ['signed in']);
+
+    expect(envelope.steps?.[0].at).toBeGreaterThanOrEqual(0);
+    expect(renderEnvelope(envelope)).toMatch(/1\. ok {3}@\d+\.\ds I\.click/);
+  });
+
+  test('the verdict names a failed outcome, an unverified one, and a run that never finished', async () => {
+    const run = async (expectations: SettledExpectation[], finish: boolean) => {
+      const { prima } = fakePrima();
+      (prima as any).bot.agentTester = () => ({
+        test: async (test: any) => {
+          test.addNote('execution stalled');
+          if (finish) test.finish(TestResult.FAILED);
+          return { success: false };
+        },
+      });
+      (prima as any).bot.agentPilot = () => ({ settleExpectations: async () => expectations });
+      return (await prima.check('save', ['saved', 'listed'])).verdict;
+    };
+
+    expect(await run([new SettledExpectation('saved', 'passed'), new SettledExpectation('listed', 'failed')], true)).toEqual({ status: 'failed', reason: '1 of 2 outcomes failed' });
+    expect(await run([new SettledExpectation('saved', 'passed'), new SettledExpectation('listed', 'unverified')], true)).toEqual({ status: 'passed', reason: '1 of 2 outcomes verified, 1 not verified' });
+    expect(await run([new SettledExpectation('saved', 'unverified'), new SettledExpectation('listed', 'unverified')], true)).toEqual({ status: 'inconclusive', reason: 'no outcome could be verified' });
+    expect((await run([new SettledExpectation('saved', 'passed')], false))?.status).toBe('inconclusive');
+  });
+
+  test('status prints the recorded output of a command again', async () => {
+    const { prima } = fakePrima();
+    const first = await prima.pw("({ page }) => page.click('text=Login')");
+    first.verdict = { status: 'failed', reason: 'step 2 failed' };
+    prima.record(first, 10);
+
+    const replayed = await prima.status(first.status!);
+
+    expect(replayed.verdict).toEqual({ status: 'failed', reason: 'step 2 failed' });
+    expect(replayed.changes).toBe(first.changes);
+  });
+
   test('an outcome the run showed failing names itself in the failure', async () => {
     const { prima } = fakePrima();
     (prima as any).bot.agentTester = () => ({
@@ -1217,6 +1286,38 @@ describe('Prima.check', () => {
     expect(envelope.artifacts?.screenshot).toContain('page.png');
   });
 
+  test('state captures the page with a screenshot and names the open overlay, without a model', async () => {
+    const { prima } = fakePrima();
+    const captures: unknown[] = [];
+    const explorer = (prima as any).bot.getExplorer();
+    (prima as any).bot.getExplorer = () => ({
+      ...explorer,
+      capture: async (opts: unknown) => {
+        captures.push(opts);
+        return fakeState({ screenshot: Buffer.from('png'), overlay: { describe: () => 'dialog "Invite" opened' } });
+      },
+    });
+    (prima as any).bot.getProvider = () => {
+      throw new Error('state must not reach a model');
+    };
+
+    const envelope = await prima.state();
+
+    expect(envelope.ok).toBe(true);
+    expect(captures).toEqual([{ screenshot: true }]);
+    expect(envelope.artifacts?.screenshot).toBeTruthy();
+    expect(renderEnvelope(envelope)).toContain('overlay: dialog "Invite" opened');
+  });
+
+  test('state reports no overlay when none is open', async () => {
+    const { prima } = fakePrima();
+    (prima as any).bot.getExplorer = () => ({ capture: async () => fakeState({ overlay: { describe: () => '' } }) });
+
+    const envelope = await prima.state();
+
+    expect(envelope.overlay).toBe('none');
+  });
+
   test('ask defaults to vision via screenshot analysis', async () => {
     const { prima } = fakePrima();
     (prima as any).bot.getProvider = () => ({ hasVision: () => true, generateObject: async () => ({ object: { steps: [] } }) });
@@ -1259,7 +1360,7 @@ describe('Prima.check', () => {
     expect(envelope.answer).toContain('vision');
   });
 
-  test('verify reports each assertion with its own result and gives no verdict', async () => {
+  test('verify reports each assertion with its own result and fails when the claim is not verified', async () => {
     const { prima } = fakePrima();
     (prima as any).bot.agentNavigator = () => ({
       verifyState: async () => ({
@@ -1281,7 +1382,7 @@ describe('Prima.check', () => {
       { code: "I.see('Dashboard')", passed: true, proof: ['await expect(page).toContainText("Dashboard");'] },
       { code: "I.seeElement('.chart')", passed: false, proof: [] },
     ]);
-    expect(envelope.ok).toBe(true);
+    expect(envelope.ok).toBe(false);
   });
 
   test('verify with nothing expressible reports no assertions rather than a failure', async () => {
@@ -1739,21 +1840,131 @@ describe('Prima browser instances', () => {
 
   test('browserCheck reports the open playwright-cli session', async () => {
     const { prima } = fakePrima();
+    (prima as any).loadConfig = async () => ({ ai: { model: { provider: 'openrouter.chat', modelId: 'acme/model-1' } } });
     (prima as any).discover = () => ({ match: { title: 'auth', endpoint: 'ws://127.0.0.1:4321/auth', workspaceDir: '' }, candidates: [] });
 
-    expect(await prima.browserCheck()).toBe('browser: playwright-cli session "auth" at ws://127.0.0.1:4321/auth');
+    expect(await prima.browserCheck()).toBe('browser: playwright-cli session "auth" at ws://127.0.0.1:4321/auth\nai: openrouter acme/model-1');
   });
 
-  test('browserCheck fails proposing playwright-cli open when no session is open', async () => {
+  test('browserCheck says when no AI model is configured', async () => {
+    const { prima } = fakePrima();
+    (prima as any).loadConfig = async () => ({});
+    (prima as any).discover = () => ({ match: { title: 'auth', endpoint: 'ws://127.0.0.1:4321/auth', workspaceDir: '' }, candidates: [] });
+
+    expect(await prima.browserCheck()).toContain('ai: none');
+  });
+
+  test('browserCheck opens a playwright-cli session when none is open', async () => {
     const { prima } = fakePrima({ url: 'https://app.example.com' });
+    (prima as any).loadConfig = async () => ({});
+    let opened = false;
+    (prima as any).openPlaywrightSession = () => {
+      opened = true;
+    };
+    (prima as any).discover = () => {
+      if (!opened) return { candidates: [] };
+      return { match: { title: 'default', endpoint: 'ws://127.0.0.1:4321/default', workspaceDir: '' }, candidates: [] };
+    };
+
+    expect(await prima.browserCheck()).toContain('browser: playwright-cli session "default" at ws://127.0.0.1:4321/default');
+  });
+
+  test('browserCheck opens a named session that is not open yet beside other sessions', async () => {
+    const { prima } = fakePrima({ pwSession: 'mine' });
+    (prima as any).loadConfig = async () => ({});
+    let opened = false;
+    (prima as any).openPlaywrightSession = () => {
+      opened = true;
+    };
+    (prima as any).discover = () => {
+      const other = { title: 'other', endpoint: 'ws://127.0.0.1:4321/other', workspaceDir: '' };
+      if (!opened) return { candidates: [other] };
+      return { match: { title: 'mine', endpoint: 'ws://127.0.0.1:4321/mine', workspaceDir: '' }, candidates: [other] };
+    };
+
+    expect(await prima.browserCheck()).toContain('browser: playwright-cli session "mine" at ws://127.0.0.1:4321/mine');
+  });
+
+  test('browserCheck asks to pick a session when several are open and none is named', async () => {
+    const { prima } = fakePrima();
+    (prima as any).loadConfig = async () => ({});
+    let opened = false;
+    (prima as any).openPlaywrightSession = () => {
+      opened = true;
+    };
+    (prima as any).discover = () => ({ candidates: [{ title: 'a' }, { title: 'b' }] });
+
+    await expect(prima.browserCheck()).rejects.toThrow(/--pw-session/);
+    expect(opened).toBe(false);
+  });
+
+  test('browserCheck fails proposing playwright-cli open when the launch opened nothing', async () => {
+    const { prima } = fakePrima({ url: 'https://app.example.com' });
+    (prima as any).loadConfig = async () => ({});
+    (prima as any).openPlaywrightSession = () => {};
     (prima as any).discover = () => ({ candidates: [] });
 
     await expect(prima.browserCheck()).rejects.toThrow(/playwright-cli open https:\/\/app.example.com/);
   });
 
-  test('session file is wired into the browser context options', () => {
-    const prima = new Prima({ session: 'output/session.json' });
-    expect((prima as any).bot.options.session).toBe('output/session.json');
+  test('browserStop closes the named session through playwright-cli', async () => {
+    const { prima } = fakePrima({ pwSession: 'mine' });
+    const calls: string[][] = [];
+    (prima as any).playwrightCli = (args: string[]) => {
+      calls.push(args);
+      return { status: 0 };
+    };
+
+    expect(await prima.browserStop()).toBe('browser: playwright-cli session closed');
+    expect(calls).toEqual([['close']]);
+  });
+
+  test('browserStop fails when playwright-cli close fails', async () => {
+    const { prima } = fakePrima();
+    (prima as any).playwrightCli = () => ({ status: 1 });
+
+    await expect(prima.browserStop()).rejects.toThrow(/playwright-cli close failed/);
+  });
+
+  test('browser start opens the profile kept for this directory', () => {
+    const { prima } = fakePrima({ url: 'https://app.example.com', path: '/work/shop' });
+    const calls: string[][] = [];
+    (prima as any).playwrightCli = (args: string[]) => calls.push(args);
+
+    (prima as any).openPlaywrightSession();
+    expect(calls).toEqual([['open', `--profile=${(prima as any).profileDir()}`, 'https://app.example.com']]);
+    expect(path.basename((prima as any).profileDir())).toMatch(/^shop_default_[0-9a-f]{8}$/);
+  });
+
+  test('each directory and each session gets its own profile', () => {
+    const profile = (options: Record<string, unknown>) => (fakePrima(options).prima as any).profileDir();
+
+    expect(profile({ path: '/work/shop' })).toBe(profile({ path: '/work/shop' }));
+    expect(profile({ path: '/work/shop' })).not.toBe(profile({ path: '/other/shop' }));
+    expect(profile({ path: '/work/shop' })).not.toBe(profile({ path: '/work/shop', pwSession: 'admin' }));
+  });
+
+  test('browser clear closes the session and removes the kept profile', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'prima-profile-'));
+    const { prima } = fakePrima();
+    const calls: string[][] = [];
+    (prima as any).profileDir = () => dir;
+    (prima as any).playwrightCli = (args: string[]) => calls.push(args);
+
+    expect(await prima.browserClear()).toBe(`browser: profile removed (${dir})`);
+    expect(calls).toEqual([['close']]);
+    expect(existsSync(dir)).toBe(false);
+    expect(await prima.browserClear()).toContain('no profile kept');
+    expect(calls).toHaveLength(1);
+  });
+
+  test('--incognito opens a clean profile', () => {
+    const { prima } = fakePrima({ url: 'https://app.example.com', incognito: true });
+    const calls: string[][] = [];
+    (prima as any).playwrightCli = (args: string[]) => calls.push(args);
+
+    (prima as any).openPlaywrightSession();
+    expect(calls).toEqual([['open', 'https://app.example.com']]);
   });
 });
 

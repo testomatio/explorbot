@@ -1,5 +1,6 @@
+import { spawnSync } from 'cross-spawn';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { tool } from 'ai';
@@ -14,9 +15,9 @@ import { actionRule, locatorRule } from '../../../src/ai/rules.ts';
 import { createAgentTools, createCodeceptJSTools, createRefTools } from '../../../src/ai/tools.ts';
 import { getAliveEndpoint, listInstances } from '../../../src/browser-server.ts';
 import { ConfigCommand } from '../../../src/commands/config-command.ts';
-import { ConfigMissingError, ConfigParser, EXPLORBOT_ENV_VARS, type ExplorbotConfig, outputPath } from '../../../src/config.ts';
+import { ConfigMissingError, ConfigParser, EXPLORBOT_ENV_VARS, type ExplorbotConfig, boatEnvName, modelName, modelProvider, outputPath, providerKeyHelp, setBoatEnvPrefix } from '../../../src/config.ts';
 import { ExplorBot } from '../../../src/explorbot.ts';
-import { findSiteWith, listSites } from '../../../src/global-config.ts';
+import { findSiteWith, globalDir, listSites } from '../../../src/global-config.ts';
 import { Reporter } from '../../../src/reporter.ts';
 import type { WebPageState } from '../../../src/state-manager.ts';
 import { Stats } from '../../../src/stats.ts';
@@ -26,11 +27,13 @@ import { compactAriaSnapshot } from '../../../src/utils/aria.ts';
 import { browserErrorMessage } from '../../../src/utils/browser-errors.ts';
 import { pluralize } from '../../../src/utils/logger.ts';
 import { mdq } from '../../../src/utils/markdown-query.ts';
-import { safeFilename } from '../../../src/utils/strings.ts';
-import { type ArtifactPaths, type EnvelopeData, type InstanceInfo, STATUS_FILE, STEP_FILES, readArtifacts, writeArtifacts } from './envelope.ts';
+import { safeFilename, truncate } from '../../../src/utils/strings.ts';
+import { type ArtifactPaths, type EnvelopeData, type HistoryEntry, type InstanceInfo, STATUS_FILE, STEP_FILES, VIDEO_FILE, readArtifacts, writeArtifacts } from './envelope.ts';
 import { isFunctionExpression, takePwValue, toCodeceptWrapper } from './pw-parser.ts';
 import { type PwServerDescriptor, readDescriptors, selectDescriptor } from './pw-registry.ts';
-import { type SessionRun, latestSessionFile, readSession, recordCommand, sessionFile, sessionsDir } from './session-log.ts';
+import { type SessionRun, commandNumber, latestSessionFile, purposeFile, readSession, recordCommand, sessionFile, sessionsDir } from './session-log.ts';
+import { type VideoClip, VideoEditor } from './video-editor.ts';
+import { OVERLAY_KINDS, type TimelineStep, VideoTimeline } from './video-timeline.ts';
 
 const WITHHELD_TOOLS = ['learnExperience', 'askUser', 'research'];
 const ITERATIONS_PER_INSTRUCTION = 2;
@@ -40,6 +43,8 @@ const MAX_TOOL_ROUNDTRIPS = 5;
 const UX_SESSION_COMMANDS = 8;
 const AI_AGENT_NAME = 'prima';
 const CONNECT_TIMEOUT = 3000;
+const HISTORY_TITLE_CAP = 90;
+const HISTORY_DETAIL_CAP = 160;
 const requireLib = createRequire(import.meta.url);
 
 const VOLATILE_COLUMNS = ['CSS', 'XPath', 'Coordinates', 'eidx'];
@@ -76,6 +81,9 @@ export class Prima {
   private sessionUrl?: string;
   private attached: string | null = null;
   private session: SessionRun | null = null;
+  private recording: string | null = null;
+  private recordingStartedAt = 0;
+  private timeline: VideoTimeline | null = null;
 
   constructor(options: PrimaOptions = {}) {
     this.options = options;
@@ -83,7 +91,6 @@ export class Prima {
       config: options.config,
       path: options.path,
       baseUrl: this.configBaseUrl(),
-      session: options.session,
       instance: options.instance,
       headless: true,
       optionalAi: true,
@@ -92,8 +99,9 @@ export class Prima {
   }
 
   static applyEnv(): void {
+    setBoatEnvPrefix('PRIMA_CLI_');
     for (const { name } of EXPLORBOT_ENV_VARS) {
-      const value = process.env[name.replace('EXPLORBOT_', 'PRIMA_CLI_')];
+      const value = process.env[boatEnvName(name)];
       if (!value) continue;
       process.env[name] = value;
     }
@@ -222,16 +230,17 @@ export class Prima {
           continue;
         }
 
+        const consoleErrors = (output.pageDiff?.consoleErrors || []).map((error: string) => `Console error: ${error}`);
         if (!execution.wasSuccessful) {
           failure = { code: output.code || '', message: output.message || 'action failed' };
-          trace.push({ label: output.code || execution.toolName || 'action', ok: false, proof: output.message || '' });
+          trace.push({ label: output.code || execution.toolName || 'action', ok: false, proof: [output.message, ...consoleErrors].filter(Boolean).join('\n') });
           await this.writeStepFiles(trace.length, output.code || execution.toolName || 'action', '');
           continue;
         }
 
         const codes = this.executedCodes(output.code);
         used.push(...codes);
-        trace.push({ label: codes.join('; ') || execution.toolName || 'action', ok: true, proof: '' });
+        trace.push({ label: codes.join('; ') || execution.toolName || 'action', ok: true, proof: consoleErrors.join('\n') });
         await this.writeStepFiles(trace.length, codes.join(' ') || execution.toolName || 'action', output.pageDiff?.ariaChanges || '');
         failure = null;
       }
@@ -239,7 +248,11 @@ export class Prima {
       if (ledger.every((entry) => entry.status !== 'open')) break;
     }
 
-    if (aiError) return this.failureEnvelope(command, aiError, previousState);
+    if (aiError) {
+      const envelope = await this.failureEnvelope(command, aiError, previousState);
+      envelope.verdict = { status: 'inconclusive', reason: `the model call failed after ${trace.length} steps` };
+      return envelope;
+    }
 
     if (trace.length && ledger.some((entry) => entry.status === 'open')) {
       await this.judgeUnreportedInstructions(ledger, trace);
@@ -256,13 +269,16 @@ export class Prima {
       const envelope = await this.failureEnvelope(command, failure.message, previousState);
       envelope.steps = steps;
       envelope.stepFiles = this.statusDir();
+      envelope.verdict = { status: 'failed', reason: `step ${trace.findLastIndex((step) => !step.ok) + 1} failed, ${unfinished.length} of ${ledger.length} instructions not done` };
       return envelope;
     }
 
     if (!trace.length && unfinished.length === ledger.length) {
       let reason = 'No action was performed for these instructions on the current page.';
       if (narration) reason += `\nThe model replied with text instead of calling a tool:\n${narration}`;
-      return this.failureEnvelope(command, reason, previousState);
+      const envelope = await this.failureEnvelope(command, reason, previousState);
+      envelope.verdict = { status: 'inconclusive', reason: 'no action was performed' };
+      return envelope;
     }
 
     const result = await this.capturedResult(this.bot.stateManager().getCurrentState());
@@ -272,11 +288,15 @@ export class Prima {
     // the step log already reports every action and what it changed
     envelope.used = undefined;
     envelope.changes = undefined;
+    envelope.verdict = { status: 'passed' };
+    const open = ledger.filter((entry) => entry.status === 'open').length;
+    if (open) envelope.verdict.reason = `${open} of ${ledger.length} instructions unconfirmed`;
 
     const blocked = ledger.filter((entry) => entry.status === 'blocked');
     if (blocked.length) {
       envelope.ok = false;
       envelope.failure = { error: blocked.map((entry) => `blocked: ${entry.text}${entry.proof ? ` — ${entry.proof}` : ''}`).join('\n') };
+      envelope.verdict = { status: 'failed', reason: `${blocked.length} of ${ledger.length} instructions blocked` };
     }
     return envelope;
   }
@@ -386,7 +406,8 @@ export class Prima {
     const guard = await this.aiGuard(command);
     if (guard) return guard;
 
-    const outcomes = expected.length ? expected : [scenario];
+    let outcomes = expected;
+    if (!outcomes.length) outcomes = await this.scenarioOutcomes(scenario);
     const preparation = await this.preparationSteps(scenario, outcomes);
     let prepared: EnvelopeData | null = null;
     if (preparation.length) {
@@ -410,37 +431,57 @@ export class Prima {
       if (!number) {
         number = visited.size + 1;
         visited.set(state.hash, number);
-        const aria = path.join(this.statusDir(), `state-${number}.aria.yml`);
-        mkdirSync(this.statusDir(), { recursive: true });
-        writeFileSync(aria, state.ariaSnapshot || '', 'utf-8');
-        states.push({ url: state.url, aria });
+        states.push({ url: state.url, aria: '' });
       }
       timeline.push({ time: performance.now(), state: number });
+      if (!state.ariaSnapshot) return;
+      // the latest capture of a state replaces an earlier one, so values typed into it show up
+      const aria = path.join(this.statusDir(), `state-${number}.aria.yml`);
+      mkdirSync(this.statusDir(), { recursive: true });
+      writeFileSync(aria, state.ariaSnapshot, 'utf-8');
+      states[number - 1].aria = aria;
     };
     trackState(previousState);
     const stopTracking = this.bot.stateManager().onStateChange((transition) => trackState(transition.toState));
 
     await tester.test(test, { startOnCurrentPage: true }).finally(stopTracking);
 
-    const notes = Object.values(test.notes || {}) as Array<{ message: string; status?: string; log?: string; observation?: boolean }>;
+    const notes = Object.values(test.notes || {}) as Array<{ message: string; status?: string; log?: string; observation?: boolean; startTime: number }>;
     const result = await this.capturedResult(this.bot.stateManager().getCurrentState(), { screenshot: this.visionEnabled() });
     const envelope = await this.reportEnvelope(command, result, previousState, {});
-    const repeats = new Map<string, { message: string; ok: boolean; count: number; proof: string; state?: number }>();
-    for (const [startedAt, step] of Object.entries(test.steps || {})) {
+    const repeats = new Map<string, { message: string; ok: boolean; count: number; proof: string; state?: number; at?: number; observed: string[] }>();
+    const starts: Array<{ time: number; key: string }> = [];
+    for (const [endedAt, step] of Object.entries(test.steps || {})) {
       const ok = step.status !== 'failed';
-      const state = timeline.findLast((entry) => entry.time <= Number.parseFloat(startedAt))?.state;
+      const state = timeline.findLast((entry) => entry.time <= Number.parseFloat(endedAt))?.state;
       const key = `${ok} ${state} ${step.text}`;
+      const startedAt = Number.parseFloat(endedAt) - (step.duration || 0);
       let proof = '';
       if (!ok) proof = step.error || '';
-      repeats.set(key, { message: step.text, ok, count: (repeats.get(key)?.count || 0) + 1, proof, state });
+      const repeat = repeats.get(key);
+      let at = repeat?.at;
+      if (!repeat && this.recordingStartedAt) at = (startedAt - this.recordingStartedAt) / 1000;
+      repeats.set(key, { message: step.text, ok, count: (repeat?.count || 0) + 1, proof, state, at, observed: repeat?.observed || [] });
+      starts.push({ time: startedAt, key });
     }
+
+    const observations: string[] = [];
+    for (const note of notes.filter((note) => note.observation)) {
+      const owner = starts.findLast((start) => start.time <= note.startTime);
+      if (!owner) {
+        observations.push(note.message);
+        continue;
+      }
+      repeats.get(owner.key)?.observed.push(note.message);
+    }
+
     const preparedSteps = (prepared?.steps || []).map((step) => ({ ...step, label: `prepare: ${step.label}` }));
     envelope.steps = [
       ...preparedSteps,
-      ...[...repeats.values()].map(({ message, ok, count, proof, state }) => {
+      ...[...repeats.values()].map(({ message, ok, count, proof, state, at, observed }) => {
         let label = message;
         if (count > 1) label += ` (×${count})`;
-        return { label, ok, proof, state };
+        return { label, ok, proof: [proof, ...observed].filter(Boolean).join('\n'), state, at };
       }),
     ];
     if (prepared?.stepFiles) envelope.stepFiles = prepared.stepFiles;
@@ -462,12 +503,19 @@ export class Prima {
     if (nothingVerified) problems.push(...unverified.map((expectation) => `not verified: ${expectation.text}`));
     if (problems.length) envelope.failure = { error: problems.join('\n') };
 
+    const total = envelope.expectations.length;
+    envelope.verdict = { status: 'passed' };
+    if (unverified.length) envelope.verdict.reason = `${total - unverified.length} of ${total} outcomes verified, ${unverified.length} not verified`;
+    if (nothingVerified) envelope.verdict = { status: 'inconclusive', reason: 'no outcome could be verified' };
+    if (unreached.length || contradicted.length) envelope.verdict = { status: 'failed', reason: `${unreached.length + contradicted.length} of ${total} outcomes failed` };
+
     if (!test.hasFinished || test.isSkipped) {
+      const stopped = notes.at(-1)?.message || 'no steps were recorded';
       envelope.ok = false;
-      envelope.failure = { error: `the run did not complete, so it established nothing about the app: ${notes.at(-1)?.message || 'no steps were recorded'}` };
+      envelope.failure = { error: `the run did not complete, so it established nothing about the app: ${stopped}` };
+      envelope.verdict = { status: 'inconclusive', reason: `the run stopped after step ${envelope.steps.length} without finishing: ${stopped}` };
     }
 
-    const observations = notes.filter((note) => note.observation).map((note) => note.message);
     if (observations.length) envelope.pageIssues = observations;
     return envelope;
   }
@@ -480,6 +528,12 @@ export class Prima {
     const previousState = this.bot.stateManager().getCurrentState();
     const result = await this.capturedResult(previousState, { screenshot: this.visionEnabled() });
     return this.reportEnvelope(command, result, previousState, { answer: await this.answer(question, result) });
+  }
+
+  async state(): Promise<EnvelopeData> {
+    const previousState = this.bot.stateManager().getCurrentState();
+    const result = await this.capturedResult(previousState, { screenshot: true });
+    return this.reportEnvelope('state', result, previousState, { overlay: result.overlay.describe() || 'none' });
   }
 
   async verify(assertion: string): Promise<EnvelopeData> {
@@ -498,7 +552,9 @@ export class Prima {
       if (seen) outcome.answer = `No assertion could express this claim, so it was judged from a screenshot instead.\n\n${seen}`;
     }
 
-    return this.reportEnvelope(command, result, previousState, outcome);
+    const envelope = await this.reportEnvelope(command, result, previousState, outcome);
+    if (outcome.assertions?.length && !verification.verified) envelope.ok = false;
+    return envelope;
   }
 
   async research(opts: { data?: boolean; deep?: boolean; fresh?: boolean } = {}): Promise<EnvelopeData> {
@@ -580,34 +636,171 @@ export class Prima {
   }
 
   async browserCheck(): Promise<string> {
-    await this.loadConfig();
-    const { match, candidates, browser } = await this.discover();
+    const config = await this.loadConfig();
+    let discovery = await this.discover();
+    if (!discovery.match && (this.pwSessionTitle() || !discovery.candidates.length)) {
+      this.openPlaywrightSession();
+      discovery = await this.discover();
+    }
+    const { match, candidates, browser } = discovery;
     await browser?.close().catch(() => {});
     if (!match) throw this.missingSessionError(candidates);
-    return `browser: ${this.attachmentLabel(match)} at ${match.endpoint}`;
+    let ai = 'none, only pw and state work until a provider API key is exported';
+    if (config.ai?.model) ai = `${modelProvider(config.ai.model)} ${modelName(config.ai.model)}`;
+    return `browser: ${this.attachmentLabel(match)} at ${match.endpoint}\nai: ${ai}`;
+  }
+
+  async browserStop(): Promise<string> {
+    if (this.playwrightCli(['close']).status) throw new Error('playwright-cli close failed, see its output above.');
+    return 'browser: playwright-cli session closed';
+  }
+
+  async browserClear(): Promise<string> {
+    const dir = this.profileDir();
+    if (!existsSync(dir)) return `browser: no profile kept for this directory (${dir})`;
+    this.playwrightCli(['close']);
+    rmSync(dir, { recursive: true, force: true });
+    return `browser: profile removed (${dir})`;
   }
 
   async config(json?: boolean): Promise<string> {
-    const [site] = listSites();
-    if (site && !this.configBaseUrl()) this.sessionUrl = site.url;
-    const config = await this.loadConfig();
+    const config = await this.loadRecordedConfig();
     const parser = ConfigParser.getInstance();
 
     return ConfigCommand.render(config, { configPath: parser.getConfigPath(), siteConfigPath: parser.getSiteConfigPath(), root: parser.getProjectRoot(), json });
   }
 
   record(envelope: EnvelopeData, durationMs: number): void {
+    const { purpose } = this.options;
+    if (purpose) {
+      const file = purposeFile(purpose);
+      envelope.purpose = { text: purpose, number: commandNumber(readSession(file).tests.length + 1) };
+      recordCommand(file, { key: purpose, endpoint: purpose, title: purpose }, envelope, durationMs);
+    }
+    if (envelope.status && existsSync(this.statusDir(envelope.status))) {
+      writeFileSync(path.join(this.statusDir(envelope.status), STATUS_FILE), JSON.stringify({ page: envelope.page, envelope }), 'utf-8');
+    }
     if (!this.session) return;
     recordCommand(sessionFile(this.session.key), this.session, envelope, durationMs);
   }
 
+  async startVideo(): Promise<void> {
+    if (!this.options.video) return;
+    if (!this.options.purpose) throw new Error('--video records into a purpose: add --purpose "<what these commands are for>", then join the recordings with prima video --purpose "<the same text>"');
+    VideoEditor.requireFfmpeg();
+
+    const page = this.bot.getExplorer().page;
+    if (!page) return;
+    mkdirSync(this.statusDir(), { recursive: true });
+    const file = path.join(this.statusDir(), VIDEO_FILE);
+    await page.screencast.stop().catch(() => {});
+    await page.screencast.start({ path: file, size: page.viewportSize() || undefined });
+    await page.screencast.showActions({ position: 'top-left' }).catch(() => {});
+    this.recording = file;
+    this.recordingStartedAt = performance.now();
+    this.timeline = new VideoTimeline();
+    this.timeline.start(this.recordingStartedAt);
+  }
+
+  async stopVideo(envelope: EnvelopeData): Promise<void> {
+    if (!this.recording) return;
+    const stopped = await this.bot
+      .getExplorer()
+      .page?.screencast.stop()
+      .then(() => true)
+      .catch(() => false);
+    this.timeline?.save(path.dirname(this.recording));
+    if (!stopped || !envelope.artifacts) return;
+    envelope.artifacts.video = this.recording;
+  }
+
+  async video(edits: VideoEdits = {}): Promise<string> {
+    const { purpose } = this.options;
+    if (!purpose) return 'prima video joins the recordings of one purpose: pass --purpose "<the text the commands ran with>"';
+    await this.loadRecordedConfig();
+
+    const commands = readSession(purposeFile(purpose)).tests.map((test, index) => ({ number: commandNumber(index + 1), title: test.title, passed: test.status === 'passed', file: test.artifacts?.[0] || '' }));
+    const recorded = commands.filter((command) => command.file && existsSync(command.file));
+    if (edits.list) {
+      if (!commands.length) return `No command was run with --purpose "${purpose}".`;
+      return commands
+        .map((command) => {
+          let status = 'FAILED';
+          if (command.passed) status = 'passed';
+          let video = 'no video';
+          if (recorded.includes(command)) video = 'video   ';
+          const line = [`#${command.number}`, status, video, command.title].join('  ');
+          if (!recorded.includes(command)) return line;
+          const steps = VideoTimeline.load(path.dirname(command.file))?.steps || [];
+          return [line, ...steps.flatMap((step, index) => this.timelineLines(step, index + 1))].join('\n');
+        })
+        .join('\n');
+    }
+
+    const overlays = edits.overlay || [];
+    const unknown = overlays.filter((kind) => !OVERLAY_KINDS.includes(kind));
+    if (unknown.length) return `Unknown overlay ${unknown.join(', ')}: use ${OVERLAY_KINDS.join(', ')}`;
+
+    const picks = this.numbered(edits.steps);
+    let selected = recorded.filter((command) => command.passed);
+    const missing: string[] = [];
+    let order = edits.only || [];
+    if (!order.length && picks.size) order = [...picks.keys()].map((key) => key.toString(16));
+    if (order.length) {
+      selected = [];
+      for (const number of order.flatMap((value) => value.split(','))) {
+        const command = recorded.find((candidate) => Number.parseInt(candidate.number, 16) === Number.parseInt(number, 16));
+        if (command) selected.push(command);
+        if (!command) missing.push(number.trim());
+      }
+    }
+    if (missing.length) return `No recording for ${missing.map((number) => `#${number}`).join(', ')} under purpose "${purpose}". prima video --purpose "${purpose}" --list shows what was recorded.`;
+    if (!selected.length) return `No successful recording under purpose "${purpose}". Run do or check with --purpose "${purpose}" --video first.`;
+
+    const captions = this.numbered(edits.caption);
+    const speeds = this.numbered(edits.speed);
+    const holds = this.numbered(edits.hold);
+    const stepTime = Number.parseFloat(edits.stepTime || '');
+    const uncut: string[] = [];
+    const clips: VideoClip[] = [];
+    for (const command of selected) {
+      const key = Number.parseInt(command.number, 16);
+      const clip: VideoClip = { number: command.number, title: command.title, file: command.file };
+      if (captions.has(key)) clip.caption = captions.get(key);
+      if (speeds.has(key)) clip.speed = Number(speeds.get(key));
+      if (holds.has(key)) clip.hold = Number(holds.get(key));
+      if (stepTime > 0) clip.stepTime = stepTime;
+      clips.push(clip);
+      if (!picks.has(key) && !clip.stepTime && !overlays.length) continue;
+      const timeline = VideoTimeline.load(path.dirname(command.file));
+      if (!timeline?.steps.length) {
+        if (picks.has(key)) return `#${command.number} was recorded without step times, so its steps cannot be picked. Record it again with --video.`;
+        uncut.push(`  #${command.number} ${command.title}`);
+        continue;
+      }
+      try {
+        clip.segments = timeline.segments(picks.get(key) || '', overlays);
+      } catch (error) {
+        return `#${command.number}: ${(error as Error).message}`;
+      }
+    }
+
+    const output = purposeFile(purpose, '.webm');
+    const { used, still } = new VideoEditor().render(clips, output);
+    const lines: string[] = [];
+    if (used.length) lines.push(`video: ${output}`, `joined ${used.length} ${pluralize(used.length, 'command')}:`, ...used.map((clip) => `  #${clip.number} ${clip.title}`));
+    if (!used.length) lines.push(`No video written: nothing moved on screen in any selected recording of purpose "${purpose}".`);
+    if (still.length) lines.push('left out, nothing moved on screen:', ...still.map((clip) => `  #${clip.number} ${clip.title}`));
+    if (uncut.length) lines.push('joined whole, recorded without step times:', ...uncut);
+    return lines.join('\n');
+  }
+
   async report(): Promise<string> {
-    const [site] = listSites();
-    if (site && !this.configBaseUrl()) this.sessionUrl = site.url;
-    await this.loadConfig();
+    await this.loadRecordedConfig();
 
     let file = latestSessionFile();
     if (this.options.pwSession) file = sessionFile(this.options.pwSession);
+    if (this.options.purpose) file = purposeFile(this.options.purpose);
     if (!file || !existsSync(file)) return `No prima session was recorded under ${sessionsDir()}. Commands are recorded as they run.`;
 
     const session = readSession(file);
@@ -666,6 +859,32 @@ export class Prima {
     return ConfigParser.getInstance().loadConfig({ config: this.options.config, path: this.options.path, baseUrl: this.configBaseUrl() });
   }
 
+  private timelineLines(step: TimelineStep, number: number): string[] {
+    let status = 'ok  ';
+    if (!step.ok) status = 'FAIL';
+    const line = `    ${String(number).padStart(3)}  ${status}  @${step.start.toFixed(1)}-${step.end.toFixed(1)}s  ${truncate(step.label, HISTORY_DETAIL_CAP)}`;
+    const errors = step.events.filter((event) => event.error).map((event) => `           ! ${truncate(event.text, HISTORY_DETAIL_CAP)}`);
+    const quiet = step.events.length - errors.length;
+    if (quiet) errors.push(`           ${quiet} more console ${pluralize(quiet, 'message')} and requests`);
+    return [line, ...errors];
+  }
+
+  private numbered(values: string[] = []): Map<number, string> {
+    const byNumber = new Map<number, string>();
+    for (const value of values) {
+      const separator = value.indexOf('=');
+      if (separator < 0) throw new Error(`"${value}" must be <number>=<value>, e.g. 0002=2`);
+      byNumber.set(Number.parseInt(value.slice(0, separator), 16), value.slice(separator + 1));
+    }
+    return byNumber;
+  }
+
+  private async loadRecordedConfig(): Promise<ExplorbotConfig> {
+    const [site] = listSites();
+    if (site && !this.configBaseUrl()) this.sessionUrl = site.url;
+    return this.loadConfig();
+  }
+
   private configBaseUrl(): string | undefined {
     const url = this.options.baseUrl || this.options.url || this.sessionUrl;
     if (!url) return undefined;
@@ -722,9 +941,40 @@ export class Prima {
     `);
   }
 
+  private openPlaywrightSession(): void {
+    const args = ['open'];
+    if (!this.options.incognito) args.push(`--profile=${this.profileDir()}`);
+    const url = this.options.url || this.configBaseUrl();
+    if (url) args.push(url);
+    this.playwrightCli(args);
+  }
+
+  private profileDir(): string {
+    const dir = path.resolve(this.options.path || '.');
+    const hash = createHash('sha1').update(dir).digest('hex').slice(0, 8);
+    const session = this.pwSessionTitle() || 'default';
+    return path.join(globalDir(), 'profiles', safeFilename(`${path.basename(dir)}-${session}-${hash}`));
+  }
+
+  private playwrightCli(command: string[]) {
+    const args = [...command];
+    const title = this.pwSessionTitle();
+    if (title) args.unshift(`-s=${title}`);
+
+    const stdio: any = ['ignore', 'ignore', 'inherit'];
+    const local = spawnSync('playwright-cli', args, { stdio });
+    if (!local.error) return local;
+    const fallback = spawnSync('npx', ['-y', '@playwright/cli', ...args], { stdio });
+    if (!fallback.error) return fallback;
+    throw new Error(`failed to launch playwright-cli (${fallback.error.message}); is it installed and on PATH?`);
+  }
+
+  private pwSessionTitle(): string | undefined {
+    return this.options.pwSession ?? process.env.PLAYWRIGHT_CLI_SESSION;
+  }
+
   private async discover(descriptors = readDescriptors()): Promise<Discovery> {
-    const title = this.options.pwSession ?? process.env.PLAYWRIGHT_CLI_SESSION;
-    const opts = { title };
+    const opts = { title: this.pwSessionTitle() };
 
     const alive = new Map<PwServerDescriptor, Browser>();
     for (const candidate of selectDescriptor(descriptors, opts).candidates) {
@@ -806,7 +1056,7 @@ export class Prima {
   private async aiGuard(command: string): Promise<EnvelopeData | null> {
     const reason = this.aiUnavailable();
     if (!reason) return null;
-    const message = `this command needs an AI model and none is usable: ${reason}. Drive the browser directly with playwright-cli or prima pw, or fix the AI config in ~/.explorbot/config.js or EXPLORBOT_AI_PROVIDER.`;
+    const message = `this command needs an AI model and none is usable: ${reason}. Drive the browser directly with playwright-cli or prima pw, or export one provider API key:\n${providerKeyHelp().join('\n')}`;
     return this.toolFailureEnvelope(command, message);
   }
 
@@ -983,8 +1233,28 @@ export class Prima {
     return response?.object?.steps || [];
   }
 
+  private async scenarioOutcomes(scenario: string): Promise<string[]> {
+    const prompt = dedent`
+      <scenario>
+      ${scenario}
+      </scenario>
+
+      Split this scenario into the outcomes it asks to confirm: each a separate observable result, in order, in the scenario's own words.
+      Leave out the actions that lead to them. Return the scenario itself as the only outcome when it names none.
+    `;
+    const schema = z.object({ outcomes: z.array(z.string()).describe('observable outcomes, in order') });
+    const response = await this.bot
+      .getProvider()
+      .generateObject([{ role: 'user', content: prompt }], schema, undefined, { agentName: AI_AGENT_NAME })
+      .catch(() => null);
+    const outcomes = response?.object?.outcomes?.filter(Boolean);
+    if (!outcomes?.length) return [scenario];
+    return outcomes;
+  }
+
   private async pageContext(result: ActionResult): Promise<string> {
     const experience = this.bot.experienceTracker?.()?.renderExperienceTocFor?.(result) || '';
+    const knowledge = this.bot.knowledgeTracker?.()?.renderRelevantContext(result) || '';
     const map = getPreviousResearch(result.baseHash);
     let uiMap = '';
     if (map) {
@@ -1001,6 +1271,8 @@ export class Prima {
       <page url="${result.url}" title="${result.title}">
       ${compactAriaSnapshot(await this.refAriaSnapshot(result), true, (value) => this.offloadValue(value))}
       </page>
+
+      ${knowledge}
 
       ${uiMap}
 
@@ -1246,6 +1518,7 @@ export class Prima {
     if (!existsSync(statusFile)) return this.toolFailureEnvelope(`status ${hash}`, `No command was recorded under ${dir}. Every envelope prints its own hash on the Instance line.`);
 
     const saved = JSON.parse(readFileSync(statusFile, 'utf-8'));
+    if (saved.envelope) return { ...saved.envelope, artifacts: readArtifacts(dir) };
     return {
       ok: true,
       command: `status ${hash}`,
@@ -1253,6 +1526,34 @@ export class Prima {
       instance: await this.instanceInfo(),
       artifacts: readArtifacts(dir),
     };
+  }
+
+  async purposeStatus(): Promise<EnvelopeData> {
+    const { purpose } = this.options;
+    const command = `status --purpose ${purpose}`;
+    if (!purpose) return this.toolFailureEnvelope('status', 'status takes the hash of one command, or --purpose "<text>" for the current page and every command run with that purpose');
+
+    const startError = await this.start()
+      .then(() => null)
+      .catch((error: unknown) => error);
+    let envelope: EnvelopeData | undefined;
+    if (startError) {
+      await this.loadRecordedConfig();
+      envelope = await this.toolFailureEnvelope(command, `no page to show: ${browserErrorMessage(startError)}`);
+    }
+    envelope ||= { ...(await this.state()), command };
+
+    const commands = readSession(purposeFile(purpose)).tests.map((test, index) => {
+      const entry: HistoryEntry = { number: commandNumber(index + 1), verdict: test.meta?.verdict || test.status, title: truncate(test.title, HISTORY_TITLE_CAP), hash: test.rid };
+      if (entry.verdict === 'passed') return entry;
+      const failed = test.steps?.find((step: any) => step.status === 'failed');
+      let detail = test.error?.message || '';
+      if (failed) detail = `${failed.title} — ${failed.error || ''}`;
+      if (detail) entry.detail = truncate(detail.split('\n')[0], HISTORY_DETAIL_CAP);
+      return entry;
+    });
+    envelope.history = { purpose, commands };
+    return envelope;
   }
 
   private async saveStatus(result: ActionResult): Promise<{ hash: string; artifacts: ArtifactPaths }> {
@@ -1321,11 +1622,22 @@ interface LedgerEntry {
   proof: string;
 }
 
+export interface VideoEdits {
+  list?: boolean;
+  only?: string[];
+  caption?: string[];
+  speed?: string[];
+  hold?: string[];
+  steps?: string[];
+  stepTime?: string;
+  overlay?: string[];
+}
+
 export interface PrimaOptions {
   config?: string;
   path?: string;
   instance?: string;
-  session?: string | boolean;
+  incognito?: boolean;
   ephemeral?: boolean;
   framework?: 'codeceptjs' | 'playwright';
   noVision?: boolean;
@@ -1333,4 +1645,6 @@ export interface PrimaOptions {
   baseUrl?: string;
   endpoint?: string;
   pwSession?: string;
+  purpose?: string;
+  video?: boolean;
 }
