@@ -116,4 +116,12 @@ describe('Chief with aimock', () => {
     expect(mock.getRequests().filter((r: any) => isExtraction(r.body))).toHaveLength(0);
     expect(apiClient.defaults).toHaveLength(0);
   });
+
+  it('keeps only as many scenarios as the limit allows', async () => {
+    const chief = new Chief(provider as any, config, null);
+
+    const plan = await chief.plan('/notes', { maxTests: 2 });
+
+    expect(plan.tests).toHaveLength(2);
+  });
 });

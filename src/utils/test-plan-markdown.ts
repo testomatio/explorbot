@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import { type Note, Plan, Test } from '../test-plan.ts';
+import { type Note, Plan, Test, type TestPriority, parsePriority } from '../test-plan.ts';
 import { mdq } from './markdown-query.ts';
 
 const NOISE_PREFIXES = ['Test started', 'Finish requested:', 'Session name:'];
@@ -131,7 +131,7 @@ export function parsePlansFromMarkdownText(content: string): Plan[] {
   let inRequirements = false;
   let inSteps = false;
   let inExpected = false;
-  let priority: 'critical' | 'important' | 'high' | 'normal' | 'low' = 'normal';
+  let priority: TestPriority = 'normal';
   let explicitTools: string[] = [];
 
   for (let i = 0; i < lines.length; i++) {
@@ -162,7 +162,7 @@ export function parsePlansFromMarkdownText(content: string): Plan[] {
         block += `\n${lines[j].trim()}`;
       }
       const priorityMatch = block.match(/priority:\s*(\w+)/);
-      priority = (priorityMatch?.[1] as 'critical' | 'important' | 'high' | 'normal' | 'low') || 'normal';
+      priority = parsePriority(priorityMatch?.[1]);
       const toolsMatch = block.match(/tools:\s*(.+)/);
       explicitTools = (toolsMatch?.[1] || '')
         .split(',')

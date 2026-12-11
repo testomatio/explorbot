@@ -123,65 +123,7 @@ describe('Provider', () => {
       expect(response.text).toBe('Response');
     });
 
-    it('should repair tool names with channel markers instead of rejecting them', async () => {
-      const messages = [{ role: 'user', content: 'Use a tool' }];
-      let executed = '';
-      const tools = {
-        click: tool({
-          description: 'Click an element',
-          inputSchema: z.object({ commands: z.array(z.string()) }),
-          execute: async (input: any) => {
-            executed = input.commands?.[0] || 'clicked';
-            return { success: true };
-          },
-        }),
-      };
-      const model = new MockLanguageModelV3({
-        provider: 'test',
-        modelId: 'channel-marker-model',
-        doGenerate: async () => ({
-          text: undefined,
-          toolCalls: [{ toolCallId: 'call-1', toolName: 'click<|channel|>commentary', args: { commands: ['I.click("#btn")'] } }],
-          finishReason: { unified: 'tool-calls' as const, raw: 'tool_calls' },
-          usage: { inputTokens: 1, outputTokens: 1 },
-          content: [{ type: 'tool-call' as const, toolCallId: 'call-1', toolName: 'click<|channel|>commentary', input: JSON.stringify({ commands: ['I.click("#btn")'] }) }],
-        }),
-      });
-
-      const response = await provider.generateWithTools(messages, model, tools);
-
-      expect(executed).toBe('I.click("#btn")');
-      expect(response.toolCalls?.[0]?.toolName).toBe('click');
-    });
-
-    it('should not repair tool names that match no tool', async () => {
-      const messages = [{ role: 'user', content: 'Use a tool' }];
-      const tools = {
-        click: tool({
-          description: 'Click an element',
-          inputSchema: z.object({ commands: z.array(z.string()) }),
-          execute: async () => ({ success: true }),
-        }),
-      };
-      const model = new MockLanguageModelV3({
-        provider: 'test',
-        modelId: 'channel-marker-model',
-        doGenerate: async () => ({
-          text: undefined,
-          toolCalls: [{ toolCallId: 'call-1', toolName: 'nonexistent<|channel|>commentary', args: {} }],
-          finishReason: { unified: 'tool-calls' as const, raw: 'tool_calls' },
-          usage: { inputTokens: 1, outputTokens: 1 },
-          content: [{ type: 'tool-call' as const, toolCallId: 'call-1', toolName: 'nonexistent<|channel|>commentary', input: '{}' }],
-        }),
-      });
-
-      const response = await provider.generateWithTools(messages, model, tools);
-
-      expect(response.toolCalls?.[0]?.invalid).toBe(true);
-      expect(response.toolResults?.length ?? 0).toBe(0);
-    });
-
-    it('should inject a commentary tool into every toolset', async () => {
+    it('should offer only the tools the caller passed', async () => {
       const messages = [{ role: 'user', content: 'Hello' }];
       let toolNames: string[] = [];
       const model = new MockLanguageModelV3({
@@ -195,25 +137,7 @@ describe('Provider', () => {
 
       await provider.generateWithTools(messages, model, { click: tool({ description: 'Click', inputSchema: z.object({}) }) });
 
-      expect(toolNames).toContain('commentary');
-    });
-
-    it('should leave commentary out when the caller requires a tool call', async () => {
-      const messages = [{ role: 'user', content: 'Hello' }];
-      let toolNames: string[] = [];
-      const model = new MockLanguageModelV3({
-        provider: 'test',
-        modelId: 'tools-list-model',
-        doGenerate: async (params: any) => {
-          toolNames = params.tools.map((t: any) => t.name);
-          return { finishReason: { unified: 'tool-calls' as const, raw: 'tool_calls' }, usage: { inputTokens: 1, outputTokens: 1 }, content: [{ type: 'tool-call' as const, toolCallId: 'call-1', toolName: 'click', input: '{}' }] };
-        },
-      });
-
-      await provider.generateWithTools(messages, model, { click: tool({ description: 'Click', inputSchema: z.object({}) }) }, { toolChoice: 'required' });
-
-      expect(toolNames).not.toContain('commentary');
-      expect(toolNames).toContain('click');
+      expect(toolNames).toEqual(['click']);
     });
 
     it.each([
@@ -258,10 +182,30 @@ describe('Provider', () => {
 
       expect(response.text).toBe('I need another turn');
       expect(requests[0].toolChoice).toEqual({ type: 'required' });
-      expect(requests[0].toolNames).not.toContain('commentary');
       expect(requests[1].toolChoice).toEqual({ type: 'auto' });
-      expect(requests[1].toolNames).toContain('commentary');
+      expect(requests[1].toolNames).toEqual(['click']);
       expect(JSON.stringify(requests[1].prompt)).toContain('Tool choice is required');
+    });
+
+    it('should relay an invalid-request reason thrown by a provider package with its own error class', async () => {
+      const prompts: unknown[] = [];
+      const model = new MockLanguageModelV3({
+        provider: 'test',
+        modelId: 'own-error-class-model',
+        doGenerate: (async (params: any) => {
+          prompts.push(params.prompt);
+          if (prompts.length === 1) {
+            throw Object.assign(new Error('The request contains invalid parameters'), { name: 'AI_APICallError', statusCode: 400, [Symbol.for('vercel.ai.error')]: true, [Symbol.for('vercel.ai.error.AI_APICallError')]: true });
+          }
+          return { text: 'ok', finishReason: 'stop' as const, usage: { inputTokens: 1, outputTokens: 1 }, content: [{ type: 'text' as const, text: 'ok' }], warnings: [] };
+        }) as any,
+      });
+      aiConfig.retryDelay = 1;
+
+      await provider.generateWithTools([{ role: 'user', content: 'Use a tool' }], model, { click: tool({ description: 'Click', inputSchema: z.object({}) }) }, { maxRetries: 2 });
+
+      expect(prompts).toHaveLength(2);
+      expect(JSON.stringify(prompts[1])).toContain('The request contains invalid parameters');
     });
 
     it('should relax required tool choice when the model answers without a tool call', async () => {
@@ -282,7 +226,7 @@ describe('Provider', () => {
       expect(requests).toHaveLength(2);
       expect(requests[0].toolChoice).toEqual({ type: 'required' });
       expect(requests[1].toolChoice).toEqual({ type: 'auto' });
-      expect(requests[1].toolNames).toContain('commentary');
+      expect(requests[1].toolNames).toEqual(['click']);
     });
 
     it('should keep a tool step that ran before the model stopped calling required tools', async () => {
@@ -350,33 +294,6 @@ describe('Provider', () => {
       expect(response.toolCalls.map((call: any) => call.toolName)).toEqual(['click']);
       expect(response.toolResults[0].output).toEqual({ success: true, action: 'click' });
       expect(response.responseMessages.some((message: any) => message.role === 'tool')).toBe(true);
-    });
-
-    it('should repair bare harmony channel tool calls to commentary', async () => {
-      const messages = [{ role: 'user', content: 'Use a tool' }];
-      const tools = {
-        click: tool({
-          description: 'Click an element',
-          inputSchema: z.object({ commands: z.array(z.string()) }),
-          execute: async () => ({ success: true }),
-        }),
-      };
-      const model = new MockLanguageModelV3({
-        provider: 'test',
-        modelId: 'harmony-model',
-        doGenerate: async () => ({
-          text: undefined,
-          toolCalls: [{ toolCallId: 'call-1', toolName: 'analysis', args: { content: 'planning' } }],
-          finishReason: { unified: 'tool-calls' as const, raw: 'tool_calls' },
-          usage: { inputTokens: 1, outputTokens: 1 },
-          content: [{ type: 'tool-call' as const, toolCallId: 'call-1', toolName: 'analysis', input: 'I should click the submit button next' }],
-        }),
-      });
-
-      const response = await provider.generateWithTools(messages, model, tools);
-
-      expect(response.toolCalls?.[0]?.toolName).toBe('commentary');
-      expect(response.toolResults?.[0]?.output).toEqual({ message: 'Noted. Continue with your next action.' });
     });
 
     it('should not deadlock when a tool execution calls back into the provider', async () => {
