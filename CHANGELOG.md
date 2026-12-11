@@ -3,6 +3,7 @@
 ## 2026-12-10
 
 ### Changes
+- [Prima] Video commands also find `ffmpeg` and `ffprobe` on Windows when they are installed as `.cmd` wrappers, the same way `playwright-cli` is found.
 - [Provider] Explorbot no longer adds an internal `commentary` tool to every tool call. Providers of `meta/muse-ember`, the default OpenRouter model, had started refusing requests that offer it, so Tester and Navigator failed every step with `[Meta] The request contains invalid parameters` or `[Google] internal server error`.
 - [Provider] Tool names written in the `gpt-oss` channel format (`click<|channel|>commentary`) are no longer repaired. A `gpt-oss` model that answers this way gets the call rejected and has to try again.
 - [Provider] When an OpenRouter model rejects a request as invalid, the provider's reason is now passed to the model before the retry, as it already was for other providers.
@@ -17,6 +18,20 @@
 
 ### Changes
 - [API] `--max-tests` has an environment twin, `EXPLORBOT_MAX_TESTS`, and also caps `api plan` (the scenarios of one plan) and `api test` (the tests taken from a plan file). `api explore` stops before the next style once the limit is reached.
+- Prima and session screencast videos no longer flash a shrunken page with a grey strip after page-changing actions. While a page is being recorded, evidence screenshots cover only the visible part of the page; outside recordings they still capture the whole page.
+- Clicks by ref no longer substitute an unnamed element for a target named by its text: when no ref carries the expected name, the AI clicks by role and name on the live page instead.
+- Playwright updated to 1.65.2. Page snapshots now keep the names of buttons that older versions dropped (for example a status button rendered next to an icon), so the AI no longer clicks a neighbouring icon by mistake. Run `bunx playwright install chromium` once after updating.
+- [Prima] `--video` recordings start one second before the first action instead of with several seconds of a still page; step times in `video --list` and the joined video shift with them.
+- [Prima] The installed skill tells agents to record only when the user asks for a video, and only through `--video` (a `playwright-cli video-start` recording has no action cursor and no step times).
+- When a click by ref fails because another element covers the target, the AI is now told so and warned not to retry that ref. It is told to look for a visible element with the same name or to close the covering layer. Before, it was told the ref was stale, so it refreshed the page context and clicked the same covered element again.
+- Actions that already ran are no longer lost when the AI provider fails mid-call, for example when the model calls a tool that does not exist. The run keeps the clicks and fills that happened and goes on from there, so reports no longer say "failed after 0 steps" while the page has moved on.
+- [Prima] `do` accepts instruction numbers that the model sends as text (`"1"`). Before, it dropped them silently, and a satisfied instruction could end up as `??` (unconfirmed).
+
+## 2026-12-08
+
+### Changes
+- Full-page screenshots no longer close open dropdowns, selects and popovers. Taking a screenshot of the whole page used to make the page think the window was resized, and many UI libraries close their open menus on resize — so a click that opened a dropdown was undone before the next step could pick an option. Screenshots still capture the whole page.
+- [Prima] `do` reports `verdict: INCONCLUSIVE` instead of `PASSED` when some instructions were never confirmed (`??` rows). The command still exits with `ok: true`, as before.
 
 ## 2026-12-07
 

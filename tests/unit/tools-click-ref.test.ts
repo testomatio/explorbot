@@ -75,6 +75,25 @@ describe('clickRef with a ref index that page capture replaced', () => {
     expect(attempts).toHaveLength(0);
   });
 
+  it('tells a covered element apart from a stale ref and steers away from it', async () => {
+    const page = pageFixture(['e5']);
+    const explorer = {
+      withPage: (fn: any) => fn(page),
+      action: () => ({
+        attempt: async () => false,
+        lastError: new Error('locator.click: Timeout 3000ms exceeded.\nCall log:\n  - <span class="overlay">…</span> from <div class="panel">…</div> subtree intercepts pointer events'),
+        saveScreenshot: async () => null,
+      }),
+    };
+    const tools = createRefTools({ explorer: explorer as any, stateManager: stateManager as any, ai: {} as any }, new Task('click a button'));
+    const result: any = await tools.clickRef.execute({ ref: 'e5', element: 'button "Account"' });
+
+    expect(result.success).toBe(false);
+    expect(result.message).toContain('covered by another element');
+    expect(result.suggestion).toContain('Do not click this ref again');
+    expect(result.suggestion).not.toContain('older version of the page');
+  });
+
   it('clicks when the page cannot be inspected for refs', async () => {
     const attempts: string[] = [];
     const explorer = {

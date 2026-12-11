@@ -103,7 +103,8 @@ const SKILL = dedent(`
 
   ## Record video
 
-  - Record with \`--video\` only once the flow works; the video is evidence, not a debugging aid
+  - Record with \`--video\` only when the user asks for a video, and only once the flow works; a check or verification runs without it. The video is evidence, not a debugging aid
+  - Record only through \`--video\` and join with \`video\`: a recording started any other way, such as \`playwright-cli video-start\`, shows no action cursor and keeps no step times to cut by
   - A video of a working feature shows only the steps that prove it: leave out failed, retried and recovery steps
   - A video of a defect shows the steps that lead to it and the moment it appears; leave out automation trouble before them
   - \`video --list\` numbers each command's steps with their time; pick them with \`--steps <command>=<steps>\`

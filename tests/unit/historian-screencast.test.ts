@@ -1,15 +1,12 @@
 import { describe, expect, it } from 'bun:test';
 import { WithScreencast } from '../../src/ai/historian/screencast.ts';
+import { Screencast } from '../../src/utils/screencast.ts';
 
 function buildScreencastHost(stop: () => Promise<void>) {
   const Host = WithScreencast(Object as unknown as new () => object);
   const host: any = new Host();
   host.savedFiles = new Set<string>();
-  host.screencastActive = true;
-  host.screencastPath = 'output/screencasts/test.webm';
-  host.screencastPage = {
-    screencast: { stop },
-  };
+  host.screencast = new Screencast({ screencast: { stop } }, 'output/screencasts/test.webm');
   const artifacts: string[] = [];
   host.screencastTask = {
     addArtifact: (path: string) => artifacts.push(path),

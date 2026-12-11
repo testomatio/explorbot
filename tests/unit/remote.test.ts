@@ -168,7 +168,9 @@ describe('remote', () => {
 
     const stateManager = new StateManager(undefined as any, undefined as any);
     stateManager.updateStateFromBasic('https://shop.test/checkout', 'Checkout');
-    await new Action({ saveScreenshot: async () => {} } as any, stateManager).saveScreenshot();
+    const action = new Action({} as any, stateManager);
+    action.playwrightHelper = { page: { evaluate: async () => {}, screenshot: async () => {} } };
+    await action.saveScreenshot();
 
     const plan = new Plan('/checkout');
     const scenario = new Test('Buy a hat', 'high', 'the order is placed', '/checkout');
