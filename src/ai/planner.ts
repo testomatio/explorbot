@@ -700,6 +700,13 @@ export class Planner extends PlannerBase implements Agent {
          - Do not add extra prefixes like: TITLE:, TEST:, Scenario:, Step:, Expected: etc.
          - Do not wrap text in ** or * quotes, ( or ) brackets.
          - Avoid using emojis or special characters.
+      6. Set each test's priority by its business value, following <priority_order>:
+         critical — the core flow of the page that changes application data
+         important — other flows that create, update, or delete data
+         high — the main viewing, filtering, or navigation behavior of the page
+         normal — secondary behavior, edge cases, validation
+         low — cosmetic or informational checks
+         Most plans have a few critical and important tests; never label every test critical.
       7. Only tests that can be tested from web UI should be proposed.
       8. For a fresh plan propose at least ${this.effectiveMinTasks} and at most ${this.effectiveMaxTasks} tests; when expanding an existing plan return ONLY new scenarios not in the tested list, and no scenarios if none remain.
     </task>
@@ -710,7 +717,7 @@ export class Planner extends PlannerBase implements Agent {
     <!-- suite -->
     # {short plan name summarizing what is tested}
 
-    <!-- test -->
+    <!-- test priority: {critical | important | high | normal | low} -->
     # {one sentence describing the behavior to test}
 
     ## Steps

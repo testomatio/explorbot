@@ -149,7 +149,7 @@ These are **data formats**: written and read back inside the runtime loop (knowl
 
 | Artifact | Location & owner | Format |
 |---|---|---|
-| Session report | `output/reports/<mode>-<name>.md`, session-analyst.ts | fixed h2 sections: Coverage / What works / Defects / UX issues / Execution Issues |
+| Session report | `output/reports/<mode>-<name>.md`, session-analyst.ts | fixed h2 sections: Coverage / What works / Defects / UX issues / Execution Issues, then a code-built `## States` mermaid flowchart |
 | Generated tests | `output/tests/*.js`, historian | runnable CodeceptJS only — rerun consumes it as a new run's input, not as internal state |
 | Screenshots / screencast | `output/…`, action.ts / historian | PNG / video files |
 

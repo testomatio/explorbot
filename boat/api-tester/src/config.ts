@@ -347,6 +347,21 @@ export function bodyOption(flag?: string): string | undefined {
   return flag || process.env.EXPLORBOT_API_BODY;
 }
 
+export function maxTestsOption(flag?: string): number | undefined {
+  const raw = flag || process.env.EXPLORBOT_MAX_TESTS;
+  if (!raw) return undefined;
+  const value = Number.parseInt(raw, 10);
+  if (!value || value < 1) throw new Error(`--max-tests needs a positive number, got "${raw}"`);
+  return value;
+}
+
+export function stylesOption(flag?: string): string[] | undefined {
+  const names = (flag || process.env.EXPLORBOT_STYLES || '').split(',').map((name) => name.trim().toLowerCase());
+  const styles = names.filter(Boolean);
+  if (!styles.length) return undefined;
+  return styles;
+}
+
 function fillPathParameters(endpointPath: string, basePath: string): string {
   const segments = endpointPath.split('/');
   const baseSegments = basePath.split('/');
@@ -367,6 +382,8 @@ interface ApibotRunOptions {
   header?: string[];
   focus?: string;
   body?: string;
+  maxTests?: number;
+  styles?: string[];
 }
 
 export type { ApibotConfig, ApiConfig, HookFn, ApibotRunOptions };

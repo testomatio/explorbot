@@ -125,4 +125,12 @@ describe('Chief with aimock', () => {
     const planning = mock.getRequests().find((r: any) => !isExtraction(r.body));
     expect(extractPromptText(planning)).toContain('test one specific thing: "archived notes"');
   });
+
+  it('keeps only as many scenarios as the limit allows', async () => {
+    const chief = new Chief(provider as any, config, null);
+
+    const plan = await chief.plan('/notes', { maxTests: 2 });
+
+    expect(plan.tests).toHaveLength(2);
+  });
 });

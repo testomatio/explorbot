@@ -36,6 +36,7 @@ import { Stats } from './stats.ts';
 import type { Suite } from './suite.ts';
 import { Plan, type Test } from './test-plan.ts';
 import { browserErrorMessage } from './utils/browser-errors.ts';
+import { parseDocsRepoUrl, resolveDocsRepo } from './utils/docs-repo.ts';
 import { setVerboseMode, tag } from './utils/logger.ts';
 import { relativeToCwd } from './utils/next-steps.ts';
 import { sanitizeFilename } from './utils/strings.ts';
@@ -56,6 +57,7 @@ export interface ExplorBotOptions {
   reporter?: ReporterConfig;
   attachedBrowser?: Browser;
   applicationSpec?: string | string[];
+  docs?: string[];
 }
 
 export type UserResolveFunction = (error?: Error, showWelcome?: boolean) => Promise<string | null>;
@@ -392,7 +394,7 @@ export class ExplorBot {
     if (!explicitlyEnabled && !hasSpec) return null;
 
     if (dirs.length === 0) {
-      tag('warning').log('Scout enabled but no documentation found — set --spec or ai.agents.scout.dirs');
+      tag('warning').log('Scout enabled but no documentation found — set --docs, --spec or ai.agents.scout.dirs');
       return null;
     }
 
@@ -408,9 +410,9 @@ export class ExplorBot {
       if (bundle && existsSync(bundle)) dirs.push(bundle);
     }
 
-    for (const dir of this.config.ai?.agents?.scout?.dirs || []) {
-      const resolved = this.configParser.resolveProjectDir(dir);
-      if (existsSync(resolved)) dirs.push(resolved);
+    for (const source of [...(this.options.docs || []), ...(this.config.ai?.agents?.scout?.dirs || [])]) {
+      const resolved = parseDocsRepoUrl(source) ? resolveDocsRepo(source) : this.configParser.resolveProjectDir(source);
+      if (resolved && existsSync(resolved)) dirs.push(resolved);
     }
 
     return [...new Set(dirs)];

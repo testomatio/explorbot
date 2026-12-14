@@ -23,8 +23,14 @@ export class Reporter {
   private isRunStarted = false;
   private reporterEnabled: boolean;
   private stateManager?: StateManager;
+  private static sessionConfig: ReporterConfig = {};
 
-  constructor(config?: ReporterConfig, stateManager?: StateManager) {
+  static enableForSession(config: ReporterConfig): void {
+    Reporter.sessionConfig = { ...Reporter.sessionConfig, ...config };
+  }
+
+  constructor(baseConfig?: ReporterConfig, stateManager?: StateManager) {
+    const config = { ...baseConfig, ...Reporter.sessionConfig };
     this.reporterEnabled = Reporter.resolveEnabled(config);
     this.stateManager = stateManager;
 
@@ -59,10 +65,11 @@ export class Reporter {
     return parts.join(' ');
   }
 
-  static resolveEnabled(config?: ReporterConfig): boolean {
-    if (config?.enabled === true) return true;
-    if (config?.enabled === false) return false;
-    if (config?.html || config?.markdown) return true;
+  static resolveEnabled(baseConfig?: ReporterConfig): boolean {
+    const config = { ...baseConfig, ...Reporter.sessionConfig };
+    if (config.enabled === true) return true;
+    if (config.enabled === false) return false;
+    if (config.html || config.markdown) return true;
     return Boolean(process.env.TESTOMATIO);
   }
 

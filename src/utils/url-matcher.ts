@@ -103,6 +103,16 @@ export function matchesUrl(pattern: string, path: string): boolean {
   }
 }
 
+export function isUrlPattern(pattern: string): boolean {
+  return pattern.includes('*') || pattern.startsWith('^') || (pattern.startsWith('~') && pattern.endsWith('~'));
+}
+
+export function matchesAnyPattern(patterns: string[], url: string): boolean {
+  const path = extractStatePath(url);
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+  return patterns.some((pattern) => matchesUrl(pattern, normalized));
+}
+
 export function extractStatePath(url: string): string {
   if (url.startsWith('/')) {
     return `/${url.replace(/^\/+/, '')}`;
@@ -131,6 +141,7 @@ export function matchesNavigationUrl(expected: string, current: string): boolean
   const expectedKey = expectedNormalized.toLowerCase();
   const currentKey = currentNormalized.toLowerCase();
   if (expectedKey === currentKey) return true;
+  if (isUrlPattern(expectedPath)) return matchesUrl(expectedPath, currentPath);
   if (!currentKey.startsWith(`${expectedKey}/`)) return false;
   const recordSegments = currentNormalized
     .slice(expectedKey.length + 1)

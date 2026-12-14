@@ -246,12 +246,20 @@ export class Task {
   }
 }
 
+export const TEST_PRIORITIES = ['critical', 'important', 'high', 'normal', 'low'] as const;
+export type TestPriority = (typeof TEST_PRIORITIES)[number];
+export const PRIORITY_ORDER: Record<TestPriority, number> = { critical: 0, important: 1, high: 2, normal: 3, low: 4 };
+
+export function parsePriority(value: string | undefined): TestPriority {
+  return (TEST_PRIORITIES as readonly string[]).includes(value || '') ? (value as TestPriority) : 'normal';
+}
+
 export class Test extends Task {
   scenario: string;
   sessionName?: string;
   status: TestStatusType;
   result: TestResultType;
-  priority: 'critical' | 'important' | 'high' | 'normal' | 'low';
+  priority: TestPriority;
   expected: string[];
   plannedSteps: string[];
   plan?: Plan;
@@ -268,7 +276,7 @@ export class Test extends Task {
   appliedExperience: AppliedExperience[] = [];
   preparedData: string[] = [];
 
-  constructor(scenario: string, priority: 'critical' | 'important' | 'high' | 'normal' | 'low', expectedOutcome: string | string[], startUrl: string, plannedSteps: string[] = []) {
+  constructor(scenario: string, priority: TestPriority, expectedOutcome: string | string[], startUrl: string, plannedSteps: string[] = []) {
     super(scenario, startUrl);
     this.scenario = scenario;
     this.status = TestStatus.PENDING;
@@ -482,7 +490,7 @@ export class Plan {
   }
 
   getPendingTests(): Test[] {
-    return this.tests.filter((test) => test.status === 'pending' && test.enabled);
+    return this.tests.filter((test) => test.status === 'pending' && test.enabled).sort((a, b) => PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority]);
   }
 
   get startUrl(): string | undefined {

@@ -1958,3 +1958,53 @@ describe('docbot interactive path extraction', () => {
     expect(nextPaths).toEqual(['/items/a', '/items/a/details', '/', '/collections/']);
   });
 });
+
+describe('doc-collector preferred pages', () => {
+  it('reaches a preferred pattern and puts the page first in the queue', async () => {
+    const bot = new DocBot();
+    const reached: string[] = [];
+    (bot as any).explorBot = {
+      stateManager: () => ({ getAllVisitedUrls: () => new Set(['runs/8f2c1e']) }),
+      agentNavigator: () => ({
+        reach: async (pattern: string) => {
+          reached.push(pattern);
+          return { reached: true, url: 'https://app.test/runs/8f2c1e/launch' };
+        },
+      }),
+    };
+    (bot as any).config = { docs: {} };
+
+    const path = await (bot as any).reachPreferredPage('**/launch', []);
+
+    expect(path).toBe('/runs/8f2c1e/launch');
+    expect(reached).toEqual(['**/launch']);
+
+    const queue = ['/a', '/runs/8f2c1e/launch', '/b'];
+    (bot as any).prioritizePath('/runs/8f2c1e/launch', queue, new Set());
+    expect(queue).toEqual(['/runs/8f2c1e/launch', '/a', '/b']);
+  });
+
+  it('skips a pattern a visited page already matches and records why one could not be reached', async () => {
+    const bot = new DocBot();
+    let calls = 0;
+    const visited = new Set(['runs/8f2c1e/launch']);
+    (bot as any).explorBot = {
+      stateManager: () => ({ getAllVisitedUrls: () => visited }),
+      agentNavigator: () => ({
+        reach: async () => {
+          calls++;
+          return { reached: false, reason: 'no path' };
+        },
+      }),
+    };
+
+    const skipped: any[] = [];
+    expect(await (bot as any).reachPreferredPage('**/launch', skipped)).toBeNull();
+    expect(calls).toBe(0);
+
+    visited.clear();
+    expect(await (bot as any).reachPreferredPage('**/launch', skipped)).toBeNull();
+    expect(calls).toBe(1);
+    expect(skipped).toEqual([{ url: '**/launch', reason: 'no path' }]);
+  });
+});

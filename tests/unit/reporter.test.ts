@@ -452,6 +452,27 @@ describe('Reporter config', () => {
     restoreEnv('TESTOMATIO_MARKDOWN_REPORT_FOLDER', savedMarkdownFolder);
     restoreEnv('TESTOMATIO_MARKDOWN_FILENAME', savedMarkdownFilename);
     restoreEnv('TESTOMATIO_RUNGROUP_TITLE', savedRunGroup);
+    (Reporter as any).sessionConfig = {};
+  });
+
+  test('enableForSession turns the reporter on without TESTOMATIO or config', () => {
+    expect(Reporter.resolveEnabled()).toBe(false);
+    Reporter.enableForSession({ enabled: true, markdown: true });
+    expect(Reporter.resolveEnabled()).toBe(true);
+    new Reporter();
+    expect(process.env.TESTOMATIO_MARKDOWN_REPORT_SAVE).toBe('1');
+    expect(process.env.TESTOMATIO_HTML_REPORT_SAVE).toBeUndefined();
+  });
+
+  test('enableForSession overrides enabled: false from config', () => {
+    Reporter.enableForSession({ enabled: true });
+    expect(Reporter.resolveEnabled({ enabled: false })).toBe(true);
+  });
+
+  test('enableForSession keeps pipes enabled in config', () => {
+    Reporter.enableForSession({ enabled: true });
+    new Reporter({ html: true });
+    expect(process.env.TESTOMATIO_HTML_REPORT_SAVE).toBe('1');
   });
 
   test('enabled: true without html flag does not set HTML env vars', () => {

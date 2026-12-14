@@ -131,6 +131,7 @@ export class ApiBot {
       hasSpec: !!this.apiSpec,
       focus: this.options.focus,
       sampleRequests: this.sampleRequests,
+      maxTests: this.options.maxTests,
     });
     const savedPath = this.savePlan();
     if (savedPath) {

@@ -58,7 +58,7 @@ export class TestCommand extends BaseCommand {
         if (!state) {
           throw new Error('No page loaded. Please navigate to a page first.');
         }
-        const newTest = new Test(selector, 'unknown', [], state.url);
+        const newTest = new Test(selector, 'normal', [], state.url);
         if (plan) {
           plan.addTest(newTest);
           tag('info').log(`Created new test: "${selector}" and added to current plan.`);
