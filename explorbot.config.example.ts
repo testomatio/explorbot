@@ -134,6 +134,14 @@ const config: ExplorbotConfig = {
     args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-accelerated-2d-canvas', '--no-first-run', '--no-zygote', '--disable-gpu'],
   },
 
+  // Browser engine to drive. The default, playwright, launches Chromium itself.
+  // engine: {
+  //   name: 'moli',
+  //   endpoint: 'http://127.0.0.1:9222', // attach to a running server; omit to start one
+  //   binary: 'moli', // or the MOLI_PATH environment variable
+  //   args: ['--lazy'],
+  // },
+
   app: {
     name: 'Explorbot',
     version: '1.0.0',

@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { Stats } from './stats.ts';
 import { createDebug } from './utils/logger.ts';
 
 const debugLog = createDebug('explorbot:playwright-recorder');
@@ -63,6 +64,10 @@ export class PlaywrightRecorder {
 
   async start(browserContext: any): Promise<void> {
     if (this.active) return;
+    if (!Stats.capabilities.tracing) {
+      debugLog('start: tracing is not supported by the engine, recorder inactive');
+      return;
+    }
     if (!browserContext?.tracing) {
       debugLog('start: no tracing on browserContext, recorder inactive');
       return;

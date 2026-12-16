@@ -71,6 +71,8 @@ Every CLI command that drives a browser accepts these options (`start`, `explore
 | `--headless` | Run browser in headless mode |
 | `--incognito` | Run without recording experiences |
 | `--session [file]` | Save/restore browser session (cookies, localStorage) from file |
+| `--engine <name>` | Browser engine to drive: `playwright` (default) or `moli` |
+| `--engine-endpoint <url>` | Attach to a running browser engine over CDP instead of starting one |
 
 ### `--base-url`
 
@@ -114,6 +116,15 @@ GH_PAT=$GITHUB_TOKEN npx explorbot test plan.md --reporter markdown,github
 ```
 
 It works on every command of `explorbot` and `api`, and can go anywhere on the line.
+
+### `--engine`
+
+Chooses the browser engine for the run: `playwright` (the default, launches Chromium) or `moli` (a lighter browser driven over the Chrome DevTools Protocol). `EXPLORBOT_ENGINE` does the same from the environment; the flag wins when both are set. `--engine-endpoint` attaches to an engine server you started yourself instead of starting one. See [Browser engines](../web-testing/engines.md).
+
+```bash
+npx explorbot explore /login --engine moli
+npx explorbot explore /login --engine moli --engine-endpoint http://127.0.0.1:9222
+```
 
 ### `--session`
 
@@ -162,6 +173,7 @@ EXPLORBOT_AI_PROVIDER=openrouter \
 | `EXPLORBOT_TELEMETRY` | Tracing as "langfuse=https://<public-key>:<secret-key>@<host>; site=<host-glob>,…", or "off". A boat reads its own prefix first (PRIMA_CLI_TELEMETRY, APIBOT_TELEMETRY) |
 | `EXPLORBOT_MAX_DURATION` | Wall-clock budget in minutes for explore, api explore and docs collect; same as --max-duration |
 | `EXPLORBOT_MAX_TESTS` | API boat: at most this many tests — per plan for plan, in total for explore, from a plan file for test. Same as --max-tests |
+| `EXPLORBOT_ENGINE` | Browser engine to drive: playwright (default) or moli. Same as --engine |
 | `EXPLORBOT_STYLES` | API boat: planning styles to use, comma-separated — every listed one for explore, the first for plan. Default: every style. Same as --styles |
 <!-- END env -->
 

@@ -447,6 +447,22 @@ export async function regressionReport() {
 }
 
 /**
+ * Run the browser engine probe against the fixture: checks that an engine can drive Explorbot over CDP.
+ * @param {object} options
+ * @param {string} [options.engine=moli] - playwright|moli
+ * @param {string} [options.endpoint] - attach to a running engine instead of starting one
+ * @param {string} [options.binary] - engine binary, overrides MOLI_PATH
+ * @param {string} [options.args] - engine serve arguments, space separated
+ */
+export async function engineProbe(options = { engine: 'moli', endpoint: '', args: '', binary: '' }) {
+  const args = ['scripts/engine-probe.ts', '--engine', options.engine];
+  if (options.endpoint) args.push('--endpoint', options.endpoint);
+  if (options.binary) args.push('--moli', options.binary);
+  if (options.args) args.push(`--engine-args=${options.args}`);
+  await task(`engine:probe (${options.engine})`, () => shell`bun ${args}`);
+}
+
+/**
  * Serve the Trackly fixture app for manual inspection.
  * @param {object} options
  * @param {number} [options.port=8899]

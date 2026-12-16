@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-16
+
+### New CLI Options
+- **`--engine <name>`** — Browser engine to drive: `playwright` (default) or `moli`, a lighter browser that Explorbot starts and drives over the Chrome DevTools Protocol. Environment twin: `EXPLORBOT_ENGINE`; also settable as the `engine` block of a config file.
+  ```bash
+  explorbot explore /login --engine moli
+  ```
+- **`--engine-endpoint <url>`** — Attach to a running engine server instead of starting one; the server is left running when the session ends.
+  ```bash
+  explorbot explore /login --engine moli --engine-endpoint http://127.0.0.1:9222
+  ```
+
+### Changes
+- [Explorer] The browser comes from an engine. `playwright` behaves exactly as before, including the persistent browser server; `moli` starts a Moli server, drives it over the DevTools Protocol and leaves the rest of a run unchanged. An engine switches off what it cannot do — on Moli nothing is switched off; see [Browser engines](docs/web-testing/engines.md).
+- `bunx bunosh engine:probe --engine <name>` checks an engine against the fixture app (connection, ARIA refs, events, every capability) and writes `output/engine-probe-<engine>.md`.
+
 ## 2026-12-10
 
 ### Changes
