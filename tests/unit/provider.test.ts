@@ -262,6 +262,40 @@ describe('Provider', () => {
       expect(response.responseMessages.some((message: any) => message.role === 'tool')).toBe(true);
     });
 
+    it('should return the tool steps that ran when the model call then fails on every attempt', async () => {
+      let calls = 0;
+      let executed = 0;
+      const model = new MockLanguageModelV3({
+        provider: 'test',
+        modelId: 'tool-then-provider-error-model',
+        doGenerate: (async () => {
+          calls++;
+          if (calls === 1) {
+            return { finishReason: { unified: 'tool-calls' as const, raw: 'tool_calls' }, usage: { inputTokens: 1, outputTokens: 1 }, content: [{ type: 'tool-call' as const, toolCallId: 'call-1', toolName: 'click', input: '{}' }], warnings: [] };
+          }
+          throw new APICallError({ message: "Tool call validation failed: attempted to call tool 'unknown' which was not in request.tools", url: 'http://test', requestBodyValues: {}, statusCode: 400, isRetryable: false });
+        }) as any,
+      });
+      aiConfig.retryDelay = 1;
+      const tools = {
+        click: tool({
+          description: 'Click',
+          inputSchema: z.object({}),
+          execute: async () => {
+            executed++;
+            return { success: true, action: 'click' };
+          },
+        }),
+      };
+
+      const response = await provider.generateWithTools([{ role: 'user', content: 'Use a tool' }], model, tools, { maxToolRoundtrips: 3, maxRetries: 2 });
+
+      expect(executed).toBe(1);
+      expect(response.toolCalls.map((call: any) => call.toolName)).toEqual(['click']);
+      expect(response.toolResults[0].output).toEqual({ success: true, action: 'click' });
+      expect(response.responseMessages.some((message: any) => message.role === 'tool')).toBe(true);
+    });
+
     it('should not deadlock when a tool execution calls back into the provider', async () => {
       aiConfig.maxParallelRequests = 1;
       const limited = new Provider(aiConfig);
