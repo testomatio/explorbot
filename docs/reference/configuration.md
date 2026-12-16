@@ -322,8 +322,8 @@ playwright: {
 engine: {
   name: 'moli',                      // 'playwright' (default) | 'moli'
   // endpoint: 'http://127.0.0.1:9222', // attach to a running server; omit to start one
-  // binary: 'moli',                    // or the MOLI_PATH environment variable
-  // args: ['--lazy'],                  // arguments of "moli serve"
+  // binary: 'moli',                    // or the MOLI_PATH / LIGHTPANDA_PATH environment variable
+  // args: ['--lazy'],                  // arguments of "moli serve" or "lightpanda serve"
 },
 ```
 
@@ -567,7 +567,7 @@ export default {
 
   // Browser engine: where the Playwright browser comes from (optional)
   engine: {
-    name: 'playwright',            // 'playwright' (default) | 'moli'; see web-testing/engines.md
+    name: 'playwright',            // 'playwright' (default) | 'moli' | 'lightpanda'; see web-testing/engines.md
     // endpoint: 'http://127.0.0.1:9222', // attach to a running engine server instead of starting one
     // binary: 'moli',                    // engine binary, or the MOLI_PATH environment variable
     // args: ['--lazy'],                  // engine server arguments

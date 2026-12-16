@@ -212,7 +212,7 @@ function buildExplorer(engine: Partial<EngineFixture>) {
 }
 
 interface EngineFixture {
-  name: 'playwright' | 'moli';
+  name: EngineName;
   cdp: boolean;
   owned: boolean;
   endpoint: string | null;

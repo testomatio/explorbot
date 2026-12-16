@@ -11,6 +11,18 @@ export const ALL_CAPABILITIES: EngineCapabilities = {
   newContext: true,
 };
 
+export const MOLI_CAPABILITIES: EngineCapabilities = ALL_CAPABILITIES;
+
+export const LIGHTPANDA_CAPABILITIES: EngineCapabilities = {
+  ...ALL_CAPABILITIES,
+  screenshots: false,
+  coordinateClicks: false,
+  screencast: false,
+  storageState: false,
+  popups: false,
+  iframes: false,
+};
+
 export interface EngineCapabilities {
   screenshots: boolean;
   coordinateClicks: boolean;

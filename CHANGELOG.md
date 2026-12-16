@@ -3,7 +3,7 @@
 ## 2026-12-16
 
 ### New CLI Options
-- **`--engine <name>`** — Browser engine to drive: `playwright` (default) or `moli`, a lighter browser that Explorbot starts and drives over the Chrome DevTools Protocol. Environment twin: `EXPLORBOT_ENGINE`; also settable as the `engine` block of a config file.
+- **`--engine <name>`** — Browser engine to drive: `playwright` (default), `moli` or `lightpanda`, lighter browsers that Explorbot starts and drives over the Chrome DevTools Protocol. Environment twin: `EXPLORBOT_ENGINE`; also settable as the `engine` block of a config file.
   ```bash
   explorbot explore /login --engine moli
   ```

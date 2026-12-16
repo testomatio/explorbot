@@ -309,7 +309,7 @@ export const EXPLORBOT_ENV_VARS: EnvVar[] = [
   { name: 'EXPLORBOT_TELEMETRY', description: 'Tracing as "langfuse=https://<public-key>:<secret-key>@<host>; site=<host-glob>,…", or "off". A boat reads its own prefix first (PRIMA_CLI_TELEMETRY, APIBOT_TELEMETRY)', secret: true },
   { name: 'EXPLORBOT_MAX_DURATION', description: 'Wall-clock budget in minutes for explore, api explore and docs collect; same as --max-duration' },
   { name: 'EXPLORBOT_MAX_TESTS', description: 'API boat: at most this many tests — per plan for plan, in total for explore, from a plan file for test. Same as --max-tests' },
-  { name: 'EXPLORBOT_ENGINE', description: 'Browser engine to drive: playwright (default) or moli. Same as --engine' },
+  { name: 'EXPLORBOT_ENGINE', description: 'Browser engine to drive: playwright (default), moli or lightpanda. Same as --engine' },
   { name: 'EXPLORBOT_STYLES', description: 'API boat: planning styles to use, comma-separated — every listed one for explore, the first for plan. Default: every style. Same as --styles' },
 ];
 

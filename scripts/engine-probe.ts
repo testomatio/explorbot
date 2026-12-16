@@ -16,6 +16,7 @@ const { values } = parseArgs({
     'engine-args': { type: 'string' },
     moli: { type: 'string' },
     out: { type: 'string', default: 'output' },
+    'fresh-context': { type: 'boolean', default: false },
   },
 });
 
@@ -60,7 +61,7 @@ async function main(): Promise<void> {
   page.on('pageerror', () => state.events.pageerror++);
   page.on('dialog', (dialog) => {
     state.events.dialog++;
-    void dialog.dismiss();
+    dialog.dismiss().catch(() => {});
   });
   page.on('request', () => state.events.request++);
   page.on('response', async (response) => {
@@ -228,7 +229,7 @@ async function main(): Promise<void> {
     return 'ok';
   });
   await capability('browser.close() keeps an attached server alive', async () => {
-    if (values.engine !== 'moli' || served.owned) return 'n/a (launched or owned)';
+    if (served.owned) return 'n/a (owned by this run)';
     await state.browser!.close();
     state.browser = undefined;
     if (!(await engineAlive(served.endpoint))) throw new Error('server gone');
@@ -248,7 +249,8 @@ async function connect(endpoint: string): Promise<void> {
 
 async function openContext(browser: Browser): Promise<BrowserContext> {
   const fresh = browser.contexts()[0];
-  if (fresh) return fresh;
+  const startupPageless = values.engine === 'lightpanda';
+  if (fresh && !values['fresh-context'] && !startupPageless) return fresh;
   return browser.newContext({ viewport: { width: 1280, height: 800 } });
 }
 

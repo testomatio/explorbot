@@ -1,13 +1,13 @@
 import type { ExplorbotConfig } from '../config.ts';
 import { ALL_CAPABILITIES, type EngineCapabilities } from './capabilities.ts';
-import { MoliEngine } from './moli-engine.ts';
+import { createCdpEngine } from './cdp-engines.ts';
 
 export { ALL_CAPABILITIES };
 export type { EngineCapabilities };
 
-export type EngineName = 'playwright' | 'moli';
+export type EngineName = 'playwright' | 'moli' | 'lightpanda';
 
-export const ENGINE_NAMES: EngineName[] = ['playwright', 'moli'];
+export const ENGINE_NAMES: EngineName[] = ['playwright', 'moli', 'lightpanda'];
 
 let sessionEngine: SessionEngine = {};
 
@@ -24,7 +24,7 @@ export function createBrowserEngine(config: ExplorbotConfig, instance?: string):
   if (browser && browser !== 'chromium') {
     throw new Error(`The ${name} engine drives Chromium only, but playwright.browser is "${browser}". Remove playwright.browser or set it to "chromium".`);
   }
-  return new MoliEngine({ ...config.engine, name, endpoint });
+  return createCdpEngine(name, { ...config.engine, name, endpoint });
 }
 
 export class PlaywrightEngine implements BrowserEngine {

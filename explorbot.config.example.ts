@@ -134,12 +134,13 @@ const config: ExplorbotConfig = {
     args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-accelerated-2d-canvas', '--no-first-run', '--no-zygote', '--disable-gpu'],
   },
 
-  // Browser engine to drive. The default, playwright, launches Chromium itself.
+  // Browser engine to drive: playwright (default) launches Chromium itself;
+  // moli and lightpanda start their own server over the DevTools Protocol.
   // engine: {
-  //   name: 'moli',
+  //   name: 'moli', // or 'lightpanda'
   //   endpoint: 'http://127.0.0.1:9222', // attach to a running server; omit to start one
-  //   binary: 'moli', // or the MOLI_PATH environment variable
-  //   args: ['--lazy'],
+  //   binary: 'moli', // or the MOLI_PATH / LIGHTPANDA_PATH environment variable
+  //   args: ['--lazy'], // arguments of "moli serve" or "lightpanda serve"
   // },
 
   app: {

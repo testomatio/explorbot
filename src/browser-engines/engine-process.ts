@@ -10,7 +10,8 @@ export class EngineProcess {
 
   constructor(
     private command: string[],
-    private httpEndpoint: string
+    private httpEndpoint: string,
+    private env: Record<string, string> = {}
   ) {}
 
   async endpoint(): Promise<string> {
@@ -27,8 +28,9 @@ export class EngineProcess {
   }
 
   private async spawn(): Promise<void> {
-    const child = Bun.spawn(this.command, { stdin: 'ignore', stdout: 'ignore', stderr: 'pipe' });
+    const child = Bun.spawn(this.command, { stdin: 'ignore', stdout: 'ignore', stderr: 'pipe', env: { ...Bun.env, ...this.env } });
     this.child = child;
+    process.once('exit', () => child.kill());
     pumpStderr(child.stderr).catch(() => {});
     debugLog(`Started: ${this.command.join(' ')} → ${this.httpEndpoint}`);
   }

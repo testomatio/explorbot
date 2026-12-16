@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { ALL_CAPABILITIES, createBrowserEngine, enableEngineForSession, type EngineConfig } from '../../src/browser-engines/browser-engine.ts';
-import { MOLI_CAPABILITIES } from '../../src/browser-engines/moli-engine.ts';
+import { LIGHTPANDA_CAPABILITIES, MOLI_CAPABILITIES } from '../../src/browser-engines/capabilities.ts';
 import { ConfigParser, type ExplorbotConfig } from '../../src/config.ts';
 import { Stats } from '../../src/stats.ts';
 
@@ -28,6 +28,16 @@ describe('browser engine', () => {
     expect(engine.capabilities).toBe(MOLI_CAPABILITIES);
   });
 
+  it('switches off what the lightpanda engine cannot do', () => {
+    const engine = createBrowserEngine(config({ name: 'lightpanda' }));
+
+    expect(engine.cdp).toBe(true);
+    expect(engine.owned).toBe(true);
+    expect(engine.capabilities).toBe(LIGHTPANDA_CAPABILITIES);
+    expect(engine.capabilities.screenshots).toBe(false);
+    expect(engine.capabilities.newContext).toBe(true);
+  });
+
   it('attaches without owning when an endpoint is configured', () => {
     const engine = createBrowserEngine(config({ name: 'moli', endpoint: 'http://127.0.0.1:9222' }));
 
@@ -45,9 +55,9 @@ describe('browser engine', () => {
   });
 
   it('rejects an unknown EXPLORBOT_ENGINE', async () => {
-    process.env.EXPLORBOT_ENGINE = 'lightpanda';
+    process.env.EXPLORBOT_ENGINE = 'netscape';
 
-    await expect(loadConfig()).rejects.toThrow(/Unknown EXPLORBOT_ENGINE "lightpanda"/);
+    await expect(loadConfig()).rejects.toThrow(/Unknown EXPLORBOT_ENGINE "netscape"/);
   });
 
   it('lets the session override beat the config file', () => {
