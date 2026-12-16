@@ -11,7 +11,7 @@ import { runInit } from './commands/init-command.ts';
 import { KnowCommand } from './commands/know-command.ts';
 import { PlanCommand } from './commands/plan-command.ts';
 import { TestCommand } from './commands/test-command.ts';
-import { ApibotConfigParser, maxTestsOption, stylesOption } from './config.ts';
+import { ApibotConfigParser, bodyOption, focusOption, maxTestsOption, stylesOption } from './config.ts';
 
 export function createApiCommands(name = 'api'): Command {
   const cmd = new Command(name);
@@ -141,7 +141,7 @@ async function askDescription(endpoint: string): Promise<string> {
   return answer;
 }
 
-function buildOptions(options: any): ApibotOptions {
+export function buildOptions(options: any): ApibotOptions {
   return {
     verbose: options.verbose || options.debug,
     config: options.config,
@@ -149,6 +149,8 @@ function buildOptions(options: any): ApibotOptions {
     baseEndpoint: options.endpoint,
     spec: options.spec,
     header: options.header,
+    focus: focusOption(options.focus),
+    body: bodyOption(options.body),
     maxTests: maxTestsOption(options.maxTests),
     styles: stylesOption(options.styles),
   };
@@ -161,7 +163,9 @@ function addCommonOptions(cmd: Command): Command {
     .option('-c, --config <path>', 'Path to configuration file')
     .option('-p, --path <path>', 'Working directory path')
     .option('--endpoint <url>', 'Base API endpoint to test (env: EXPLORBOT_URL)')
-    .option('--spec <path>', 'OpenAPI spec file or URL (env: EXPLORBOT_API_SPEC)')
+    .option('--spec <path>', 'OpenAPI spec file or URL (env: EXPLORBOT_API_SPEC). Optional: without a spec the endpoint is learned from its responses')
     .option('-H, --header <header>', 'Header sent with every request, as "Name: value". Repeatable (env: EXPLORBOT_API_HEADERS)', (value: string, previous: string[] = []) => [...previous, value])
+    .option('--focus <text>', 'The one thing to test, in free text: a field, a parameter or a change. Only scenarios about it are planned (env: EXPLORBOT_FOCUS)')
+    .option('--body <json>', 'Request body to test: inline JSON, @file.json, or a Postman collection as @file.postman_collection.json (env: EXPLORBOT_API_BODY)')
     .option('--styles <list>', 'Planning styles to use, comma-separated: every listed one for explore, the first for plan. Default: every style (env: EXPLORBOT_STYLES)');
 }
