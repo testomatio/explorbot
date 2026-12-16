@@ -161,7 +161,7 @@ export function createPrimaCommands(name = 'prima'): Command {
   addCommonOptions(cmd.command('video').description('Join the do and check recordings of a purpose into one video, with optional edits'))
     .option('--list', 'List the commands of the purpose with their numbers')
     .option('--only <numbers>', 'Commands to join, in this order, e.g. 0001,0003,0002; repeatable', repeat, [])
-    .option('--caption <number=text>', 'Caption shown over one command, e.g. 0002="Add to cart"; repeatable', repeat, [])
+    .option('--caption <number=text>', 'Caption shown over one command, e.g. 0002="Add to cart", or from one of its steps on, e.g. 0002.3="Add to cart"; repeatable', repeat, [])
     .option('--speed <number=factor>', 'Play one command faster (2) or slower (0.5); repeatable', repeat, [])
     .option('--hold <number=seconds>', 'Hold the last frame of one command for this long; repeatable', repeat, [])
     .option('--steps <number=steps>', 'Steps of one command to keep, by number or @from-to seconds, e.g. 0002=1,3-5 or 0002=@4.0-9.5; repeatable', repeat, [])

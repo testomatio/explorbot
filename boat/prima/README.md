@@ -95,7 +95,7 @@ Edits refer to commands by number:
 | `--steps 0002=1,3-5` | Keep only these steps of a command; `0002=@4.0-9.5` keeps a span in seconds. Without `--only`, the commands named here are joined, in this order |
 | `--step-time 1s` | Longest a step plays; a 5s step is sped up 5 times, a shorter one keeps its speed |
 | `--overlay console-errors` | Show what each step logged over that step only: `console-errors`, `console-logs`, `network` or `network-errors`; repeat for several |
-| `--caption 0001="Add to cart"` | Show a caption over one command |
+| `--caption 0001="Add to cart"` | Show a caption over one command; `0001.3="Add to cart"` shows it from step 3 until the next captioned step |
 | `--speed 0001=2` | Play one command faster (`2`) or slower (`0.5`) |
 | `--hold 0003=3` | Hold the last frame of one command for 3 seconds |
 
@@ -103,10 +103,13 @@ Edits refer to commands by number:
 
 ```bash
 prima-cli video --purpose "checkout" --only 0002,0001 --caption 0002="Cart total updates" --speed 0001=2 --hold 0002=3
+prima-cli video --purpose "checkout" --caption 0001.1="Add to cart" --caption 0001.4="Check the total" --hold 0001=3
 prima-cli video --purpose "checkout" --steps 0001=2-4 --steps 0003=1,5 --step-time 1s --overlay console-errors --overlay network-errors
 ```
 
 A step is cut from its start until the next step starts, at most 1.5 seconds past its end, so the page has time to show the result.
+
+The quickest way to a finished video is one `do --video` with every step as its own argument, then one `video` with a caption per step.
 
 ## AI model
 

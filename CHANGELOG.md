@@ -2,7 +2,19 @@
 
 ## 2026-12-16
 
+### New CLI Options
+- **`prima video --caption <command>.<step>=<text>`** — Shows a caption from that step until the next captioned one, so a whole flow recorded by one `do` can be explained step by step. A number without a step still captions the whole command.
+  ```bash
+  prima-cli video --purpose "checkout" --caption 0001.1="Add to cart" --caption 0001.4="Check the total"
+  ```
+
 ### Changes
+- [Prima] Recording a video is faster. Each recorded command no longer re-encodes its clip when it ends, joining takes less time, and key presses are shown for a quarter of a second per action instead of half. Session screencasts show actions for the same shorter time.
+- [Prima] The wait before the first action is now cut when clips are joined, so the recording of a single command keeps it and the times in `video --list` include it.
+- [Prima] A joined video ends on the true last frame. Small final changes, such as a tab becoming underlined, used to be missing.
+- [Prima] `do` settles its steps as soon as the AI acts and says it is finished, instead of asking it again to report each step.
+- [Prima] The installed skill tells agents to record a whole flow in one `do`, to repeat the steps that worked when asked for the same video with a change, and not to investigate or record again because of unrelated changes on the page. Run `prima-cli skill --install` to update it.
+- Clicks by ref work on code editors that draw their text over the real input field. Before, such a click waited for a timeout, failed, and could scroll the page sideways.
 - [Navigator] Checks and clicks scoped to a dropdown, menu or popover no longer fail with "was not found" or "is not visible" when its wrapper has no size of its own but its content is on screen. Collapsed and hidden blocks still count as not visible.
 - [Navigator] Verification can check how many elements are visible, and is told how to tell which group an item belongs to when headings and items form one flat list.
 - [Navigator] When some checks of a claim pass and others fail, the verdict is now settled against the page itself, so one badly chosen locator no longer fails a true claim.

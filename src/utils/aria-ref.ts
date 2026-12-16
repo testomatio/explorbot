@@ -54,6 +54,26 @@ export async function describeRef(explorer: any, ref: string): Promise<{ role: s
   ).catch(() => null);
 }
 
+export async function coveredByOwnWidget(explorer: any, ref: string): Promise<boolean> {
+  return Promise.resolve(explorer?.withPage?.((page: any) => page.locator(ariaRefSelector(ref)).evaluate(isCoveredByOwnWidget)))
+    .then((covered) => covered === true)
+    .catch(() => false);
+}
+
+function isCoveredByOwnWidget(field: HTMLElement): boolean {
+  if (!field.matches('input, textarea, [contenteditable]')) return false;
+  const box = field.getBoundingClientRect();
+  const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+  if (!hit || field.contains(hit) || hit.contains(field)) return false;
+
+  let widget = field.parentElement;
+  while (widget && !widget.contains(hit)) widget = widget.parentElement;
+  if (!widget) return false;
+
+  const controls = [...widget.querySelectorAll<HTMLElement>('input, textarea, select, button, a[href], [contenteditable], [tabindex]')];
+  return controls.every((control) => control === field || control.tabIndex < 0 || !!control.closest('[aria-hidden="true"]'));
+}
+
 export interface AriaRefEntry {
   role: string;
   name: string;

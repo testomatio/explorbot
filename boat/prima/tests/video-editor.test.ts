@@ -65,11 +65,22 @@ describe.skipIf(!hasFfmpeg)('VideoEditor', () => {
     expect(duration(edited)).toBeCloseTo(2 + 1 + 3, 0);
   });
 
-  test('cuts the start of a recording in place', () => {
-    const source = clip('late start', 'testsrc=size=320x240');
+  test('a segment without an end runs to the end of the recording', () => {
+    const output = path.join(dir, 'late-start.webm');
+    new VideoEditor().render([clip('late start', 'testsrc=size=320x240', { segments: [{ start: 2.5, end: Number.POSITIVE_INFINITY }] })], output);
 
-    expect(new VideoEditor().trimStart(source.file, 2.5)).toBe(true);
-    expect(duration(source.file)).toBeCloseTo(1.5, 0);
+    expect(duration(output)).toBeCloseTo(1.5 + 1, 0);
+  });
+
+  test('ends on the last frame of the recording, even when the last change was too small to count as motion', () => {
+    const source = path.join(dir, 'small-change.webm');
+    const output = path.join(dir, 'small-change-joined.webm');
+    const box = "drawbox=x=100:y=100:w=40:h=2:color=black:t=fill:enable='gte(t,3)'";
+    spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=320x240:rate=25:duration=1', '-f', 'lavfi', '-i', 'color=c=white:size=320x240:rate=25:duration=4', '-filter_complex', `[0][1]concat=n=2:v=1,${box}`, '-c:v', 'libvpx', '-b:v', '2M', source]);
+    new VideoEditor().render([{ number: '0001', title: 'small change', file: source }], output);
+
+    const pixel = spawnSync('ffmpeg', ['-v', 'error', '-sseof', '-0.2', '-i', output, '-frames:v', '1', '-vf', 'crop=20:2:110:100,scale=1:1,format=gray', '-f', 'rawvideo', '-']);
+    expect(pixel.stdout[0]).toBeLessThan(100);
   });
 
   test('writes nothing when no clip moved', () => {
@@ -94,6 +105,18 @@ describe.skipIf(!hasFfmpeg)('VideoEditor steps', () => {
 
     expect(duration(cut)).toBeCloseTo(3 + 1, 0);
     expect(duration(capped)).toBeLessThan(0.5 + 0.5 + 1 + 0.3);
+  });
+
+  test('a segment shows its own caption instead of the one of its command', () => {
+    const output = path.join(dir, 'step-caption.webm');
+    const segments = [
+      { start: 0, end: 1 },
+      { start: 1, end: 2, caption: "Step two: it's 100% done" },
+    ];
+    const { used } = new VideoEditor().render([clip('step-caption-source', 'testsrc=size=320x240', { segments, caption: 'Whole command' })], output);
+
+    expect(used).toHaveLength(1);
+    expect(duration(output)).toBeCloseTo(2 + 1, 0);
   });
 
   test('draws an overlay over its segment without escaping', () => {

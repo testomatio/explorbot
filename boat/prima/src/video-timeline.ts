@@ -42,13 +42,6 @@ export class VideoTimeline implements LogDestination {
     return Math.max(0, this.steps[0].start - LEAD_SECONDS);
   }
 
-  shift(seconds: number): void {
-    for (const step of this.steps) {
-      step.start = Math.max(0, step.start - seconds);
-      step.end = Math.max(0, step.end - seconds);
-    }
-  }
-
   isEnabled(): boolean {
     return this.active;
   }
@@ -96,7 +89,7 @@ export class VideoTimeline implements LogDestination {
   private stepSegment(index: number, overlays: string[]): VideoSegment {
     const step = this.steps[index];
     const next = this.steps[index + 1]?.start ?? Number.POSITIVE_INFINITY;
-    return this.withOverlay({ start: step.start, end: Math.min(next, step.end + STEP_TAIL_SECONDS) }, step, overlays);
+    return this.withOverlay({ start: step.start, end: Math.min(next, step.end + STEP_TAIL_SECONDS), step: index + 1 }, step, overlays);
   }
 
   private rangeSegments(part: string, overlays: string[]): VideoSegment[] {
@@ -106,10 +99,10 @@ export class VideoTimeline implements LogDestination {
       .map((value) => Number.parseFloat(value));
     if (!(end > start)) throw new Error(`"${part}" must be @<from>-<to> in seconds, e.g. @4.0-9.5`);
     const cuts = [start, ...this.steps.map((step) => step.start).filter((time) => time > start && time < end), end];
-    return cuts.slice(1).map((cut, index) => {
-      const from = cuts[index];
-      const step = this.steps.findLast((candidate) => candidate.start <= from);
-      return this.withOverlay({ start: from, end: cut }, step, overlays);
+    return cuts.slice(1).map((cut, part) => {
+      const from = cuts[part];
+      const index = this.steps.findLastIndex((candidate) => candidate.start <= from);
+      return this.withOverlay({ start: from, end: cut, step: index + 1 }, this.steps[index], overlays);
     });
   }
 

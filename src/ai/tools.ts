@@ -6,7 +6,7 @@ import type { ExecutedStep } from '../action.ts';
 import { type ExperienceTracker, renderExperienceRecipes } from '../experience-tracker.ts';
 import { Stats } from '../stats.ts';
 import { type Task, TestResult } from '../test-plan.js';
-import { ariaRefSelector, describeRef, refIsGone } from '../utils/aria-ref.ts';
+import { ariaRefSelector, coveredByOwnWidget, describeRef, refIsGone } from '../utils/aria-ref.ts';
 import { LARGE_ARIA_CHANGE_THRESHOLD } from '../utils/aria.ts';
 import { isFatalBrowserError } from '../utils/browser-errors.ts';
 import { cleanHtmlSnippet } from '../utils/html.ts';
@@ -528,7 +528,10 @@ export function createRefTools({ explorer, stateManager }: ToolDeps, task: Task)
         const previousState = ActionResult.fromState(stateManager.getCurrentState()!);
         const action = explorer.action();
         const named = await describeRef(explorer, ref);
-        const run = `I.usePlaywrightTo(${JSON.stringify(`click ${element}`)}, async ({ page }) => page.locator(${JSON.stringify(ariaRefSelector(ref))}).click())`;
+        const forced = await coveredByOwnWidget(explorer, ref);
+        let clickOptions = '';
+        if (forced) clickOptions = '{ force: true }';
+        const run = `I.usePlaywrightTo(${JSON.stringify(`click ${element}`)}, async ({ page }) => page.locator(${JSON.stringify(ariaRefSelector(ref))}).click(${clickOptions}))`;
 
         if (!(await action.attempt(run, `Click ${element}`))) {
           activeNote.commit(TestResult.FAILED);
@@ -544,7 +547,9 @@ export function createRefTools({ explorer, stateManager }: ToolDeps, task: Task)
         }
 
         // a ref belongs to this session only, so the run is reported as the locator a later test can replay
-        const code = named ? `I.click(${JSON.stringify(named)})` : run;
+        let code = run;
+        if (named) code = `I.click(${JSON.stringify(named)})`;
+        if (named && forced) code = `I.forceClick(${JSON.stringify(named)})`;
         const currentState = ActionResult.fromState(stateManager.getCurrentState()!);
         const toolResult = await currentState.toToolResult(previousState, code);
         await commitNote(activeNote, TestResult.PASSED, toolResult, action);

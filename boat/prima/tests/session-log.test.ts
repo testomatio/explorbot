@@ -1,10 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { ConfigParser } from '../../../src/config.ts';
 import { SettledExpectation } from '../../../src/test-plan.ts';
 import { type EnvelopeData, renderEnvelope } from '../src/envelope.ts';
 import { Prima } from '../src/prima.ts';
+import { VideoEditor } from '../src/video-editor.ts';
 import { latestSessionFile, purposeFile, readSession, recordCommand, sessionFile, sessionsDir } from '../src/session-log.ts';
 
 const session = { key: 'default', endpoint: 'ws://127.0.0.1:5000/one', title: 'prima session "default"' };
@@ -140,6 +142,27 @@ describe('prima purpose log', () => {
     prima.record(envelope({ ok: false, command: 'check "the cart total updates"' }), 100);
 
     expect(await prima.video({ list: true })).toBe(['#0001  passed  no video  do "open the account menu"', '#0002  FAILED  no video  check "the cart total updates"'].join('\n'));
+  });
+
+  test('a caption starts at its step and stays until the next captioned one', async () => {
+    const prima = new Prima({ purpose: 'checkout flow' });
+    spyOn(prima as any, 'loadRecordedConfig').mockResolvedValue({});
+    const dir = mkdtempSync(path.join(tmpdir(), 'prima-recording-'));
+    const video = path.join(dir, 'video.webm');
+    writeFileSync(video, '');
+    writeFileSync(path.join(dir, 'timeline.json'), JSON.stringify({ steps: [1, 2, 3, 4].map((start) => ({ label: 'I.click()', ok: true, start, end: start + 0.5, events: [] })) }));
+    prima.record(envelope({ artifacts: { aria: '', html: '', video } }), 100);
+    const render = spyOn(VideoEditor.prototype, 'render').mockImplementation((clips) => ({ used: clips, still: [] }));
+
+    await prima.video({ caption: ['0001=Whole flow', '0001.2=Add = to cart', '0001.4=Pay'] });
+    const [[edited]] = render.mock.calls[0];
+    await prima.video({});
+    const [[plain]] = render.mock.calls[1];
+    render.mockRestore();
+
+    expect(edited.caption).toBe('Whole flow');
+    expect(edited.segments?.map((segment) => segment.caption)).toEqual([undefined, 'Add = to cart', 'Add = to cart', 'Pay']);
+    expect(plain.segments).toEqual([{ start: 0, end: Number.POSITIVE_INFINITY }]);
   });
 
   test('video --only names the numbers that have no recording', async () => {

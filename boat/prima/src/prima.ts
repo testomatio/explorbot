@@ -218,6 +218,7 @@ export class Prima {
         continue;
       }
 
+      const acted = used.length;
       for (const execution of executions) {
         const output = execution.output || {};
 
@@ -245,6 +246,8 @@ export class Prima {
         await this.writeStepFiles(trace.length, codes.join(' ') || execution.toolName || 'action', output.pageDiff?.ariaChanges || '');
         failure = null;
       }
+
+      if (used.length > acted && invoked.response?.text?.trim()) await this.judgeUnreportedInstructions(ledger, trace);
 
       if (ledger.every((entry) => entry.status !== 'open')) break;
     }
@@ -710,14 +713,6 @@ export class Prima {
       .stop()
       .then(() => true)
       .catch(() => false);
-    const idle = this.timeline?.idleStart() || 0;
-    if (stopped && idle && new VideoEditor().trimStart(recording, idle)) {
-      this.timeline?.shift(idle);
-      for (const step of envelope.steps || []) {
-        if (step.at === undefined) continue;
-        step.at = Math.max(0, step.at - idle);
-      }
-    }
     this.timeline?.save(path.dirname(recording));
     if (!stopped || !envelope.artifacts) return;
     envelope.artifacts.video = recording;
@@ -766,7 +761,7 @@ export class Prima {
     if (missing.length) return `No recording for ${missing.map((number) => `#${number}`).join(', ')} under purpose "${purpose}". prima video --purpose "${purpose}" --list shows what was recorded.`;
     if (!selected.length) return `No successful recording under purpose "${purpose}". Run do or check with --purpose "${purpose}" --video first.`;
 
-    const captions = this.numbered(edits.caption);
+    const captions = this.captions(edits.caption);
     const speeds = this.numbered(edits.speed);
     const holds = this.numbered(edits.hold);
     const stepTime = Number.parseFloat(edits.stepTime || '');
@@ -775,15 +770,20 @@ export class Prima {
     for (const command of selected) {
       const key = Number.parseInt(command.number, 16);
       const clip: VideoClip = { number: command.number, title: command.title, file: command.file };
-      if (captions.has(key)) clip.caption = captions.get(key);
+      const texts = captions.get(key) || new Map<number, string>();
+      const captionedSteps = [...texts.keys()].filter((step) => step > 0);
+      clip.caption = texts.get(0);
       if (speeds.has(key)) clip.speed = Number(speeds.get(key));
       if (holds.has(key)) clip.hold = Number(holds.get(key));
       if (stepTime > 0) clip.stepTime = stepTime;
       clips.push(clip);
-      if (!picks.has(key) && !clip.stepTime && !overlays.length) continue;
       const timeline = VideoTimeline.load(path.dirname(command.file));
+      if (!picks.has(key) && !clip.stepTime && !overlays.length && !captionedSteps.length) {
+        if (timeline) clip.segments = [{ start: timeline.idleStart(), end: Number.POSITIVE_INFINITY }];
+        continue;
+      }
       if (!timeline?.steps.length) {
-        if (picks.has(key)) return `#${command.number} was recorded without step times, so its steps cannot be picked. Record it again with --video.`;
+        if (picks.has(key) || captionedSteps.length) return `#${command.number} was recorded without step times, so its steps cannot be picked or captioned. Record it again with --video.`;
         uncut.push(`  #${command.number} ${command.title}`);
         continue;
       }
@@ -791,6 +791,10 @@ export class Prima {
         clip.segments = timeline.segments(picks.get(key) || '', overlays);
       } catch (error) {
         return `#${command.number}: ${(error as Error).message}`;
+      }
+      for (const segment of clip.segments) {
+        const step = captionedSteps.filter((captioned) => captioned <= (segment.step || 0)).sort((a, b) => b - a)[0];
+        if (step) segment.caption = texts.get(step);
       }
     }
 
@@ -886,6 +890,17 @@ export class Prima {
       byNumber.set(Number.parseInt(value.slice(0, separator), 16), value.slice(separator + 1));
     }
     return byNumber;
+  }
+
+  private captions(values: string[] = []): Map<number, Map<number, string>> {
+    const byCommand = new Map<number, Map<number, string>>();
+    for (const value of values) {
+      const [[command, text]] = this.numbered([value]);
+      const step = Number.parseInt(value.split('=')[0].split('.')[1] || '0', 10);
+      const texts = byCommand.get(command) || new Map<number, string>();
+      byCommand.set(command, texts.set(step, text));
+    }
+    return byCommand;
   }
 
   private async loadRecordedConfig(): Promise<ExplorbotConfig> {

@@ -107,7 +107,11 @@ const SKILL = dedent(`
   - Record only through \`--video\` and join with \`video\`: a recording started any other way, such as \`playwright-cli video-start\`, shows no action cursor and keeps no step times to cut by
   - A video of a working feature shows only the steps that prove it: leave out failed, retried and recovery steps
   - A video of a defect shows the steps that lead to it and the moment it appears; leave out automation trouble before them
-  - \`video --list\` numbers each command's steps with their time; pick them with \`--steps <command>=<steps>\`
+  - Record the whole flow in one \`do\`, one argument per step, then run \`video\` once. Splitting the flow into commands only adds start-up time to each
+  - \`video --list\` numbers each command's steps with their time; pick them with \`--steps <command>=<steps>\`, caption them with \`--caption <command>.<step>=<text>\`, and give the result time to be read with \`--hold <command>=<seconds>\` and slow a flow that plays too fast with \`--speed <command>=0.5\`
+  - Asked for the same video with a change: run the steps that worked last time again, with the change in them. No rehearsal, no exploring
+  - Judge a recording only by whether it shows what the user asked to see. Anything else on the page that moved or changed meanwhile is not a finding: do not investigate it, do not record again because of it
+  - Record again only when the steps or their result cannot be made out; cutting, captions and \`--hold\` fix the rest
   - \`--step-time\` caps how long a step plays; \`--overlay <kind>\`, repeatable, shows a step's console-errors, console-logs, network or network-errors over that step only
 
   ## Setup
