@@ -30,6 +30,17 @@ To assert text inside element via `has-text` CSS, prefer using I.see() instead:
 
 Prefer `I.see('Collection', '.users')` over `I.seeElement(".users div:has-text("Collection")")` 
 
+### I.seeNumberOfVisibleElements
+
+I.seeNumberOfVisibleElements(<locator>, <number>)
+
+Checks how many visible elements the locator matches. Use it for any claim about a quantity, instead of
+probing for the last item and for the absence of the next one.
+
+<example>
+  I.seeNumberOfVisibleElements('.results .row', 3);
+</example>
+
 ### I.seeInField
 
 I.seeInField(<locator>, <value>, <context>)
@@ -142,9 +153,21 @@ absent — that pair expresses both directions.
 I.seeAttributesOnElements(<locator>, { disabled: true }) also exists, but only takes a state that
 must be PRESENT and does not resolve reliably against a role/text locator. Prefer the selector form above.
 
+### Asserting what belongs to a group
+
+When headings and items are siblings in one flat list, an item belongs to the closest heading before it.
+`following-sibling` and `~` from a heading run on into every later group, so they prove neither that an item is in
+the group nor how many are. Start from the item and take its nearest heading with `preceding-sibling::...[1]`.
+
+<example>
+  I.seeNumberOfVisibleElements('//li[preceding-sibling::h3[1][normalize-space()="Drafts"]]', 2);
+  I.seeElement('//li[normalize-space()="Report"][preceding-sibling::h3[1][normalize-space()="Drafts"]]');
+</example>
+
 <verification_rules>
 Be strict in assertions to avoid false positives.
 Prefer I.seeElement() with ARIA locators - most reliable.
+For a claim about what a group holds, the locator must end the group at the next heading.
 For a claim about a control's state, assert it with an attribute selector — presence of the element is not evidence of its state.
 If no assertion above can express the claim, say so instead of proposing an assertion that checks something weaker.
 I.see() and I.dontSee() MUST include context parameter.

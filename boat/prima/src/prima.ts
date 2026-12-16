@@ -241,7 +241,7 @@ export class Prima {
 
         const codes = this.executedCodes(output.code);
         used.push(...codes);
-        trace.push({ label: codes.join('; ') || execution.toolName || 'action', ok: true, proof: consoleErrors.join('\n') });
+        trace.push({ label: codes.join('; ') || execution.toolName || 'action', ok: true, proof: [output.undone, ...consoleErrors].filter(Boolean).join('\n') });
         await this.writeStepFiles(trace.length, codes.join(' ') || execution.toolName || 'action', output.pageDiff?.ariaChanges || '');
         failure = null;
       }
@@ -347,8 +347,8 @@ export class Prima {
     if (current) page = ((await this.refAriaSnapshot(ActionResult.fromState(current))) || '').slice(0, JUDGE_PAGE_CAP);
     const actions = trace
       .map((step) => {
-        if (step.ok) return `ok ${step.label}`;
-        return `FAIL ${step.label}`;
+        if (!step.ok) return `FAIL ${step.label}`;
+        return ['ok', step.label, step.proof].filter(Boolean).join(' ');
       })
       .join('\n');
     const state = { actions, finalUrl: current?.url || '', finalPage: page };
@@ -555,6 +555,7 @@ export class Prima {
 
     const envelope = await this.reportEnvelope(command, result, previousState, outcome);
     if (outcome.assertions?.length && !verification.verified) envelope.ok = false;
+    if (verification.judged?.answered && verification.judged.rejected) envelope.ok = false;
     return envelope;
   }
 
@@ -1116,6 +1117,9 @@ export class Prima {
       exact element, so it cannot match several by mistake and costs nothing to resolve. This is the cheapest way to act.
       Use click() with a role and name for anything clickRef cannot take, and narrow with the container it sits in when a name
       appears more than once, rather than guessing at an id or a class.
+      A ref is not part of the page: it is no attribute, id or class, and no I.* command or locator takes one. clickRef is a tool
+      you call on its own, so it cannot be written inside the code of another tool. Fill fields by their role and name, without a
+      container: the context shows roles, not the classes a container selector would need.
       Refs belong to the context you were given. Use the ones in your newest context, never one you invented or remembered from
       an older page. When the element an instruction needs is missing from that context, call context() and act on what it returns.
       </targets>

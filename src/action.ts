@@ -575,7 +575,7 @@ async function captureTitle(page: any, actor: any): Promise<string> {
   return '';
 }
 
-const ASSERTION_STEP_NAMES = new Set(['see', 'dontSee', 'seeElement', 'dontSeeElement', 'seeInField', 'dontSeeInField', 'seeInCurrentUrl', 'dontSeeInCurrentUrl']);
+const ASSERTION_STEP_NAMES = new Set(['see', 'dontSee', 'seeElement', 'dontSeeElement', 'seeNumberOfVisibleElements', 'seeInField', 'dontSeeInField', 'seeInCurrentUrl', 'dontSeeInCurrentUrl']);
 
 type StepListener = (step: any, error?: any) => void;
 

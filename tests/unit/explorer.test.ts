@@ -157,6 +157,7 @@ mock.module('codeceptjs', () => {
     _startBrowser: async () => {},
     _createContextPage: async () => {},
     _stopBrowser: async () => {},
+    _locate: async () => [],
   };
 
   const container = {

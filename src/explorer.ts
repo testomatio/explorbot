@@ -23,6 +23,7 @@ import { createDebug, log, tag } from './utils/logger.js';
 import { sleep, waitForPageReadiness } from './utils/page-readiness.ts';
 import { installResizeGuard } from './utils/screenshot.ts';
 import { isInternalStep } from './utils/step-analyzer.ts';
+import { locateContainersByContent } from './utils/visible-content.ts';
 
 declare global {
   namespace NodeJS {
@@ -106,6 +107,7 @@ class Explorer {
     }
     this.applyBasePathToHelper();
     codeceptjs.store.visibleLocator = this.playwrightHelper.options?.visibleLocator;
+    locateContainersByContent(this.playwrightHelper);
     await this.connectOrLaunchBrowser();
     const hasSession = !this.options?.attachedBrowser && this.options?.session && existsSync(this.options.session);
     await this.openContextPage();

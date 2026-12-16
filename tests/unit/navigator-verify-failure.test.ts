@@ -33,6 +33,7 @@ function createActionResult() {
     getVerification: () => null,
     addVerification: () => {},
     toAiContext: () => '<url>/widgets</url>',
+    getCompactARIA: () => '- heading "Widgets"',
     combinedHtml: async () => '<html></html>',
   } as any;
 }
@@ -55,6 +56,15 @@ describe('Navigator.verifyState', () => {
 
     expect(result.inexpressible).toBe(true);
     expect(result.verified).toBe(false);
+  });
+
+  it('does not count a code block that only explains itself as a failed assertion', async () => {
+    const navigator = createNavigator(async () => ({ response: { text: '```js\n// the page has nothing this claim could be checked against\n```' } }));
+
+    const result = await navigator.verifyState('Widget is visible in the list', createActionResult());
+
+    expect(result.inexpressible).toBe(true);
+    expect(result.results).toEqual([]);
   });
 
   it('keeps the error of an assertion that failed', async () => {
@@ -98,6 +108,7 @@ describe('Navigator.verifyState', () => {
       expect(asked.statement).toBe('The tab is active');
       expect(asked.state.assertions.map((assertion: any) => assertion.passed)).toEqual([true, false]);
       expect(asked.state.assertions[1].error).toBe('source does not contain it');
+      expect(asked.state.page).toContain('Widgets');
     });
   });
 

@@ -496,6 +496,8 @@ export function createCodeceptJSTools({ explorer, stateManager, judge }: ToolDep
 }
 
 export function createRefTools({ explorer, stateManager }: ToolDeps, task: Task) {
+  let beforeLastClick = '';
+
   return {
     clickRef: tool({
       description: dedent`
@@ -543,9 +545,20 @@ export function createRefTools({ explorer, stateManager }: ToolDeps, task: Task)
 
         // a ref belongs to this session only, so the run is reported as the locator a later test can replay
         const code = named ? `I.click(${JSON.stringify(named)})` : run;
-        const toolResult = await ActionResult.fromState(stateManager.getCurrentState()!).toToolResult(previousState, code);
+        const currentState = ActionResult.fromState(stateManager.getCurrentState()!);
+        const toolResult = await currentState.toToolResult(previousState, code);
         await commitNote(activeNote, TestResult.PASSED, toolResult, action);
-        return successToolResult('clickRef', { ...toolResult, code }, action);
+
+        const before = previousState.getCompactARIA();
+        const after = currentState.getCompactARIA();
+        const undone = after === beforeLastClick && after !== before;
+        beforeLastClick = before;
+        const result = successToolResult('clickRef', { ...toolResult, code, message: `Clicked ${element}. The call was received and ran; sending it again would click a second time.` }, action);
+        if (!undone) return result;
+
+        result.undone = 'This click undid the previous one: the page is back to what it was before both.';
+        result.suggestion = `${result.undone} Whatever the previous click brought up is gone. If an instruction needs it, click once more and then report.`;
+        return result;
       },
     }),
   };

@@ -38,6 +38,7 @@ function createActionResult(verifications: Record<string, boolean>) {
       verifications[message] = passed;
     },
     toAiContext: () => '<url>/widgets</url>',
+    getCompactARIA: () => '- heading "Widgets"',
     combinedHtml: async () => '<html></html>',
     addVerificationCalls,
   } as any;

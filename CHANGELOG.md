@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-16
+
+### Changes
+- [Navigator] Checks and clicks scoped to a dropdown, menu or popover no longer fail with "was not found" or "is not visible" when its wrapper has no size of its own but its content is on screen. Collapsed and hidden blocks still count as not visible.
+- [Navigator] Verification can check how many elements are visible, and is told how to tell which group an item belongs to when headings and items form one flat list.
+- [Navigator] When some checks of a claim pass and others fail, the verdict is now settled against the page itself, so one badly chosen locator no longer fails a true claim.
+- [Navigator] When the AI answers with an explanation instead of a check, the claim is no longer reported as failed with `No valid I.* or page.* commands found in code block`. It is treated as a claim no check could express.
+- [Prima] `verify` exits with `ok: false` when no check could express the claim and the decision model did not confirm it. Before, it exited with `ok: true`.
+- [Prima] `do` no longer tends to repeat a click that already worked, which closed the menu it had just opened. When a click by ref does undo the previous one, the step says so.
+- [Prima] `do` is told not to put page refs into form code and selectors, which made the first attempt at filling a form fail.
+- Short labels (up to 5 characters) inside links, buttons and other controls are no longer missing from the page HTML the AI reads.
+
 ## 2026-12-10
 
 ### Changes

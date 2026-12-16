@@ -112,4 +112,33 @@ describe('clickRef with a ref index that page capture replaced', () => {
     expect(result.success).toBe(true);
     expect(attempts).toHaveLength(1);
   });
+
+  it('says so when a click put the page back to what it was before the previous one', async () => {
+    const closed = '- button "Account"';
+    const opened = '- button "Account"\n- menuitem "Sign out"';
+    let aria = closed;
+    const toggling = {
+      getCurrentState: () => ({ id: 1, url: '/board', fullUrl: '/board', title: 'Board', html: '<html><body><button>Account</button></body></html>', ariaSnapshot: aria }),
+    };
+    const explorer = {
+      action: () => ({
+        attempt: async () => {
+          if (aria === closed) aria = opened;
+          else aria = closed;
+          return true;
+        },
+        lastError: null,
+        saveScreenshot: async () => null,
+      }),
+    };
+    const tools = createRefTools({ explorer: explorer as any, stateManager: toggling as any, ai: {} as any }, new Task('open the menu'));
+
+    const first: any = await tools.clickRef.execute({ ref: 'e5', element: 'button "Account"' });
+    const second: any = await tools.clickRef.execute({ ref: 'e5', element: 'button "Account"' });
+
+    expect(first.undone).toBeUndefined();
+    expect(first.message).toContain('ran');
+    expect(second.undone).toContain('undid');
+    expect(second.suggestion).toContain('click once more');
+  });
 });

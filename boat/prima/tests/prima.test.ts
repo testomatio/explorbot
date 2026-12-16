@@ -1398,6 +1398,17 @@ describe('Prima.check', () => {
     expect(envelope.ok).toBe(true);
   });
 
+  test('verify is not ok when the judge does not confirm a claim no assertion could express', async () => {
+    const { prima } = fakePrima();
+    (prima as any).bot.agentNavigator = () => ({
+      verifyState: async () => ({ verified: false, inexpressible: true, results: [], successfulCodes: [], assertionSteps: [], totalAttempted: 0, judged: { answered: true, approved: false, rejected: true } }),
+    });
+
+    const envelope = await prima.verify('the save button is disabled');
+
+    expect(envelope.ok).toBe(false);
+  });
+
   test('research returns UI map in envelope', async () => {
     const { prima } = fakePrima();
     const options: any[] = [];
