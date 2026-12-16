@@ -781,8 +781,10 @@ export class Researcher extends ResearcherBase implements Agent {
   async cancelInUi() {
     const beforeAria = this.stateManager.getCurrentState()?.ariaSnapshot || null;
 
-    await this.explorer.action().execute('I.clickXY(0, 0)');
-    if (diffAriaSnapshots(beforeAria, this.stateManager.getCurrentState()?.ariaSnapshot || null).text) return;
+    if (Stats.capabilities.coordinateClicks) {
+      await this.explorer.action().execute('I.clickXY(0, 0)');
+      if (diffAriaSnapshots(beforeAria, this.stateManager.getCurrentState()?.ariaSnapshot || null).text) return;
+    }
 
     await this.explorer.action().execute(`I.pressKey('Escape')`);
   }

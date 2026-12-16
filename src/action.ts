@@ -9,6 +9,7 @@ import { ConfigParser, outputPath } from './config.js';
 import type { ExplorbotConfig } from './config.js';
 import { Observability } from './observability.ts';
 import type { PlaywrightRecorder } from './playwright-recorder.ts';
+import { Stats } from './stats.ts';
 import type { StateManager } from './state-manager.js';
 import { browserErrorMessage, isFatalBrowserError, isNavigationTransitionError } from './utils/browser-errors.ts';
 import { captureHtmlForSnapshot, htmlCombinedSnapshot, minifyHtml } from './utils/html.js';
@@ -59,6 +60,7 @@ class Action {
   }
 
   async saveScreenshot(): Promise<string | undefined> {
+    if (!Stats.capabilities.screenshots) return undefined;
     const currentState = this.stateManager.getCurrentState();
     if (currentState?.screenshotFile) return currentState.screenshotFile;
 
@@ -110,6 +112,8 @@ class Action {
       let screenshotFile: string | undefined = undefined;
       const statesDir = outputPath('states');
       fs.mkdirSync(statesDir, { recursive: true });
+
+      if (!Stats.capabilities.screenshots) includeScreenshot = false;
 
       if (includeScreenshot) {
         const filename = safeFilename(`${stateHash}_${timestamp}`, '.png');
@@ -347,6 +351,7 @@ class Action {
    */
   private async captureIframeSnapshots(mainHtml: string): Promise<Array<{ src: string; html: string; id?: string }>> {
     const iframeSnapshots: Array<{ src: string; html: string }> = [];
+    if (!Stats.capabilities.iframes) return iframeSnapshots;
 
     if (!/<iframe/i.test(mainHtml)) {
       return iframeSnapshots;

@@ -6,6 +6,7 @@ import { outputPath } from '../../config.ts';
 import type { ExplorbotConfig } from '../../config.ts';
 import type Explorer from '../../explorer.ts';
 import type { PlaywrightRecorder } from '../../playwright-recorder.ts';
+import { Stats } from '../../stats.ts';
 import { tag } from '../../utils/logger.ts';
 import { relativeToCwd } from '../../utils/next-steps.ts';
 import { Screencast } from '../../utils/screencast.ts';
@@ -41,6 +42,10 @@ export function WithScreencast<T extends Constructor>(Base: T) {
     attachScreencast(): void {
       if (this.screencastListenersInstalled) return;
       if (!this.config?.ai?.agents?.historian?.screencast) return;
+      if (!Stats.capabilities.screencast) {
+        tag('warning').log('This engine cannot record a screencast: ai.agents.historian.screencast is ignored');
+        return;
+      }
       if (!this.playwright?.explorer) return;
 
       this.onTestBefore = (test: any) => {
@@ -62,6 +67,7 @@ export function WithScreencast<T extends Constructor>(Base: T) {
 
     private async startScreencast(test: any): Promise<void> {
       if (this.screencast) return;
+      if (!Stats.capabilities.screencast) return;
       const page = this.playwright?.explorer?.page;
       if (!page?.screencast?.start) return;
 

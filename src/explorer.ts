@@ -11,11 +11,13 @@ import { ActionResult } from './action-result.ts';
 import Action from './action.js';
 import type { RequestStore } from './api/request-store.ts';
 import { XhrCapture } from './api/xhr-capture.ts';
+import { createBrowserEngine, type BrowserEngine } from './browser-engines/browser-engine.ts';
 import type { ExplorbotConfig } from './config.js';
 import { ConfigParser } from './config.js';
 import type { KnowledgeTracker } from './knowledge-tracker.js';
 import type { PlaywrightRecorder } from './playwright-recorder.ts';
 import type { Reporter } from './reporter.ts';
+import { Stats } from './stats.js';
 import type { StateManager } from './state-manager.js';
 import { Test } from './test-plan.ts';
 import { BrowserRecoveryError, browserErrorMessage, isFatalBrowserError, isNavigationTransitionError } from './utils/browser-errors.ts';
@@ -50,6 +52,7 @@ class Explorer {
   private reporter: Reporter;
   private requestStore: RequestStore;
   private playwrightRecorder: PlaywrightRecorder;
+  private engine: BrowserEngine;
   private playwrightHelper: any;
   private _actor!: CodeceptJS.I;
   private started = false;
@@ -70,6 +73,7 @@ class Explorer {
     this.reporter = deps.reporter;
     this.requestStore = deps.requestStore;
     this.playwrightRecorder = deps.playwrightRecorder;
+    this.engine = createBrowserEngine(config, options?.instance);
     this.initializeContainer();
   }
 
@@ -89,6 +93,9 @@ class Explorer {
 
   async start(): Promise<void> {
     if (this.started) return;
+
+    Stats.capabilities = this.engine.capabilities;
+    this.applyCapabilities();
 
     await codeceptjs.recorder.start();
     await codeceptjs.container.started(null);
@@ -132,10 +139,14 @@ class Explorer {
     await this.stopCaptures();
 
     if (!attached && this.options?.session && this.playwrightHelper?.browserContext) {
-      const dir = path.dirname(this.options.session);
-      if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-      await this.playwrightHelper.browserContext.storageState({ path: this.options.session });
-      debugLog(`Session saved to ${path.relative(process.cwd(), this.options.session)}`);
+      if (this.engine.capabilities.storageState) {
+        const dir = path.dirname(this.options.session);
+        if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+        await this.playwrightHelper.browserContext.storageState({ path: this.options.session });
+        debugLog(`Session saved to ${path.relative(process.cwd(), this.options.session)}`);
+      } else {
+        tag('warning').log('This engine cannot save a storage state: the session is not written');
+      }
     }
 
     codeceptjs.event.dispatcher.emit('global.after');
@@ -143,6 +154,7 @@ class Explorer {
 
     if (!this.isSharedBrowser) {
       await Promise.all([this.reporter.finishRun(), this.playwrightHelper._stopBrowser(), codeceptjs.recorder.stop()]);
+      await this.engine.stop();
       return;
     }
 
@@ -158,6 +170,7 @@ class Explorer {
     this.playwrightHelper.browser = null;
     this.playwrightHelper.isRunning = false;
     await Promise.all([this.reporter.finishRun(), codeceptjs.recorder.stop()]);
+    await this.engine.stop();
   }
 
   action(): Action {
@@ -276,7 +289,7 @@ class Explorer {
 
     let debugInfo = '';
 
-    if (!playwrightConfig.show && !process.env.CI) {
+    if (!this.engine.cdp && !playwrightConfig.show && !process.env.CI) {
       if (config.playwright.browser === 'chromium') {
         const debugPort = 9222;
         playwrightConfig.chromium ||= {};
@@ -291,7 +304,9 @@ class Explorer {
       }
     }
 
-    log(`${playwrightConfig.browser} starting in ${playwrightConfig.show ? 'headed' : 'headless'} mode`);
+    let engineNote = '';
+    if (this.engine.name !== 'playwright') engineNote = ` through the ${this.engine.name} engine`;
+    log(`${playwrightConfig.browser} starting in ${playwrightConfig.show ? 'headed' : 'headless'} mode${engineNote}`);
     if (debugInfo) {
       tag('substep').log(debugInfo);
     }
@@ -328,40 +343,51 @@ class Explorer {
       return;
     }
 
-    const { getAliveEndpoint } = await import('./browser-server.js');
-    const endpoint = await getAliveEndpoint(this.options?.instance);
-
-    if (endpoint) {
-      const browserName = this.config.playwright.browser || 'chromium';
-      this.playwrightHelper.options[browserName] ||= {};
-      this.playwrightHelper.options[browserName].browserWSEndpoint = endpoint;
-      this.playwrightHelper._setConfig(this.playwrightHelper.options);
+    const endpoint = await this.engine.resolveEndpoint();
+    if (!endpoint) {
       await this.playwrightHelper._startBrowser();
-      this.isSharedBrowser = true;
-      tag('success').log('Connected to persistent browser server');
       return;
     }
 
+    const browserName = this.config.playwright.browser || 'chromium';
+    this.playwrightHelper.options[browserName] ||= {};
+    this.playwrightHelper.options[browserName].browserWSEndpoint = endpoint;
+    if (this.engine.cdp) this.playwrightHelper.options[browserName].cdpConnection = true;
+    this.playwrightHelper._setConfig(this.playwrightHelper.options);
     await this.playwrightHelper._startBrowser();
+    this.isSharedBrowser = !this.engine.owned;
+    tag('success').log(`Connected to ${this.engine.name} engine at ${endpoint}`);
   }
 
   private async openContextPage(): Promise<void> {
     const attached = this.options?.attachedBrowser;
-    if (!attached) {
+    const caps = this.engine.capabilities;
+
+    if (!attached && caps.newContext) {
       await this.playwrightHelper._createContextPage(this.createBrowserContextOptions());
       await this.pinBaseQuery();
-      await installResizeGuard(this.playwrightHelper.browserContext);
+      if (caps.initScripts) await installResizeGuard(this.playwrightHelper.browserContext);
       return;
     }
 
-    const context = attached.contexts()[0] || (await attached.newContext());
+    const browser = attached || this.playwrightHelper.browser;
+    const context = browser.contexts()[0] || (await browser.newContext());
     const pages = context.pages();
     const page = pages[pages.length - 1] || (await context.newPage());
     this.playwrightHelper.browserContext = context;
     await this.playwrightHelper._setPage(page);
-    debugLog(`Adopted attached browser page: ${page.url()}`);
+    if (attached) debugLog(`Adopted attached browser page: ${page.url()}`);
+    if (!attached && this.config.playwright.viewport) await page.setViewportSize(this.config.playwright.viewport);
     await this.pinBaseQuery();
-    await installResizeGuard(context);
+    if (caps.initScripts) await installResizeGuard(context);
+  }
+
+  private applyCapabilities(): void {
+    const caps = this.engine.capabilities;
+    if (caps.screenshots && caps.coordinateClicks) return;
+
+    Stats.visionDisabled = true;
+    tag('warning').log(`The ${this.engine.name} engine takes no screenshots or coordinate clicks: vision tools are off for this run`);
   }
 
   private applyBasePathToHelper(): void {
@@ -375,6 +401,10 @@ class Explorer {
   private async pinBaseQuery(): Promise<void> {
     const query = ConfigParser.getInstance().getBaseQuery();
     if (!query) return;
+    if (!this.engine.capabilities.contextRoute) {
+      tag('warning').log('This engine cannot route requests: page loads do not carry the base query');
+      return;
+    }
 
     const pinned = new URLSearchParams(query);
     const origin = URL.parse(this.config.playwright.url)?.origin;
@@ -404,7 +434,12 @@ class Explorer {
 
     if (helperOptions.emulate) Object.assign(contextOptions, helperOptions.emulate);
     if (helperOptions.basicAuth) contextOptions.httpCredentials = helperOptions.basicAuth;
-    if (this.options?.session && existsSync(this.options.session)) contextOptions.storageState = this.options.session;
+    if (!this.options?.session || !existsSync(this.options.session)) return contextOptions;
+    if (!this.engine.capabilities.storageState) {
+      tag('warning').log('This engine cannot restore a storage state: the session file is ignored');
+      return contextOptions;
+    }
+    contextOptions.storageState = this.options.session;
 
     return contextOptions;
   }
@@ -576,7 +611,7 @@ class Explorer {
   }
 
   private async closeBrowserContext(): Promise<void> {
-    if (this.options?.attachedBrowser) {
+    if (this.options?.attachedBrowser || !this.engine.capabilities.newContext) {
       this.playwrightHelper.browserContext = null;
       return;
     }
@@ -657,27 +692,29 @@ class Explorer {
     const initialPage = page;
     const context = page.context();
 
-    context.on('page', async (newPage: any) => {
-      if (newPage === initialPage) return;
+    if (this.engine.capabilities.popups) {
+      context.on('page', async (newPage: any) => {
+        if (newPage === initialPage) return;
 
-      try {
-        if (newPage.url() === 'about:blank') {
-          await newPage.waitForURL(/^(?!about:blank$)/, { timeout: 5000 }).catch(() => {});
-        }
-        await newPage.waitForLoadState('domcontentloaded', { timeout: 5000 });
-        const url = await newPage.url();
-        const title = await newPage.title().catch(() => 'Unknown');
+        try {
+          if (newPage.url() === 'about:blank') {
+            await newPage.waitForURL(/^(?!about:blank$)/, { timeout: 5000 }).catch(() => {});
+          }
+          await newPage.waitForLoadState('domcontentloaded', { timeout: 5000 });
+          const url = await newPage.url();
+          const title = await newPage.title().catch(() => 'Unknown');
 
-        this.stateManager.otherTabs.push({ url, title });
-        if (url !== 'about:blank') {
-          tag('info').log(`New browser tab opened: ${url}`);
+          this.stateManager.otherTabs.push({ url, title });
+          if (url !== 'about:blank') {
+            tag('info').log(`New browser tab opened: ${url}`);
+          }
+          debugLog(`New tab detected: ${url} - ${title}`);
+        } catch (error) {
+          debugLog('Failed to get new tab info:', error);
+          this.stateManager.otherTabs.push({ url: 'unknown', title: 'unknown' });
         }
-        debugLog(`New tab detected: ${url} - ${title}`);
-      } catch (error) {
-        debugLog('Failed to get new tab info:', error);
-        this.stateManager.otherTabs.push({ url: 'unknown', title: 'unknown' });
-      }
-    });
+      });
+    }
 
     this.bindFrameNavigated(page);
 

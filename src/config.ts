@@ -6,6 +6,7 @@ import { parseEnv } from 'node:util';
 import dedent from 'dedent';
 import matter from 'gray-matter';
 import micromatch from 'micromatch';
+import { ENGINE_NAMES, type EngineConfig, type EngineName } from './browser-engines/browser-engine.js';
 import { EXPLORBOT_CONFIG_PATHS, type SiteRecord, findGlobalConfig, globalEnvPath, isGlobalConfigPath, loadSiteConfig, registerSite, resolveSiteTarget } from './global-config.js';
 import { getCliName } from './utils/cli-name.js';
 import { log, tag } from './utils/logger.js';
@@ -256,6 +257,7 @@ interface WebConfig {
 interface ExplorbotConfig {
   web?: WebConfig;
   playwright: PlaywrightConfig;
+  engine?: EngineConfig;
   ai: AIConfig;
   html?: HtmlConfig;
   action?: ActionConfig;
@@ -307,6 +309,7 @@ export const EXPLORBOT_ENV_VARS: EnvVar[] = [
   { name: 'EXPLORBOT_TELEMETRY', description: 'Tracing as "langfuse=https://<public-key>:<secret-key>@<host>; site=<host-glob>,…", or "off". A boat reads its own prefix first (PRIMA_CLI_TELEMETRY, APIBOT_TELEMETRY)', secret: true },
   { name: 'EXPLORBOT_MAX_DURATION', description: 'Wall-clock budget in minutes for explore, api explore and docs collect; same as --max-duration' },
   { name: 'EXPLORBOT_MAX_TESTS', description: 'API boat: at most this many tests — per plan for plan, in total for explore, from a plan file for test. Same as --max-tests' },
+  { name: 'EXPLORBOT_ENGINE', description: 'Browser engine to drive: playwright (default), moli or lightpanda. Same as --engine' },
   { name: 'EXPLORBOT_STYLES', description: 'API boat: planning styles to use, comma-separated — every listed one for explore, the first for plan. Default: every style. Same as --styles' },
 ];
 
@@ -455,11 +458,12 @@ export class ConfigParser {
         config = await this.enterGlobalMode(config, target);
       }
 
+      this.applyEnvSpec(config);
+      this.applyEnvDecisionModel(config);
+      this.applyEnvEngine(config);
       this.config = config;
       this.runtimeTarget = target;
       this.configPath = sourcePath;
-      this.applyEnvSpec(this.config);
-      this.applyEnvDecisionModel(this.config);
 
       // Restore original directory after successful config load
       if (options?.path && originalCwd !== process.cwd()) {
@@ -663,6 +667,13 @@ export class ConfigParser {
     config.ai.decisionModel = { ...config.ai.decisionModel, provider: spec.slice(0, separator), model: spec.slice(separator + 1) };
   }
 
+  private applyEnvEngine(config: ExplorbotConfig): void {
+    const name = process.env.EXPLORBOT_ENGINE;
+    if (!name) return;
+    if (!ENGINE_NAMES.includes(name as EngineName)) throw new Error(`Unknown EXPLORBOT_ENGINE "${name}". Available: ${ENGINE_NAMES.join(', ')}`);
+    config.engine = { ...config.engine, name: name as EngineName };
+  }
+
   private async buildEnvConfig(baseUrl: string | undefined, outputRoot: string): Promise<ExplorbotConfig> {
     const modelSpec = process.env.EXPLORBOT_AI_MODEL;
     let provider = process.env.EXPLORBOT_AI_PROVIDER;
@@ -787,6 +798,9 @@ export class ConfigParser {
 
   public mergeWithDefaults(config: Partial<ExplorbotConfig>): ExplorbotConfig {
     const defaults = {
+      engine: {
+        name: 'playwright',
+      },
       playwright: {
         browser: 'chromium',
         show: false, // we need headless

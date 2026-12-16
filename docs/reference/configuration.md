@@ -314,6 +314,19 @@ playwright: {
 }
 ```
 
+### Browser engine
+
+`engine` decides where the Playwright browser comes from, independently of the settings above. The default `playwright` engine launches the selected browser itself; `moli` starts a Moli server (or attaches to `endpoint`) and connects to it over CDP. Environment twin: `EXPLORBOT_ENGINE`. The `moli` engine drives Chromium only. See [Browser engines](../web-testing/engines.md).
+
+```javascript
+engine: {
+  name: 'moli',                      // 'playwright' (default) | 'moli'
+  // endpoint: 'http://127.0.0.1:9222', // attach to a running server; omit to start one
+  // binary: 'moli',                    // or the MOLI_PATH / LIGHTPANDA_PATH environment variable
+  // args: ['--lazy'],                  // arguments of "moli serve" or "lightpanda serve"
+},
+```
+
 ### Viewport and window size
 
 ```javascript
@@ -552,6 +565,14 @@ export default {
     webkit: { args: [] },          // WebKit-specific args
   },
 
+  // Browser engine: where the Playwright browser comes from (optional)
+  engine: {
+    name: 'playwright',            // 'playwright' (default) | 'moli' | 'lightpanda'; see web-testing/engines.md
+    // endpoint: 'http://127.0.0.1:9222', // attach to a running engine server instead of starting one
+    // binary: 'moli',                    // engine binary, or the MOLI_PATH environment variable
+    // args: ['--lazy'],                  // engine server arguments
+  },
+
   // AI provider settings
   ai: {
     model: groq('openai/gpt-oss-20b'),   // Default model instance (required)
@@ -654,6 +675,7 @@ export default {
 - [API testing](../api-testing/basics.md) — API testing setup and commands
 - [AI providers](../basics/providers.md) — provider setup examples
 - [Decisions](../web-testing/decisions.md) — the optional decision model and its fallbacks
+- [Browser engines](../web-testing/engines.md) — Playwright, Moli and the engine probe
 - [Agents](../web-testing/agents.md) — agent descriptions and workflows
 - [Agent hooks](../web-testing/hooks.md) — custom code before and after an agent runs
 - [Researcher agent](../web-testing/researcher.md) — Researcher configuration and usage
