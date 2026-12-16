@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { Chief } from '../../boat/api-tester/src/ai/chief.ts';
 import { Curler } from '../../boat/api-tester/src/ai/curler.ts';
+import { SampleRequests } from '../../boat/api-tester/src/sample-request.ts';
 import { Test } from '../../src/test-plan.ts';
 
 describe('API data protection prompts', () => {
@@ -33,7 +34,7 @@ describe('API data protection prompts', () => {
 
 describe('API focus and sample requests', () => {
   const focus = 'suite_id';
-  const sampleRequests = [{ method: 'PUT', path: '/testruns/{id}', body: { suite_id: 'abc-123' } }];
+  const sampleRequests = new SampleRequests([{ method: 'PUT', path: '/testruns/{id}', body: { suite_id: 'abc-123' } }]);
   const test = new Test('Update the suite of a run', 'critical', ['Response status is 200'], '/testruns/{id}', ['PUT /testruns/{id}']);
 
   it('narrows Chief to the focus and plans around the supplied requests', () => {

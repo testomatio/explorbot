@@ -9,7 +9,7 @@ import { type Test, TestResult } from '../../../../src/test-plan.ts';
 import { createDebug, tag } from '../../../../src/utils/logger.ts';
 import { loop } from '../../../../src/utils/loop.ts';
 import type { ApiClient } from '../api-client.ts';
-import { type SampleRequest, renderSampleRequests } from '../sample-request.ts';
+import { type SampleRequests } from '../sample-request.ts';
 import { createCurlerTools } from './curler-tools.ts';
 
 const debugLog = createDebug('explorbot:curler');
@@ -271,7 +271,7 @@ export class Curler {
 
         <sample_requests>
         Requests the user supplied for this API:
-        ${renderSampleRequests(opts.sampleRequests)}
+        ${opts.sampleRequests.render()}
         </sample_requests>
       `;
     }
@@ -386,7 +386,7 @@ interface CurlerTestOptions {
   searchSpec?: (query: string) => string;
   hasSpec?: boolean;
   focus?: string;
-  sampleRequests?: SampleRequest[];
+  sampleRequests?: SampleRequests;
 }
 
 export type { CurlerTestOptions };

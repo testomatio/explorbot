@@ -11,7 +11,7 @@ import { RulesLoader } from '../../../../src/utils/rules-loader.ts';
 import { isSecretName, registerSecret } from '../../../../src/utils/secrets.ts';
 import type { ApiClient } from '../api-client.ts';
 import type { ApibotConfig } from '../config.ts';
-import { type SampleRequest, renderSampleRequests } from '../sample-request.ts';
+import { type SampleRequests } from '../sample-request.ts';
 import { getActiveStyle, getStyles } from './chief/styles.ts';
 
 const debugLog = createDebug('explorbot:chief');
@@ -67,7 +67,7 @@ export class Chief extends ChiefBase {
     this.knowledgeTracker = knowledgeTracker;
   }
 
-  async plan(endpoint: string, opts?: { style?: string; specDefinition?: string; hasSpec?: boolean; focus?: string; sampleRequests?: SampleRequest[]; maxTests?: number }): Promise<Plan> {
+  async plan(endpoint: string, opts?: { style?: string; specDefinition?: string; hasSpec?: boolean; focus?: string; sampleRequests?: SampleRequests; maxTests?: number }): Promise<Plan> {
     tag('info').log(`Planning API tests for ${endpoint}`);
     if (opts?.style) tag('info').log(`Planning style: ${opts.style}`);
     if (opts?.focus) tag('step').log(`Focusing on ${opts.focus}`);
@@ -299,7 +299,7 @@ export class Chief extends ChiefBase {
     return `Methods the endpoint announces (OPTIONS, Allow header): ${allow}`;
   }
 
-  private buildConversation(endpoint: string, style?: string, sampleData?: string, opts: { hasSpec?: boolean; focus?: string; sampleRequests?: SampleRequest[] } = {}, maxTasks = this.MAX_TASKS): Conversation {
+  private buildConversation(endpoint: string, style?: string, sampleData?: string, opts: { hasSpec?: boolean; focus?: string; sampleRequests?: SampleRequests } = {}, maxTasks = this.MAX_TASKS): Conversation {
     const model = this.provider.getAgenticModel('chief');
     const conversation = new Conversation([], model);
 
@@ -355,7 +355,7 @@ export class Chief extends ChiefBase {
       conversation.addUserText(dedent`
         <sample_requests>
         Requests the user supplied for this API:
-        ${renderSampleRequests(opts.sampleRequests)}
+        ${opts.sampleRequests.render()}
         </sample_requests>
       `);
     }

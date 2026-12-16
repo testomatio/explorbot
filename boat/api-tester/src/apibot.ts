@@ -11,7 +11,7 @@ import { Chief } from './ai/chief.ts';
 import { Curler, type CurlerTestOptions } from './ai/curler.ts';
 import { ApiClient } from './api-client.ts';
 import { type ApibotConfig, ApibotConfigParser, type ApibotRunOptions } from './config.ts';
-import { type SampleRequest, parseBodyInput } from './sample-request.ts';
+import { SampleRequests } from './sample-request.ts';
 
 export class ApiBot {
   private configParser: ApibotConfigParser;
@@ -25,7 +25,7 @@ export class ApiBot {
   private knowledgeTracker!: KnowledgeTracker;
   private options: ApibotOptions;
   private apiSpec?: any;
-  private sampleRequests: SampleRequest[] = [];
+  private sampleRequests = new SampleRequests([]);
 
   constructor(options: ApibotOptions = {}) {
     this.options = options;
@@ -60,10 +60,8 @@ export class ApiBot {
       tag('info').log('No OpenAPI spec: learning the endpoint from its responses');
     }
 
-    this.sampleRequests = parseBodyInput(this.options.body).map((request) => {
-      if (!request.path) return request;
-      return { ...request, path: this.configParser.resolveEndpointPath(request.path) };
-    });
+    this.sampleRequests = SampleRequests.parse(this.options.body);
+    this.sampleRequests.rebase((endpoint) => this.configParser.resolveEndpointPath(endpoint));
 
     await this.healthCheck();
   }
