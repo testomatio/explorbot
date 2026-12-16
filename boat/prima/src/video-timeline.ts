@@ -10,6 +10,7 @@ export const TIMELINE_FILE = 'timeline.json';
 export const OVERLAY_KINDS = ['console-errors', 'console-logs', 'network', 'network-errors'];
 
 const STEP_TAIL_SECONDS = 1.5;
+const LEAD_SECONDS = 1;
 const OVERLAY_LINES = 5;
 const OVERLAY_LINE_CAP = 110;
 
@@ -34,6 +35,18 @@ export class VideoTimeline implements LogDestination {
   save(dir: string): void {
     this.active = false;
     writeFileSync(path.join(dir, TIMELINE_FILE), JSON.stringify({ steps: this.steps }, null, 2), 'utf-8');
+  }
+
+  idleStart(): number {
+    if (!this.steps.length) return 0;
+    return Math.max(0, this.steps[0].start - LEAD_SECONDS);
+  }
+
+  shift(seconds: number): void {
+    for (const step of this.steps) {
+      step.start = Math.max(0, step.start - seconds);
+      step.end = Math.max(0, step.end - seconds);
+    }
   }
 
   isEnabled(): boolean {
