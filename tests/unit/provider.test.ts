@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import type { ModelMessage } from 'ai';
 import { APICallError, tool } from 'ai';
 import { MockLanguageModelV3 } from 'ai/test';
@@ -7,6 +7,7 @@ import { AiError, Provider } from '../../src/ai/provider.js';
 import { ConfigParser } from '../../src/config.js';
 import type { AIConfig } from '../../src/config.js';
 import { executionController } from '../../src/execution-controller.js';
+import { Observability } from '../../src/observability.ts';
 import { Stats } from '../../src/stats.js';
 import { MockAIProvider } from '../mocks/ai-provider.mock.js';
 
@@ -941,6 +942,42 @@ describe('Provider', () => {
       expect(response.text).toBe('recovered');
       expect(JSON.stringify(prompts[2])).toContain('c1');
       expect(response.responseMessages.filter((m: any) => m.role === 'tool')).toHaveLength(1);
+    });
+  });
+
+  describe('score', () => {
+    let fetchSpy: ReturnType<typeof spyOn>;
+    let spanSpy: ReturnType<typeof spyOn>;
+
+    beforeEach(() => {
+      fetchSpy = spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"id":"s1"}'));
+      spanSpy = spyOn(Observability, 'getSpan').mockReturnValue({ spanContext: () => ({ traceId: 'trace-1' }) } as any);
+      aiConfig.langfuse = { enabled: true, publicKey: 'pk', secretKey: 'sk', baseUrl: 'http://langfuse.test' };
+    });
+
+    afterEach(() => {
+      fetchSpy.mockRestore();
+      spanSpy.mockRestore();
+    });
+
+    it('attaches a categorical score to the trace being recorded', async () => {
+      (provider as any).telemetryEnabled = true;
+      await provider.score('test_result', 'passed', 'all good');
+      const [url, init] = fetchSpy.mock.calls[0];
+      expect(url).toBe('http://langfuse.test/api/public/scores');
+      expect(init.headers.Authorization).toBe(`Basic ${btoa('pk:sk')}`);
+      expect(JSON.parse(init.body)).toEqual({ traceId: 'trace-1', name: 'test_result', value: 'passed', comment: 'all good', dataType: 'CATEGORICAL' });
+    });
+
+    it('sends nothing when tracing is off', async () => {
+      await provider.score('test_result', 'passed');
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('does not fail the run when Langfuse is unreachable', async () => {
+      (provider as any).telemetryEnabled = true;
+      fetchSpy.mockRejectedValue(new Error('offline'));
+      await provider.score('test_result', 'failed');
     });
   });
 

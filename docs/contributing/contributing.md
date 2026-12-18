@@ -79,7 +79,7 @@ See `CLAUDE.md` for the full guidelines.
 
 ## Testing
 
-Run `bun run format`, `bun run lint`, `bun run test:unit`, and `bun run test:node` before you submit a PR — all checks must pass. See the [testing guide](testing.md) for details, [AI integration tests](ai-integration-tests.md) for mocked-LLM agent tests, and [regression tests](regression-tests.md) for the real-AI end-to-end harness.
+Run `bun run format`, `bun run lint`, `bun run test:unit`, and `bun run test:node` before you submit a PR — all checks must pass. See the [testing guide](testing.md) for details, [AI integration tests](ai-integration-tests.md) for mocked-LLM agent tests, [regression tests](regression-tests.md) for the real-AI end-to-end harness, and [evals](evals.md) for measuring agent quality.
 
 ## Using Claude Code
 
