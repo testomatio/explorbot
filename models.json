@@ -1,7 +1,7 @@
 {
   "openrouter": {
-    "model": "meta/muse-ember",
-    "visionModel": "meta/muse-ember",
+    "model": "meta/muse-ember-1.1",
+    "visionModel": "meta/muse-ember-1.1",
     "agenticModel": "anthropic/claude-haiku-5.5",
     "decisionModel": "~typesafe/jev-latest",
     "toolChoice": "auto"
