@@ -236,39 +236,7 @@ Langfuse tracks token usage per call. Use it to:
 
 ## Evals
 
-A trace shows what happened in one run. An eval turns many runs into a number you can compare between models, prompts and releases. Explorbot feeds Langfuse two things for that.
-
-### Test verdicts as scores
-
-Every finished test attaches a `test_result` score (`passed`, `failed` or `skipped`) to its `test: <scenario>` trace, with the test summary as the comment. The trace output holds the result, the summary and the notes, so the verdict is readable without opening the spans.
-
-In Langfuse, filter traces by score, or chart `test_result` over time on a dashboard. Set `LANGFUSE_RELEASE` to slice the pass rate by build:
-
-```bash
-LANGFUSE_RELEASE=$(git rev-parse --short HEAD) explorbot explore /issues
-```
-
-### Reviewing verdicts
-
-A pass rate only means something if the verdicts are right. The `Test verdicts` annotation queue collects a human label per trace under the `verdict_review` score:
-
-| Label | Meaning |
-|-------|---------|
-| `correct` | The verdict matches what happened in the app |
-| `false_pass` | Reported passed, but the expected outcome was not reached or not checked |
-| `false_fail` | Reported failed, but the app behaved correctly and Explorbot failed to operate or read it |
-| `unclear` | The trace does not hold enough evidence to tell |
-
-Label a test from the terminal by its session name, which Explorbot prints when the test starts:
-
-```bash
-bunosh score BaseUgly76 correct
-bunosh score BaseUgly76 false_pass "the item was never saved"
-```
-
-Running it again for the same session replaces the earlier label.
-
-Or add traces to the queue from the trace list (select rows, **Actions → Add to queue**), then work through them under **Annotation Queues**. The share of `false_pass` and `false_fail` among reviewed traces is the verdict error rate. Reviewed traces are also the source for a Langfuse dataset: a set of cases with a known right answer to replay after a prompt or model change.
+Every finished test attaches a `test_result` score to its `test: <scenario>` trace, and the trace output holds the result, the summary and the notes. See [Evals](evals.md) for how to set up verdict review in Langfuse and label results.
 
 ## Self-Hosting Langfuse
 
