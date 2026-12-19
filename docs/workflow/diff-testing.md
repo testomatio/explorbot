@@ -164,12 +164,11 @@ jobs:
         with:
           name: explorbot
           path: |
-            output/odysseus/
             output/plans/
             output/reports/
 ```
 
-Upload `output/odysseus/` with the reports: the digest shows what Explorbot thought the change was, which is the first thing to check when a test looks off. The rest of a CI setup (login, sessions, caching, budgets) is the same as for exploration, see [Continuous Integration](./ci.md).
+The rest of a CI setup (login, sessions, caching, budgets) is the same as for exploration, see [Continuous Integration](./ci.md).
 
 ## What is sent to the AI provider
 
