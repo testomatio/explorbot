@@ -53,6 +53,8 @@ export class Planner extends PlannerBase implements Agent {
   researcher: Researcher;
   private fisherman: Fisherman | null = null;
   private scout: Scout | null = null;
+  private codeChanges = '';
+  private targetPages = '';
 
   constructor(deps: AgentDeps, researcher: Researcher) {
     super();
@@ -69,6 +71,14 @@ export class Planner extends PlannerBase implements Agent {
 
   setScout(scout: Scout): void {
     this.scout = scout;
+  }
+
+  setCodeChanges(changes: string): void {
+    this.codeChanges = changes;
+  }
+
+  setTargetPages(pages: string): void {
+    this.targetPages = pages;
   }
 
   private get sectionOrder(): string[] {
@@ -448,16 +458,22 @@ export class Planner extends PlannerBase implements Agent {
       </rules>
     `;
 
-    conversation.addUserText(planningPrompt);
+    const fromChanges = this.isPlanningChanges();
+    if (fromChanges) conversation.addUserText(this.getChangesTask());
+    if (!fromChanges) conversation.addUserText(planningPrompt);
     conversation.addUserText(this.getTasksMessage());
 
-    const [plannerResearch, docs] = await Promise.all([this.collectResearch(state), this.collectDocs(state, feature)]);
+    let plannerResearch = '';
+    let docs = '';
+    if (!fromChanges) [plannerResearch, docs] = await Promise.all([this.collectResearch(state), this.collectDocs(state, feature)]);
+    if (fromChanges) tag('info').log('Planning from the change digest, page research skipped');
 
     const hasFocusedOverlay = hasFocusedSection(plannerResearch);
     const focusNote = hasFocusedOverlay ? "IMPORTANT: One section is marked as **Focused** — this is the user's current focus area. Concentrate testing on the Focused section FIRST — test all interactions inside it before planning tests for the rest of the page." : '';
     const featureFilter = feature ? `FOCUS FILTER: Only propose scenarios using elements relevant to "${feature}". Ignore all other elements.` : '';
 
-    conversation.addUserText(dedent`
+    if (plannerResearch) {
+      conversation.addUserText(dedent`
       <page_research>
       The following research describes ALL interactive elements on the page, organized by sections.
       Each numbered section and each Extended Research subsection represents a testable feature area.
@@ -468,6 +484,7 @@ export class Planner extends PlannerBase implements Agent {
       ${plannerResearch}
       </page_research>
     `);
+    }
 
     const applicationContext = this.knowledgeTracker.renderApplicationSpec(state);
     if (applicationContext) {
@@ -489,6 +506,40 @@ export class Planner extends PlannerBase implements Agent {
       `);
       const words = docs.split(/\s+/).filter(Boolean).length;
       tag('info').log(`Added spec to planning (${words} words)`);
+    }
+
+    if (this.codeChanges) {
+      conversation.addUserText(dedent`
+        <code_changes>
+        The branch under review changed the behaviour below. It was read from the source code, and it is the whole scope of this plan.
+
+        ${this.codeChanges}
+
+        - Every scenario exercises cases listed under Cases. Cases that share their setup go into one scenario; a case gets its own scenario when its outcome needs a separate run.
+        - Cases that create, change or remove data come first, then input variations, then failures.
+        - A scenario opens with steps that establish what Requires states, then follows Steps, then performs the action of its case. Address parameters listed under a route are part of the address the scenario opens.
+        - A requirement that cannot be established ends the scenario there: it is written as a step whose failure stops the test, never skipped or worked around.
+        - Expected outcomes are the outcomes of the cases. Quote messages and values only where the changes quote them.
+        - Plan nothing the changes do not describe. Other features of the page are out of scope.
+        - Where the application spec disagrees with these changes, the changes are newer: the spec describes the application before them.
+        </code_changes>
+      `);
+      tag('info').log('Added code changes to planning');
+    }
+
+    if (this.targetPages) {
+      conversation.addUserText(dedent`
+        <target_pages>
+        These pages are affected by code changes under review, but they could not be opened directly from here.
+        Each entry names the page pattern, what changed there and how the code says a user gets in.
+
+        ${this.targetPages}
+
+        Write scenarios whose steps start on the current page and enter the target page the way a user would — follow links, open records, or complete the flow that creates what the page needs — then exercise the change.
+        Reaching the target page is part of each such scenario. Its expected outcomes verify the changed behaviour, not only the arrival.
+        </target_pages>
+      `);
+      tag('info').log('Added unreached target pages to planning');
     }
 
     let activeRegion = '';
@@ -660,14 +711,39 @@ export class Planner extends PlannerBase implements Agent {
     return conversation;
   }
 
+  private isPlanningChanges(): boolean {
+    return !!(this.codeChanges || this.targetPages);
+  }
+
+  private getChangesTask(): string {
+    return dedent`
+      <task>
+      Plan tests for the code changes under review: create ${this.MIN_TASKS}-${this.MAX_TASKS} scenarios from <code_changes> and <target_pages>.
+      The page was not researched. Name controls by the visible names and purpose the changes give them; the tester finds them on the page at run time.
+      For each scenario provide specific steps and expected outcomes.
+      Every expected outcome must be verifiable through the web interface.
+      You can't test emails, database, SMS, or any external services.
+      ${dataProtectionRules}
+      ${fileUploadRule}
+      </task>
+    `;
+  }
+
+  private getOrderRule(): string {
+    if (this.isPlanningChanges()) return 'Propose tests in the order the changes list their capabilities and cases.';
+    return dedent`
+      Propose tests following research section order: ${this.sectionOrder.join(', ')}
+         Cover sections in this order — first propose tests for elements from earlier sections, then later ones.
+         Extended Research sections come after the main sections.
+    `;
+  }
+
   private getTasksMessage(): string {
     return dedent`
     <task>
       Provide testing scenarios with the following requirements:
       1. Create a short, descriptive plan name that summarizes what will be tested (e.g., "User Authentication Testing", "Product Catalog Navigation", "Form Validation Tests")
-      2. Propose tests following research section order: ${this.sectionOrder.join(', ')}
-         Cover sections in this order — first propose tests for elements from earlier sections, then later ones.
-         Extended Research sections come after the main sections.
+      2. ${this.getOrderRule()}
       3. Focus on interactive elements of the page. Skip navigation links that lead away from current page.
       4. Focus on tests relevant to this page and achievable from UI.
       5. For each task, provide BOTH steps and expected outcomes as separate lists:

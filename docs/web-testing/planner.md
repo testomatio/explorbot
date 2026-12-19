@@ -59,6 +59,12 @@ ai: {
 
 With the [Scout agent](../reference/configuration.md#scout-agent) enabled, the Planner also receives a `<docs_context>` block — capabilities, states and transitions retrieved from collected documentation that are relevant to the current page and focus. `docsWeight` steers the mix: at `70` roughly seven of ten scenarios exercise documented behavior and three explore what the documentation does not cover. Set it to `100` for documentation-only planning, or lower it to lean on the Planner's own reading of the page. Pages whose documentation is already injected as `<application_spec>` are not repeated in `<docs_context>`.
 
+## Planning from code changes
+
+`explorbot plan --diff [base]` puts the Planner on the pages a branch changed. The Odysseus agent reads the diff and the repository and writes a change digest; each route in it is opened in the browser, and the reached page is planned from a `<code_changes>` block holding the digest summary and the sections that led there. Page research is skipped: every scenario covers cases the digest lists, opens by establishing what the section requires, and names controls the way the digest does, leaving the tester to find them at run time. Where the application spec and the changes disagree, the changes win. Routes that could not be opened are passed to the start-page plan as `<target_pages>`, so the scenarios enter those pages themselves. `explore --diff` puts the digest's routes first in the `--prefer` list instead.
+
+Plan files are named after the diff: `diff-<base>-<commit>.md`, with `-dirty` when the working tree has uncommitted changes — for example `diff-origin-main-3f9c2ab.md` — next to the URL-based names (`users_new.md`, `users_new_<focus>.md`) of ordinary plans. The text before the first `<!-- suite -->` is the plan description: the digest summary, the path of the digest file and the route check. The digest itself stays in its own file. It is kept when the plan is saved again, and the session report reads it to list what was not covered. See [Testing code changes](../workflow/diff-testing.md) and [plan --diff](../reference/commands.md#plan---diff).
+
 ## Planning Styles
 
 A style is a testing approach that shapes which tests the Planner creates. Styles cycle on each planning iteration, so repeated runs produce different kinds of tests. See [Planning Styles](../workflow/planning-styles.md) for how cycling works, custom style files, and `extract-rules`.

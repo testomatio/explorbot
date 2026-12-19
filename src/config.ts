@@ -178,6 +178,7 @@ interface AgentsConfig {
   historian?: HistorianAgentConfig;
   fisherman?: AgentConfig;
   scout?: ScoutAgentConfig;
+  odysseus?: AgentConfig;
   chief?: AgentConfig;
   curler?: AgentConfig;
   rerunner?: RerunnerAgentConfig;
@@ -384,6 +385,7 @@ export class ConfigParser {
     path?: string;
     baseUrl?: string;
     from?: string;
+    urlOptional?: boolean;
   }): Promise<ExplorbotConfig> {
     const target = options?.baseUrl || options?.from || null;
     if (this.config && !options?.config && !options?.path && this.runtimeTarget === target) {
@@ -433,8 +435,10 @@ export class ConfigParser {
             tag('warning').log(`--base-url ${baseOrigin} selects the site for this run — EXPLORBOT_URL ${envOrigin} is ignored`);
           }
         }
-        const outputRoot = resolveOutputRoot(options?.baseUrl || process.env.EXPLORBOT_URL || envUrl);
-        loadedConfig = await this.buildEnvConfig(envUrl, outputRoot);
+        const siteUrl = options?.baseUrl || process.env.EXPLORBOT_URL || envUrl;
+        let outputRoot = process.cwd();
+        if (siteUrl || !options?.urlOptional || process.env.EXPLORBOT_OUTPUT) outputRoot = resolveOutputRoot(siteUrl);
+        loadedConfig = await this.buildEnvConfig(envUrl, outputRoot, options?.urlOptional);
         if (!this.runBase && URL.canParse(process.env.EXPLORBOT_URL || '')) this.runBase = parseRunBase(process.env.EXPLORBOT_URL);
         sourcePath = join(outputRoot, 'explorbot.config.js');
 
@@ -663,7 +667,7 @@ export class ConfigParser {
     config.ai.decisionModel = { ...config.ai.decisionModel, provider: spec.slice(0, separator), model: spec.slice(separator + 1) };
   }
 
-  private async buildEnvConfig(baseUrl: string | undefined, outputRoot: string): Promise<ExplorbotConfig> {
+  private async buildEnvConfig(baseUrl: string | undefined, outputRoot: string, urlOptional = false): Promise<ExplorbotConfig> {
     const modelSpec = process.env.EXPLORBOT_AI_MODEL;
     let provider = process.env.EXPLORBOT_AI_PROVIDER;
     if (!provider && !modelSpec) provider = providerWithKey();
@@ -674,12 +678,12 @@ export class ConfigParser {
       throw new Error('EXPLORBOT_AI_MODEL needs a provider — set EXPLORBOT_AI_PROVIDER, or write it as "provider/model-id"');
     }
 
-    const url = process.env.EXPLORBOT_URL || baseUrl;
-    if (!url) {
+    const url = process.env.EXPLORBOT_URL || baseUrl || '';
+    if (!url && !urlOptional) {
       throw new Error('No URL to explore. Set EXPLORBOT_URL or pass a URL to the command');
     }
 
-    materializeKnowledge(outputRoot);
+    if (url) materializeKnowledge(outputRoot);
 
     let model: any;
     if (provider && modelSpec) model = await createModel(provider, modelSpec);

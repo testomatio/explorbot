@@ -55,6 +55,7 @@
         { "title": "Knowledge", "file": "workflow/knowledge.md", "description": "Teach Explorbot about your app" },
         { "title": "Application Specs", "file": "workflow/application-spec.md", "description": "Reuse versioned application documentation" },
         { "title": "Test plans", "file": "workflow/test-plans.md", "description": "The plan file format and how plans are reused" },
+        { "title": "Testing code changes", "file": "workflow/diff-testing.md", "description": "Plan and test what a branch changed, for PR previews" },
         { "title": "Planning styles", "file": "workflow/planning-styles.md", "description": "Normal, curious, psycho, and your own" },
         { "title": "Reporting", "file": "workflow/reporting.md", "description": "Local reports and Testomat.io" },
         { "title": "Continuous integration", "file": "workflow/ci.md", "description": "Scheduled runs with cached experience on any CI" },

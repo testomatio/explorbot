@@ -580,4 +580,33 @@ describe('Planner with aimock', () => {
 
     expect(plan.tests.every((t) => t.explicitTools.length === 0)).toBe(true);
   });
+
+  it('plans from code changes instead of page research when they are set', async () => {
+    await planner.plan();
+    const plain =
+      mock
+        .getRequests()
+        .map(extractPromptText)
+        .find((text) => text.includes('<page_research>')) || '';
+    expect(plain).not.toContain('<code_changes>');
+    expect(plain).not.toContain('<target_pages>');
+
+    clearPlanRegistry();
+    mock.clearRequests();
+    planner = new Planner({ ...createMockDeps(), ai: provider } as any, { research: async () => taskBoardUiMap } as any);
+    planner.setCodeChanges('Task titles are limited now.\n\n## Task title length limit\n\n<!-- target: web -->\n\n### Cases\n\n- title of 81 characters → rejected');
+    planner.setTargetPages('### /tasks/*/edit\n\nThe edit form rejects titles longer than 80 characters.');
+    await planner.plan();
+
+    const prompt =
+      mock
+        .getRequests()
+        .map(extractPromptText)
+        .find((text) => text.includes('<code_changes>')) || '';
+    expect(prompt).not.toContain('<page_research>');
+    expect(prompt).toContain('The page was not researched');
+    expect(prompt).toContain('title of 81 characters');
+    expect(prompt).toContain('<target_pages>');
+    expect(prompt).toContain('/tasks/*/edit');
+  });
 });

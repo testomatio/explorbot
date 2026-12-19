@@ -37,15 +37,17 @@ export function readCaptainFile(projectRoot: string | null, input: ReadCaptainFi
     return { success: false, message: `Not a file: ${input.path}` };
   }
 
-  const maxChars = normalizeMaxChars(input.maxChars);
-  const fullContent = readFileSync(resolved, 'utf8');
-  const content = selectContent(fullContent, input);
   return {
     success: true,
     path: relative(projectRoot || process.cwd(), resolved),
-    truncated: content.length > maxChars,
-    content: content.slice(0, maxChars),
+    ...sliceFileContent(readFileSync(resolved, 'utf8'), input),
   };
+}
+
+export function sliceFileContent(fullContent: string, input: ReadCaptainFileInput): { truncated: boolean; content: string } {
+  const maxChars = normalizeMaxChars(input.maxChars);
+  const content = selectContent(fullContent, input);
+  return { truncated: content.length > maxChars, content: content.slice(0, maxChars) };
 }
 
 function collectArtifacts(outputDir: string, targetDir: string, artifacts: Array<{ path: string; size: number; modifiedAt: string; timestamp: number }>): void {

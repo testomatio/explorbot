@@ -111,11 +111,11 @@ Shared invariant: matching in the data tier is **structural, never semantic**. I
 
 One verb each; a responsibility that can't be phrased as the verb doesn't belong there:
 
-- Researcher **describes**, Navigator **moves**, Planner **proposes**, Pilot **guides**, Tester **executes**, Driller **drills**, Historian **records sessions**, Analyst **reports**, ExperienceCompactor **compacts**, Quartermaster **audits** (a11y during tests, UX of one page area for `prima ux`), Scout **scouts** (retrieves documentation for planning), Captain **commands**
+- Researcher **describes**, Navigator **moves**, Planner **proposes**, Pilot **guides**, Tester **executes**, Driller **drills**, Historian **records sessions**, Analyst **reports**, ExperienceCompactor **compacts**, Quartermaster **audits** (a11y during tests, UX of one page area for `prima ux`), Scout **scouts** (retrieves documentation for planning), Odysseus **charts** (reads a diff and the repository, reports which user-facing behaviour changed and on which routes), Captain **commands**
 
 Negative contract (all agents):
 
-- May persist artifacts to disk, but must not **expose filesystem operations as AI tools** — `readFile`/`writeFile`/`bash` tools belong to Captain alone (Scout shares Captain's `bash` + `readFile` over an in-memory copy of the docs corpus — nothing outside the corpus is reachable)
+- May persist artifacts to disk, but must not **expose filesystem operations as AI tools** — `readFile`/`writeFile`/`bash` tools belong to Captain alone (Scout shares Captain's `bash` + `readFile` over an in-memory copy of the docs corpus — nothing outside the corpus is reachable; Odysseus shares Captain's `bash` + `readFile` over a read-only copy of the repository under review — `/repo`, `/diff`, `/spec`; both build it through `src/ai/sandbox.ts`)
 - Must not instantiate CodeceptJS/Playwright — all browser interaction through Explorer/Action
 - Must not read config/env — dependencies arrive via `createAgent`
 
@@ -127,7 +127,7 @@ Full page HTML bodies are expensive and noisy — only agents whose verb require
 |---|---|---|
 | Standing full HTML | Researcher, Driller | `<page_html>` / `combinedHtml()` in every context injection |
 | HTML on retry | Navigator | ARIA snapshot first; `<page_html>` added once after the first batch of solutions fails |
-| No HTML | Planner, Captain, Historian, Analyst, ExperienceCompactor, Quartermaster, Scout | ARIA snapshots, UI maps, research summaries; node snippets ≤100 chars allowed |
+| No HTML | Planner, Captain, Historian, Analyst, ExperienceCompactor, Quartermaster, Scout, Odysseus | ARIA snapshots, UI maps, research summaries; node snippets ≤100 chars allowed |
 
 Do not add HTML access to a new agent. If an agent seems to need raw HTML, the real fix is a better derivative (UI map, focused snippet, research note) produced by Researcher — not widening this table.
 
@@ -141,7 +141,7 @@ All persisted formats share one rule: **envelope keys (YAML frontmatter, HTML co
 |---|---|---|---|
 | Knowledge | `knowledge/*.md`, KnowledgeTracker | `url`/`path`, `endpoint`, `wait`, `waitForElement`, `noExperienceReading/Writing` — `url`/`path` scopes to pages, `endpoint` to API endpoints, neither to both | Free prose facts |
 | Experience | `experience/<stateHash>.md`, ExperienceTracker | sparse frontmatter: `url`, `title`, optional `region` (the open region's name, the same identity the state hash forks on) and `root` (its scoping selector) — a scoped record loads only while that region is open | `## FLOW:` / `## ACTION:` h2 blocks; bullets + ```js``` + `Solution:` line; h3 forbidden under blocks; each block carries `<!-- added: <iso> -->` and, once used, `<!-- used: <iso> -->` under its heading |
-| Test plan | `output/plans/*.md`, test-plan-markdown.ts | `<!-- test ... -->` comment: `priority`, `style`; scenario heading, `url:` line, bullets as steps | Notes/results appended by runner |
+| Test plan | `output/plans/*.md`, test-plan-markdown.ts | `<!-- test ... -->` comment: `priority`, `style`; scenario heading, `url:` line, bullets as steps | Notes/results appended by runner; optional plan description (free markdown before the first `<!-- suite -->`, no `#` headings, no suite/test comments) round-tripped as `Plan.description` — prose for readers, no code branches on it |
 
 These are **data formats**: written and read back inside the runtime loop (knowledge/experience steer every run; plans are consumed by the runner and rerun).
 
@@ -149,7 +149,7 @@ These are **data formats**: written and read back inside the runtime loop (knowl
 
 | Artifact | Location & owner | Format |
 |---|---|---|
-| Session report | `output/reports/<mode>-<name>.md`, session-analyst.ts | fixed h2 sections: Coverage / What works / Defects / UX issues / Execution Issues, then a code-built `## States` mermaid flowchart |
+| Session report | `output/reports/<mode>-<name>.md`, session-analyst.ts | fixed h2 sections: Coverage / What works / Defects / UX issues / Execution Issues, then a code-built `## States` mermaid flowchart; Coverage gains a `Not covered:` line from the `<plan_context>` (plan descriptions) of the executed tests |
 | Generated tests | `output/tests/*.js`, historian | runnable CodeceptJS only — rerun consumes it as a new run's input, not as internal state |
 | Screenshots / screencast | `output/…`, action.ts / historian | PNG / video files |
 
@@ -253,6 +253,7 @@ ExplorBot (DI Container)
             ├── Analyst — end-of-session report (markdown)
             ├── ExperienceCompactor
             ├── Scout (optional) - retrieve documentation for the Planner
+            ├── Odysseus - chart a diff into a change digest (diff / --diff)
             └── Quartermaster (optional)
 ```
 
@@ -404,6 +405,7 @@ All agents implement the `Agent` interface. Task-executing agents (Tester, Capta
 - Historian — save test sessions, generate code, report to Testomatio
 - Analyst — end-of-session markdown report; clusters defects/UX/execution issues, writes `output/reports/<mode>-<sessionName>.md`, sets the Testomatio run description
 - ExperienceCompactor — compress experience files
+- Odysseus — reads the git diff (`src/utils/git-diff.ts`) and the repository in a read-only sandbox, writes the change digest (`output/odysseus/<base>-<commit>[-dirty].md`, grammar in `src/utils/change-digest.ts`: `<!-- target: web|api -->` comment + `### Routes` items, read through mdq); `DiffPlanCommand` verifies each route in the browser and plans it with `<code_changes>` / `<target_pages>`
 - Quartermaster — a11y testing (optional), UX audit of one focus area across breakpoints (`prima ux`; rules in `rules/quartermaster/ux/`)
 
 \* injected via setter

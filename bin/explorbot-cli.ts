@@ -11,7 +11,7 @@ import { createDocsCommands } from '../boat/doc-collector/src/cli.ts';
 import { createPrimaCommands } from '../boat/prima/src/cli.ts';
 import { flushTelemetry } from '../src/ai/provider.js';
 import { HelpJsonCommand } from '../src/commands/help-json-command.js';
-import { authOption, decisionModelOption, knowledgeOption, reporterOption, wsOption } from '../src/commands/options/index.js';
+import { authOption, decisionModelOption, diffOption, knowledgeOption, repoOption, reporterOption, wsOption } from '../src/commands/options/index.js';
 import { PlanCommand } from '../src/commands/plan-command.js';
 import { RecommendedModelsCommand } from '../src/commands/recommended-models-command.js';
 import { App } from '../src/components/App.js';
@@ -22,6 +22,7 @@ import { remote } from '../src/remote.js';
 import { Stats } from '../src/stats.js';
 import { Plan } from '../src/test-plan.js';
 import { getCliName } from '../src/utils/cli-name.ts';
+import { diffRequest } from '../src/utils/git-diff.js';
 import { isVerboseMode, log, setPreserveConsoleLogs, setQuietMode, tag } from '../src/utils/logger.js';
 import { jsonToTable } from '../src/utils/markdown-parser.js';
 import { parseMarkdownToTerminal } from '../src/utils/markdown-terminal.js';
@@ -65,7 +66,7 @@ program
     },
   });
 
-const globalOptions = [knowledgeOption, authOption, decisionModelOption, reporterOption, wsOption];
+const globalOptions = [knowledgeOption, authOption, decisionModelOption, reporterOption, wsOption, diffOption, repoOption];
 for (const option of globalOptions) option.register(program);
 const isGlobalOption = (flags: string) => globalOptions.some((option) => option.flags === flags);
 
@@ -309,19 +310,24 @@ addCommonOptions(program.command('research <url>').description('Research a page 
   }
 );
 
-addCommonOptions(program.command('plan <path>').description('Write a test plan for a page'))
+addCommonOptions(program.command('plan [path]').description('Write a test plan for a page, or with --diff for the code changes of the current branch'))
   .option('-a, --append', 'Add tests to existing plan file')
   .option('--style <style>', 'Planning style: normal, curious, psycho')
   .option('--focus <feature>', 'Focus area for test planning')
   .option('--tests <count>', 'Exact number of tests to generate')
   .option('--min-tests <count>', 'Minimum number of tests to generate')
   .option('--max-tests <count>', 'Maximum number of tests to generate')
+  .option('--max-pages <count>', 'With --diff: maximum number of changed pages to plan (default 8)')
   .action(async (planPath, options) => {
     try {
+      const isDiff = typeof diffRequest.source === 'string';
+      if (!planPath && !isDiff) throw new Error('Pass a page path to plan, or --diff to plan the code changes of the current branch');
       const explorBot = new ExplorBot(buildExplorBotOptions(planPath, options));
-      await explorBot.start();
-
-      await explorBot.visit(planPath);
+      await explorBot.startProviderOnly();
+      if (!isDiff) {
+        await explorBot.start();
+        await explorBot.visit(planPath);
+      }
 
       const args = ['--fresh'];
       if (options.append) args[0] = '--append';
@@ -330,6 +336,7 @@ addCommonOptions(program.command('plan <path>').description('Write a test plan f
       if (options.tests) args.push(`--tests ${options.tests}`);
       if (options.minTests) args.push(`--min-tests ${options.minTests}`);
       if (options.maxTests) args.push(`--max-tests ${options.maxTests}`);
+      if (options.maxPages) args.push(`--max-pages ${options.maxPages}`);
       await new PlanCommand(explorBot).execute(args.join(' '));
 
       await explorBot.stop();
@@ -340,50 +347,82 @@ addCommonOptions(program.command('plan <path>').description('Write a test plan f
     }
   });
 
-addCommonOptions(program.command('test <planfile> [index]').description('Run tests from a plan file; index: 1, 1,3, 1-5, *').option('--grep <pattern>', 'Run tests matching pattern').option('--from-plan <file>', 'Load plan file when the first argument is a test index')).action(
-  async (planfile, index, options) => {
-    try {
-      let planfileArg = planfile;
-      let indexArg = index;
-      if (options.fromPlan) {
-        planfileArg = options.fromPlan;
-        indexArg = planfile;
-      }
+addCommonOptions(program.command('diff [base]').description("Chart the code changes of the current branch against base (default: origin's default branch): print and save the change digest; starts no browser")).action(async (base, options) => {
+  try {
+    const explorBot = new ExplorBot({ ...buildExplorBotOptions(undefined, options), urlOptional: true });
+    await explorBot.startProviderOnly();
+    const { DiffCommand } = await import('../src/commands/diff-command.js');
+    await new DiffCommand(explorBot).execute(base || '');
+    await showStatsAndExit(0);
+  } catch (error) {
+    console.error('Failed:', error instanceof Error ? error.message : 'Unknown error');
+    await showStatsAndExit(1);
+  }
+});
 
-      const peeked = Plan.loadFromFile(planfileArg);
-
-      const explorBot = new ExplorBot(buildExplorBotOptions(peeked?.startUrl, options));
-      await explorBot.start();
-
-      const plan = explorBot.loadPlan(planfileArg);
-      const pending = plan.getPendingTests();
-      log(`Plan loaded: "${plan.title}" (${plan.tests.length} tests, ${pending.length} pending)`);
-
-      const startUrl = plan.startUrl;
-      if (!startUrl) {
-        throw new Error('No URL found in plan or tests. Cannot determine where to navigate.');
-      }
-
-      log(`Navigating to ${startUrl}`);
-      await explorBot.visit(startUrl);
-
-      let args = '*';
-      if (indexArg) args = indexArg;
-      else if (options.grep) args = options.grep;
-
+addCommonOptions(
+  program
+    .command('test [planfile] [index]')
+    .description('Run tests from a plan file; index: 1, 1,3, 1-5, *. With --diff: plan the code changes of the current branch, then run them')
+    .option('--grep <pattern>', 'Run tests matching pattern')
+    .option('--from-plan <file>', 'Load plan file when the first argument is a test index')
+    .option('--max-pages <count>', 'With --diff: maximum number of changed pages to plan (default 8)')
+).action(async (planfile, index, options) => {
+  try {
+    if (typeof diffRequest.source === 'string') {
+      const explorBot = new ExplorBot(buildExplorBotOptions(undefined, options));
+      await explorBot.startProviderOnly();
       const { TestCommand } = await import('../src/commands/test-command.js');
-      const cmd = new TestCommand(explorBot);
-      await cmd.execute(args);
-
+      const diffArgs = [planfile, index];
+      if (options.fromPlan) diffArgs.push('--from-plan', options.fromPlan);
+      if (options.maxPages) diffArgs.push('--max-pages', options.maxPages);
+      await new TestCommand(explorBot).execute(diffArgs.filter(Boolean).join(' '));
       await explorBot.printSessionAnalysis();
       await explorBot.stop();
       await showStatsAndExit(0);
-    } catch (error) {
-      console.error('Failed:', error instanceof Error ? error.message : 'Unknown error');
-      await showStatsAndExit(1);
     }
+    if (!planfile) throw new Error('Pass a plan file to run, or --diff to plan and run the code changes of the current branch');
+
+    let planfileArg = planfile;
+    let indexArg = index;
+    if (options.fromPlan) {
+      planfileArg = options.fromPlan;
+      indexArg = planfile;
+    }
+
+    const peeked = Plan.loadFromFile(planfileArg);
+
+    const explorBot = new ExplorBot(buildExplorBotOptions(peeked?.startUrl, options));
+    await explorBot.start();
+
+    const plan = explorBot.loadPlan(planfileArg);
+    const pending = plan.getPendingTests();
+    log(`Plan loaded: "${plan.title}" (${plan.tests.length} tests, ${pending.length} pending)`);
+
+    const startUrl = plan.startUrl;
+    if (!startUrl) {
+      throw new Error('No URL found in plan or tests. Cannot determine where to navigate.');
+    }
+
+    log(`Navigating to ${startUrl}`);
+    await explorBot.visit(startUrl);
+
+    let args = '*';
+    if (indexArg) args = indexArg;
+    else if (options.grep) args = options.grep;
+
+    const { TestCommand } = await import('../src/commands/test-command.js');
+    const cmd = new TestCommand(explorBot);
+    await cmd.execute(args);
+
+    await explorBot.printSessionAnalysis();
+    await explorBot.stop();
+    await showStatsAndExit(0);
+  } catch (error) {
+    console.error('Failed:', error instanceof Error ? error.message : 'Unknown error');
+    await showStatsAndExit(1);
   }
-);
+});
 
 addCommonOptions(program.command('rerun <filename> [index]').description('Re-run generated tests, healing failures with AI')).action(async (filename, index, options) => {
   try {

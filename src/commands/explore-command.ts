@@ -7,8 +7,10 @@ import { normalizeUrl } from '../state-manager.js';
 import { Stats } from '../stats.js';
 import { PRIORITY_ORDER, type Plan, type Test, TestResult } from '../test-plan.js';
 import { browserErrorMessage } from '../utils/browser-errors.ts';
+import { readDigestSections } from '../utils/change-digest.ts';
 import { getCliName } from '../utils/cli-name.ts';
 import { BlockedError, ErrorPageError, getStateErrorPageError } from '../utils/error-page.ts';
+import { diffRequest } from '../utils/git-diff.ts';
 import { tag } from '../utils/logger.js';
 import { type NextStepSection, printNextSteps, relativeToCwd } from '../utils/next-steps.ts';
 import { keepSiteUrls, readSitemap } from '../utils/sitemap.ts';
@@ -37,6 +39,7 @@ export class ExploreCommand extends BaseCommand {
     { flags: '--url-filter <spec>', description: 'Pick pages to explore: keys filter|exclude|limit, plus sort:priority|lastmod for a sitemap, e.g. "filter:/admin/*;exclude:/admin/logs/*;limit:20"' },
     { flags: '--prefer <patterns>', description: 'URL patterns of deep pages to explore first (comma-separated), e.g. "**/launch,/settings/*"; Explorbot navigates to a matching page by itself' },
     { flags: '--max-depth <number>', description: 'How many page levels below the start page sub-page discovery may follow, counting both pages tests land on and links on explored pages. Default: 3' },
+    { flags: '--diff [base]', description: "Explore the pages changed on the current branch first: a git ref (default: origin's default branch) or a change digest file" },
   ];
   suggestions: Suggestion[] = [
     { command: 'navigate <page>', hint: 'go to another page' },
@@ -98,7 +101,7 @@ export class ExploreCommand extends BaseCommand {
     const mainUrl = this.getCurrentPageUrl();
     if (opts.prefer) this.prefer = splitPatterns(opts.prefer as string);
     if (!this.prefer.length) this.prefer = [...(this.explorBot.getConfig().explore?.prefer ?? [])];
-    this.prefer = [...new Set([...this.prefer, ...this.rememberedPatterns(mainUrl)])];
+    this.prefer = [...new Set([...(await this.changedRoutes(opts.diff)), ...this.prefer, ...this.rememberedPatterns(mainUrl)])];
     if (mainUrl) this.pageDepths.set(normalizeUrl(mainUrl), 0);
     const startState = this.explorBot.stateManager().getCurrentState();
     const error = getStateErrorPageError(this.explorBot.stateManager().getCurrentState());
@@ -333,6 +336,21 @@ export class ExploreCommand extends BaseCommand {
       }
       if (mainUrl && !this.dryRun) await this.explorBot.visit(mainUrl).catch((err) => tag('warning').log(`Could not return to ${mainUrl}: ${browserErrorMessage(err)}`));
     }
+  }
+
+  private async changedRoutes(diff: string | boolean | undefined): Promise<string[]> {
+    let source = diffRequest.source;
+    if (diff) source = '';
+    if (typeof diff === 'string') source = diff;
+    if (typeof source !== 'string') return [];
+    const { DiffCommand } = await import('./diff-command.js');
+    const digest = await new DiffCommand(this.explorBot).resolveDigest(source);
+    if (!digest) return [];
+    const routes = readDigestSections(digest.markdown)
+      .filter((section) => section.target === 'web')
+      .flatMap((section) => section.routes);
+    if (routes.length) tag('info').log(`Changed pages to explore first: ${routes.join(', ')}`);
+    return routes;
   }
 
   private isPatternCovered(pattern: string): boolean {
