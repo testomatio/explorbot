@@ -30,6 +30,8 @@ import { ExperienceTracker } from './experience-tracker.ts';
 import Explorer from './explorer.ts';
 import { KnowledgeTracker } from './knowledge-tracker.ts';
 import { PlaywrightRecorder } from './playwright-recorder.ts';
+import { PropsChecker } from './props-checker.ts';
+import { PropsTracker } from './props-tracker.ts';
 import { Reporter } from './reporter.ts';
 import { StateManager, WebPageState } from './state-manager.ts';
 import { Stats } from './stats.ts';
@@ -114,7 +116,10 @@ export class ExplorBot {
     try {
       await this.startProviderOnly();
       const explorerOptions = { ...this.options, session: typeof this.options.session === 'string' ? this.options.session : undefined };
+      const props = await new PropsTracker().load();
+      if (props.length) tag('info').log(`Checking properties from ${props.length} props file(s)`);
       this.explorer = new Explorer(this.config, explorerOptions, {
+        propsChecker: new PropsChecker(props),
         stateManager: this.stateManager(),
         knowledgeTracker: this.knowledgeTracker(),
         reporter: this.reporter(),

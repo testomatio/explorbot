@@ -3,7 +3,7 @@
 ## 2026-12-19
 
 ### New CLI Options
-- **`props init`** — Creates the `props/` folder with `props.dsl.yml`, the format every props file follows. Run it again after upgrading Explorbot to update the DSL copy. Props are YAML properties of a web app: states, transitions (`from` / `on` / `after` / `to`) and checks (`then`, or `then!` as a formula) that Explorbot will check while it explores. They are not checked during runs yet.
+- **`props init`** — Creates the `props/` folder with `props.dsl.yml`, the format every props file follows. Run it again after upgrading Explorbot to update the DSL copy. Props are YAML properties of a web app: states, transitions (`from` / `on` / `after` / `to`) and checks (`then`, or `then!` as a formula) that Explorbot checks while it explores.
   ```bash
   explorbot props init
   ```
@@ -12,8 +12,17 @@
   explorbot props validate
   ```
 
+- **`--no-props`** — Turns off property checks for one run.
+  ```bash
+  explorbot explore /runs --no-props
+  ```
+
 ### Configuration
 - **`dirs.props`** — Folder holding props files. Default: `props`.
+
+### Changes
+- **Property checks during runs** — Every web run checks the props in `props/` after each action: `from` / `on` / `after` / `to` and the `then!` / `to!` formulas, all in code. A failed property is reported as its own test, `PROP: <name>` (or built from its keys, like `PROP: From new run, on click Cancel, goes to runs list`), with the steps of the test that triggered it and `Origin test` in its meta. Each test reports how many checks ran as `Props: <count>` in its meta. Sentences in `when` / `then` are not judged yet.
+- **`vars.state.count`** — Formulas can count visible elements per ARIA role: `then!: vars.state.count.dialog <= 1`.
 
 ## 2026-12-10
 

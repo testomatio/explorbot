@@ -597,6 +597,18 @@ const collectRolePaths = (nodes: AriaNode[], prefix: string, into: Set<string>):
   }
 };
 
+export const countAriaRoles = (snapshot: string | null): Record<string, number> => {
+  const counts: Record<string, number> = Object.fromEntries(ARIA_ROLES.map((role) => [role, 0]));
+  const visit = (nodes: AriaNode[]) => {
+    for (const node of nodes) {
+      if (node.role !== TEXT_ROLE) counts[node.role] = (counts[node.role] || 0) + 1;
+      visit(node.children);
+    }
+  };
+  visit(parseSnapshot(snapshot));
+  return counts;
+};
+
 export const ariaTemplateSignature = (snapshot: string | null): Set<string> => {
   const paths = new Set<string>();
   collectRolePaths(dropChrome(parseSnapshot(snapshot)), '', paths);
@@ -618,6 +630,91 @@ export function parseAriaLocator(ariaStr: string): { role: string; text: string 
 }
 
 export const LARGE_ARIA_CHANGE_THRESHOLD = 50;
+
+const ARIA_ROLES = [
+  'alert',
+  'alertdialog',
+  'application',
+  'article',
+  'banner',
+  'blockquote',
+  'button',
+  'caption',
+  'cell',
+  'checkbox',
+  'code',
+  'columnheader',
+  'combobox',
+  'complementary',
+  'contentinfo',
+  'definition',
+  'deletion',
+  'dialog',
+  'directory',
+  'document',
+  'emphasis',
+  'feed',
+  'figure',
+  'form',
+  'generic',
+  'grid',
+  'gridcell',
+  'group',
+  'heading',
+  'img',
+  'insertion',
+  'link',
+  'list',
+  'listbox',
+  'listitem',
+  'log',
+  'main',
+  'marquee',
+  'math',
+  'meter',
+  'menu',
+  'menubar',
+  'menuitem',
+  'menuitemcheckbox',
+  'menuitemradio',
+  'navigation',
+  'none',
+  'note',
+  'option',
+  'paragraph',
+  'presentation',
+  'progressbar',
+  'radio',
+  'radiogroup',
+  'region',
+  'row',
+  'rowgroup',
+  'rowheader',
+  'scrollbar',
+  'search',
+  'searchbox',
+  'separator',
+  'slider',
+  'spinbutton',
+  'status',
+  'strong',
+  'subscript',
+  'superscript',
+  'switch',
+  'tab',
+  'table',
+  'tablist',
+  'tabpanel',
+  'term',
+  'textbox',
+  'time',
+  'timer',
+  'toolbar',
+  'tooltip',
+  'tree',
+  'treegrid',
+  'treeitem',
+];
 
 // ─────────────────────────────────────────────────────────────────
 // Types

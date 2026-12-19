@@ -1,4 +1,5 @@
-import { ActionResult, type FocusedElement } from './action-result.js';
+import { ActionResult, type FocusedElement, type NetworkCall } from './action-result.js';
+import type { ExecutedStep } from './action.js';
 import type { ExperienceTracker } from './experience-tracker.js';
 import type { Knowledge, KnowledgeTracker } from './knowledge-tracker.js';
 import { ariaTemplateSignature } from './utils/aria.ts';
@@ -76,6 +77,7 @@ export interface StateTransition {
 }
 
 export type StateChangeListener = (event: StateTransition) => void;
+export type ActionListener = (event: ActionEvent) => void;
 
 export interface TabInfo {
   url: string;
@@ -92,6 +94,7 @@ export class StateManager {
   private blockedPages: BlockedPage[] = [];
   private experienceUrls?: string[];
   private stateChangeListeners: StateChangeListener[] = [];
+  private actionListeners: ActionListener[] = [];
   private experienceTracker!: ExperienceTracker;
   private knowledgeTracker: KnowledgeTracker;
   private nextStateId = 1;
@@ -122,6 +125,17 @@ export class StateManager {
         this.stateChangeListeners.splice(index, 1);
       }
     };
+  }
+
+  onAction(listener: ActionListener): () => void {
+    this.actionListeners.push(listener);
+    return () => {
+      this.actionListeners = this.actionListeners.filter((existing) => existing !== listener);
+    };
+  }
+
+  recordAction(event: ActionEvent): void {
+    for (const listener of this.actionListeners) listener(event);
   }
 
   /**
@@ -474,6 +488,13 @@ export function normalizeUrl(url: string): string {
   } catch {
     return url.replace(/^\/+|\/+$/g, '');
   }
+}
+
+export interface ActionEvent {
+  before: WebPageState | null;
+  after: WebPageState | null;
+  steps: ExecutedStep[];
+  requests: NetworkCall[];
 }
 
 export interface BlockedPage {

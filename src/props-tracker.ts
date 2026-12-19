@@ -9,6 +9,7 @@ export const PROPS_DSL = 'props.dsl.yml';
 const BUNDLED_DSL = resolve(dirname(fileURLToPath(import.meta.url)), '../props', PROPS_DSL);
 
 export class PropsTracker {
+  static disabled = false;
   private dir: string;
   private scripted = new ScriptedYaml({ files: new PropsFiles() });
 
@@ -51,7 +52,13 @@ export class PropsTracker {
   }
 
   async load(): Promise<Document[]> {
-    return Promise.all(this.files.map((file) => this.scripted.load(file)));
+    if (PropsTracker.disabled) return [];
+    const broken = new Set(
+      this.validate()
+        .filter((problem) => problem.severity === 'error')
+        .map((problem) => problem.file)
+    );
+    return Promise.all(this.files.filter((file) => !broken.has(file)).map((file) => this.scripted.load(file)));
   }
 }
 

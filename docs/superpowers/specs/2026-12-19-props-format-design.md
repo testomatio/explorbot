@@ -128,6 +128,23 @@ event
 
 Checks never block exploration. Each pending check ends as **pass**, **fail**, **interrupted** (Explorbot left the state before the window closed) or **needs review** (AI could not decide). The fuzzer waits for pending checks before its next action, so its results are always conclusive.
 
+## Checking during runs
+
+Every web run checks the props in `props/` with no flag; `--no-props` turns them off. Files that fail validation are skipped.
+
+After each action Explorer runs (one `I.*` block), StateManager emits an action event: the state before, the state after, the CodeceptJS steps, and the requests sent. The checker matches `url`, `from`, `on` and `after` against it and checks `to` and the `then!` / `to!` formulas in code. Properties whose `when` or `then` is a sentence wait for Sentinel and are skipped for now.
+
+**Counting.** Every check is counted on the test that was running, repeats included (the same property on another page counts again). The test is reported with `Props: <count>` in its meta.
+
+**Failures.** Only failures are reported. A failed property becomes its own test:
+
+- titled `PROP: <name>`, or, without a name, built from its keys: `PROP: From new run, on click Cancel, goes to runs list`;
+- in the `Props` suite;
+- carrying the steps and notes of the test that was running up to the violation, then a failed note with what was expected and what happened, and the screenshot of the state it landed on;
+- with `Origin test: <scenario>` in its meta.
+
+One test per property per run: later failures of the same property are logged but not reported again.
+
 ## Commands
 
 ```bash
@@ -139,7 +156,6 @@ Validation uses scripted-yaml's validator with the DSL shipped with Explorbot, p
 
 ## Not built yet
 
-- Checking properties during runs (matching, pending checks, evidence, reports).
+- Pending checks across actions (`within`), and the outcomes interrupted / needs review. Today a property is checked on the action that triggered it.
 - Sentinel, the agent that **watches**: it judges `when` and `then` sentences, and passed properties get recorded as CodeceptJS properties.
-- `vars.state.count`: counting visible elements per role from the ARIA snapshot.
 - The fuzzer.
