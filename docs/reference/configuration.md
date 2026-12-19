@@ -40,6 +40,9 @@ rules/
       normal.md
       psycho.md
       curious.md
+  odysseus/           # How the change digest is written (extract-rules odysseus)
+    routes.md
+    cases.md
 ```
 
 Each rule file is plain markdown. Its content is appended to the agent's prompt.

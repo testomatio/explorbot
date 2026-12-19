@@ -35,68 +35,20 @@ In the TUI, use `/diff [base]` and `/plan --diff [base]`.
 
 ## The change digest
 
-`explorbot diff` saves the digest to `output/odysseus/<base>-<commit>.md` (`-dirty` is added when the working tree has uncommitted changes). Look at it before planning: it is the cheapest place to catch a wrong route or a missed feature.
+`explorbot diff` saves the digest to `output/odysseus/<base>-<commit>.md`. It opens with a short summary of the change, then has one section per changed feature with:
 
-```bash
-npx explorbot diff origin/main
-```
+- **Routes**: pages where the change can be tested
+- **Requires**: what must exist before the page is opened
+- **Steps**: what to do on the page to reach the change
+- **Inputs**: values the cases depend on
+- **Cases**: what to test and the expected outcome
+- **Source**: the changed files
 
-A digest opens with a short summary of what the change is about, then has one `##` section per changed feature:
-
-```markdown
-Project titles now have a length limit. It applies where a project is created and where it is renamed.
-
-## Limit the project title length
-
-<!-- target: web -->
-
-### Routes
-
-- /projects/new
-- /projects/*/settings
-  - ?tab=general — required, opens the tab that holds the title
-
-### Requires
-
-- signed-in owner or admin of the project
-
-### Steps
-
-- open the Title field for editing
-
-### Inputs
-
-- Title — text field at the top of the form, required
-
-### Cases
-
-- title of 120 characters → saved
-- title of 121 characters → rejected with "Title is too long (maximum is 120 characters)"
-
-### Source
-
-- app/models/project.rb
-```
-
-| Part | Meaning |
-|---|---|
-| `target` | `web` when a user can act on the change in the browser; `api` when only an endpoint changed. Only `web` sections are planned |
-| Routes | Pages where the change can be tested, `*` for a dynamic segment. Address parameters are listed under their route |
-| Requires | What must exist before the page is opened: a signed-in user, a role, a record, a setting |
-| Steps | What to do on the page before the changed behaviour shows up |
-| Inputs | Values entered or picked on the page that the cases depend on |
-| Cases | `situation → outcome` pairs: these become the tests |
-| Source | The changed files, for the human reader |
-
-Changes of appearance only (layout, colours, icons, wording) get no section; the summary mentions them in one sentence. Explorbot does not plan them.
-
-The digest is plain markdown, so you can edit it before planning: fix a route, remove a section, add a case. You can also write one by hand. Explorbot itself reads only the `target` comment and the routes; the rest goes to the Planner as written. Plan from the edited file by passing its path to `--diff`:
+The digest is markdown, so you can edit it and plan from the edited file:
 
 ```bash
 npx explorbot plan --diff output/odysseus/origin-main-3f9c2ab.md --base-url https://pr-482.preview.example.com
 ```
-
-A digest for a commit without uncommitted changes is reused when the same commit is charted again, so `diff` followed by `plan --diff origin/main` runs Odysseus only once.
 
 ## Planning from the digest
 
@@ -190,9 +142,18 @@ ai: {
   agents: {
     odysseus: {
       model: openrouter('anthropic/claude-haiku-5.5'),
+      rules: ['our-routes'],   // loads rules/odysseus/our-routes.md
     },
   },
 },
 ```
 
-See [Configuration](../reference/configuration.md) and the command reference for [`plan --diff`](../reference/commands.md#plan---diff) and [`diff`](../reference/commands.md#diff).
+To change how the digest is written, extract the built-in rules and edit them:
+
+```bash
+npx explorbot extract-rules odysseus
+```
+
+This copies them to `rules/odysseus/`, one file per digest part (`routes.md`, `requires.md`, `cases.md`, …). Your copies replace the built-in ones.
+
+See [Configuration](../reference/configuration.md#rules) and the command reference for [`plan --diff`](../reference/commands.md#plan---diff) and [`diff`](../reference/commands.md#diff).
