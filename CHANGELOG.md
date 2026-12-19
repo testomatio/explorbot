@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-19
+
+### Changes
+- [API] `api explore` and `api plan` list the endpoints they are about to test before planning starts, each with the spec paths and methods it matched. A pattern like `*` prints one block per endpoint, so a path that matched the wrong spec entries is visible before any request is sent.
+- [API] An `api` run stops at startup when the base endpoint redirects to the same host over another protocol (for example `http://` to `https://`). Following that redirect drops the `Authorization` header and turns `POST` requests into `GET`, so every test failed with 403. The error names the base endpoint to use instead.
+
 ## 2026-12-10
 
 ### Changes

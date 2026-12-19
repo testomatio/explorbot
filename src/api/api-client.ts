@@ -27,6 +27,7 @@ export class ApiClient {
     headers?: Record<string, string>;
     body?: any;
     queryParams?: Record<string, string>;
+    redirect?: RequestInit['redirect'];
   }): Promise<RequestResult> {
     const method = opts.method.toUpperCase();
     const urlPath = opts.path.startsWith('/') ? opts.path : `/${opts.path}`;
@@ -42,7 +43,7 @@ export class ApiClient {
       ...opts.headers,
     };
 
-    const fetchOptions: RequestInit = { method, headers };
+    const fetchOptions: RequestInit = { method, headers, redirect: opts.redirect };
 
     if (opts.body && !['GET', 'HEAD'].includes(method)) {
       if (typeof opts.body === 'string') {
