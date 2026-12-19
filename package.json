@@ -32,7 +32,9 @@
     "boat/prima/package.json",
     "boat/prima/README.md",
     "rules/",
-    "ui-specs/",
+    "props/",
+    "boat/props/src/**/*.ts",
+    "boat/props/bin/**/*.ts",
     "assets/sample-files/",
     "models.json"
   ],

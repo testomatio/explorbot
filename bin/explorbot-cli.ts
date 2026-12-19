@@ -9,6 +9,7 @@ import React from 'react';
 import { createApiCommands } from '../boat/api-tester/src/cli.ts';
 import { createDocsCommands } from '../boat/doc-collector/src/cli.ts';
 import { createPrimaCommands } from '../boat/prima/src/cli.ts';
+import { createPropsCommands } from '../boat/props/src/cli.ts';
 import { flushTelemetry } from '../src/ai/provider.js';
 import { HelpJsonCommand } from '../src/commands/help-json-command.js';
 import { authOption, decisionModelOption, knowledgeOption, reporterOption, wsOption } from '../src/commands/options/index.js';
@@ -661,28 +662,6 @@ program
     }
   });
 
-const uiSpecCmd = program.command('ui-spec').description('Create and check ui-specs: properties checked while exploring');
-
-for (const [action, description] of [
-  ['init', 'Create the ui-specs folder with the ui-spec DSL, or update the DSL'],
-  ['validate', 'Check every ui-spec against the DSL; exits 1 on errors'],
-]) {
-  uiSpecCmd
-    .command(action)
-    .description(description)
-    .option('-p, --path <path>', 'Working directory path')
-    .action(async (options) => {
-      try {
-        await ConfigParser.getInstance().loadConfig({ path: options.path || process.cwd() });
-        const { UiSpecCommand } = await import('../src/commands/ui-spec-command.js');
-        await new UiSpecCommand(new ExplorBot({ path: options.path })).execute(action);
-      } catch (error) {
-        console.error('Failed:', error instanceof Error ? error.message : 'Unknown error');
-        process.exit(1);
-      }
-    });
-}
-
 program.commandsGroup(GROUPS.knowledge);
 
 program
@@ -999,6 +978,7 @@ program.commandsGroup(GROUPS.tools);
 program.addCommand(createApiCommands('api'));
 program.addCommand(createDocsCommands('docs'));
 program.addCommand(createPrimaCommands('prima'));
+program.addCommand(createPropsCommands('props'));
 
 const envHelp = () => {
   const width = Math.max(...EXPLORBOT_ENV_VARS.map((v) => v.name.length));

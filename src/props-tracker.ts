@@ -5,12 +5,12 @@ import { DiskFiles, type Document, type FileText, Problem, ScriptedYaml } from '
 import { parse as parseYaml } from 'yaml';
 import { ConfigParser } from './config.js';
 
-export const UI_SPEC_DSL = 'ui-spec.dsl.yml';
-const BUNDLED_DSL = resolve(dirname(fileURLToPath(import.meta.url)), '../ui-specs', UI_SPEC_DSL);
+export const PROPS_DSL = 'props.dsl.yml';
+const BUNDLED_DSL = resolve(dirname(fileURLToPath(import.meta.url)), '../props', PROPS_DSL);
 
-export class UiSpecTracker {
+export class PropsTracker {
   private dir: string;
-  private scripted = new ScriptedYaml({ files: new UiSpecFiles() });
+  private scripted = new ScriptedYaml({ files: new PropsFiles() });
 
   constructor(dir?: string) {
     if (dir) {
@@ -18,7 +18,7 @@ export class UiSpecTracker {
       return;
     }
     const configParser = ConfigParser.getInstance();
-    this.dir = configParser.resolveProjectDir(configParser.getConfig().dirs?.uiSpecs || 'ui-specs');
+    this.dir = configParser.resolveProjectDir(configParser.getConfig().dirs?.props || 'props');
   }
 
   get directory(): string {
@@ -27,7 +27,7 @@ export class UiSpecTracker {
 
   init(): { path: string; updated: boolean } {
     mkdirSync(this.dir, { recursive: true });
-    const path = join(this.dir, UI_SPEC_DSL);
+    const path = join(this.dir, PROPS_DSL);
     const bundled = readFileSync(BUNDLED_DSL, 'utf8');
     if (existsSync(path) && readFileSync(path, 'utf8') === bundled) return { path, updated: false };
     writeFileSync(path, bundled);
@@ -55,9 +55,9 @@ export class UiSpecTracker {
   }
 }
 
-class UiSpecFiles extends DiskFiles {
+class PropsFiles extends DiskFiles {
   read(path: string, from: string | undefined): FileText | undefined {
-    if (basename(path) !== UI_SPEC_DSL) return super.read(path, from);
+    if (basename(path) !== PROPS_DSL) return super.read(path, from);
     return { file: BUNDLED_DSL, text: readFileSync(BUNDLED_DSL, 'utf8') };
   }
 }
@@ -69,7 +69,7 @@ function isSpecFile(name: string): boolean {
 
 function structureProblems(file: string): Problem[] {
   const data = parseYaml(readFileSync(file, 'utf8')) as Record<string, any>;
-  if (!data?.$dsl) return [new Problem(file, 0, 0, '$dsl', `a ui-spec starts with "$dsl: ./${UI_SPEC_DSL}"`)];
+  if (!data?.$dsl) return [new Problem(file, 0, 0, '$dsl', `a props file starts with "$dsl: ./${PROPS_DSL}"`)];
   const states = new Set(Object.keys(data.states ?? {}));
   const problems: Problem[] = [];
   (data.properties ?? []).forEach((property: Record<string, unknown>, index: number) => {

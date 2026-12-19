@@ -1,15 +1,15 @@
-# ui-spec format — Design
+# props format — Design
 
-A ui-spec is a YAML file of **properties** about a web app: which states it has, where actions must lead, and what must be true in a state. People write them; Explorbot checks them on every event it sees while exploring, and later a fuzzer will start from a state and try to break them.
+A props file is a YAML file of **properties** (props) about a web app: which states it has, where actions must lead, and what must be true in a state. People write them; Explorbot checks them on every event it sees while exploring, and later a fuzzer will start from a state and try to break them.
 
 In property-based-testing terms: exploration checks properties on the paths Tester takes (runtime verification); the fuzzer generates paths (model-based testing); a failed property gives a counterexample.
 
-ui-specs are written in [scripted-yaml](https://github.com/DavertMik/scripted-yaml). The format is the DSL `ui-specs/ui-spec.dsl.yml`; every file starts with `$dsl: ./ui-spec.dsl.yml`.
+Props files live in `props/` (config `dirs.props`) and are written in [scripted-yaml](https://github.com/DavertMik/scripted-yaml). The format is the DSL `props/props.dsl.yml`; every file starts with `$dsl: ./props.dsl.yml`. The commands live in the `props` boat: `explorbot props …`, or the standalone `boat/props/bin/props-cli.ts`.
 
 ## Example
 
 ```yaml
-$dsl: ./ui-spec.dsl.yml
+$dsl: ./props.dsl.yml
 
 url: /projects/*/runs*
 
@@ -63,7 +63,7 @@ properties:
 
 | Key | Meaning |
 |---|---|
-| `$dsl` | Required: `./ui-spec.dsl.yml`. |
+| `$dsl` | Required: `./props.dsl.yml`. |
 | `url` | Optional. Pages the file applies to, same patterns as knowledge files. |
 | `states` | Optional. Named states, each a matcher: `url`, `title`, `heading`, `dialog`. A state without `dialog` matches only when no dialog is open. |
 | `properties` | Required. A flat list of properties. |
@@ -131,8 +131,8 @@ Checks never block exploration. Each pending check ends as **pass**, **fail**, *
 ## Commands
 
 ```bash
-explorbot ui-spec init       # create ui-specs/ with ui-spec.dsl.yml, or update the DSL copy
-explorbot ui-spec validate   # check every ui-spec; exits 1 on errors
+explorbot props init       # create props/ with props.dsl.yml, or update the DSL copy
+explorbot props validate   # check every props file; exits 1 on errors
 ```
 
 Validation uses scripted-yaml's validator with the DSL shipped with Explorbot, plus three checks of its own: the file has `$dsl`, every state name in `from` / `to` is declared, and every property has a `to` or a `then`.
@@ -140,6 +140,6 @@ Validation uses scripted-yaml's validator with the DSL shipped with Explorbot, p
 ## Not built yet
 
 - Checking properties during runs (matching, pending checks, evidence, reports).
-- The agent that judges `when` and `then` sentences, and recording passed properties as CodeceptJS properties.
+- Sentinel, the agent that **watches**: it judges `when` and `then` sentences, and passed properties get recorded as CodeceptJS properties.
 - `vars.state.count`: counting visible elements per role from the ARIA snapshot.
 - The fuzzer.

@@ -35,7 +35,6 @@ import { RunsCommand } from './runs-command.js';
 import { StartCommand } from './start-command.js';
 import { StatusCommand } from './status-command.tsx';
 import { TestCommand } from './test-command.js';
-import { UiSpecCommand } from './ui-spec-command.js';
 
 export { BaseCommand } from './base-command.js';
 
@@ -60,7 +59,6 @@ const commandClasses: CommandClass[] = [
   PathCommand,
   LearnCommand,
   KnowsCommand,
-  UiSpecCommand,
   ExperienceCommand,
   CompactCommand,
   AddRuleCommand,

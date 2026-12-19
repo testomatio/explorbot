@@ -1,5 +1,5 @@
-# ui-spec: properties Explorbot checks on the states and transitions it observes.
-# Every file in ui-specs/ starts with: $dsl: ./ui-spec.dsl.yml
+# props: properties Explorbot checks on the states and transitions it observes.
+# Every file in props/ starts with: $dsl: ./props.dsl.yml
 
 $vars:
   state:

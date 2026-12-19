@@ -35,7 +35,6 @@ import { StateManager, WebPageState } from './state-manager.ts';
 import { Stats } from './stats.ts';
 import type { Suite } from './suite.ts';
 import { Plan, type Test } from './test-plan.ts';
-import { UiSpecTracker } from './ui-spec-tracker.ts';
 import { browserErrorMessage } from './utils/browser-errors.ts';
 import { parseDocsRepoUrl, resolveDocsRepo } from './utils/docs-repo.ts';
 import { setVerboseMode, tag } from './utils/logger.ts';
@@ -80,7 +79,6 @@ export class ExplorBot {
   private lastReportedTestCount = 0;
   private _experienceTracker?: ExperienceTracker;
   private _knowledgeTracker?: KnowledgeTracker;
-  private _uiSpecTracker?: UiSpecTracker;
   private _stateManager?: StateManager;
   private _reporter?: Reporter;
   private _requestStore?: RequestStore;
@@ -183,10 +181,6 @@ export class ExplorBot {
 
   knowledgeTracker(): KnowledgeTracker {
     return (this._knowledgeTracker ||= new KnowledgeTracker({ applicationSpec: this.options.applicationSpec }));
-  }
-
-  uiSpecTracker(): UiSpecTracker {
-    return (this._uiSpecTracker ||= new UiSpecTracker());
   }
 
   experienceTracker(): ExperienceTracker {

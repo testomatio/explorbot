@@ -1,4 +1,4 @@
-$dsl: ./ui-spec.dsl.yml
+$dsl: ./props.dsl.yml
 
 $vars:
   PROJECT: { default: "*" }
