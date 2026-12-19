@@ -31,6 +31,8 @@ Inside the TUI, use the matching slash command: `/explore`, `/research`, `/plan`
 | Continuous exploration | `npx explorbot freesail [url]` | `/freesail` | Explore page after page until stopped |
 | Research a page | `npx explorbot research <url>` | `/research [url]` | UI analysis only |
 | Generate test plan | `npx explorbot plan <path>` | `/plan [--focus <feature>]` | Writes plan markdown |
+| Plan the branch's code changes | `npx explorbot plan [path] --diff [base]` | `/plan --diff [base]` | One plan per changed page, see [plan --diff](#plan---diff) |
+| Chart code changes | `npx explorbot diff [base]` | `/diff [base]` | Prints and saves the change digest, no browser |
 | List saved plans | `npx explorbot plans [plan]` | `/plans [plan]` | Show plans and their tests |
 | Navigate to a URL | `npx explorbot navigate <url>` | `/navigate <target>` | Reachability probe + session capture |
 | Drill page components | `npx explorbot drill <url>` | `/drill [--save-knowledge <path>] [--max-components <n>]` | Learn interactions |
@@ -296,6 +298,7 @@ The CLI form navigates to `<path>` first. The TUI form always runs on the curren
 | `--configure <spec>` | Reuse a saved plan, mix old + new tests, filter by style/priority, control sub-page behavior. See below. |
 | `--dry-run` | Mark every picked test as `skipped` instead of executing. New-test planning still runs (so you can preview what would be picked) but no AI tester actions and no plan-file writes. |
 | `--prefer <patterns>` | URL patterns of deep pages to test first, comma-separated. See below. |
+| `--diff [base]` | Put the routes of the branch's code changes (the [change digest](#diff)) first in the prefer list. Takes a git ref or a digest file |
 | `--max-depth <levels>` | How many page levels below the start page sub-page discovery may follow. Default: `3` |
 
 #### Sub-page discovery and `--prefer <patterns>` — reaching deep pages
@@ -479,6 +482,36 @@ The `--focus` flag narrows generated tests to one feature area.
 | `-a, --append` | Add tests to existing plan file |
 | `--style <name>` | Planning style: `normal`, `curious`, `psycho` |
 | `--focus <feature>` | Focus area for test planning |
+| `--diff [base]` | Plan for the code changes of the current branch, see below |
+| `--max-pages <count>` | With `--diff`: how many changed pages to plan, default 8 |
+
+#### `plan --diff`
+
+```bash
+npx explorbot plan / --diff origin/main --base-url https://pr-482.preview.example.com
+npx explorbot plan --diff                                  # base = origin's default branch
+npx explorbot plan / --diff origin/main --repo ../app      # Explorbot lives outside the app repo
+npx explorbot plan --diff output/odysseus/origin-main-3f9c2ab.md   # plan from a saved or edited digest
+```
+
+`--diff` compares the merge base of the base ref and `HEAD` with the working tree, so uncommitted changes are included (the run warns, since a preview only runs pushed commits). The Odysseus agent reads the diff and the repository and writes a change digest: a short summary, then one section per changed capability with its `target` (`web` or `api`), the routes where a user meets it, what must exist beforehand, and the cases that cover it. Changes of appearance only are named in the summary and not planned. Every route is then opened in the browser — a static path directly, a dynamic pattern through the Navigator — and the Planner plans the page it reached with the changes as context. Routes that could not be opened, and `web` changes with no route, are planned from the start page with scenarios that enter the target page themselves. `api` changes are listed, not planned. When the digest has no `web` changes, `plan --diff` and `test --diff` stop before starting the browser. Planning from a digest skips page research: the Planner plans the digest's cases, and the tester finds the controls at run time.
+
+The result is one file, `output/plans/diff-<base>-<commit>.md` (`-dirty` appended when the working tree has uncommitted changes, e.g. `diff-origin-main-3f9c2ab.md`). It opens with a plan description — the digest summary, the path of the digest file and a route check table saying what was reached, what was not and why — followed by one plan per page. A new commit gives a new file; the same commit planned again overwrites its own. A digest file without `base`/`head` frontmatter plans into `diff-<digest file name>.md`. With `--diff` the path is optional and defaults to the root of the base URL. `--diff` accepts a git ref or an existing digest markdown file.
+
+`--repo <path or git URL>` (repeatable) names the repository under review when it is not the working directory; a URL, optionally with `/tree/<branch>`, is cloned under `output/odysseus/repos` and refreshed on each run. The first repository names the plan file. Git-tracked source files of the repositories are sent to the configured AI provider.
+
+### diff
+
+Run Odysseus alone: compute the diff, chart it, print the change digest and save it to `output/odysseus/<base>-<commit>[-dirty].md`. Starts no browser and needs no URL. A clean commit's digest is reused on the next run.
+
+```bash
+npx explorbot diff origin/main
+npx explorbot diff origin/main --repo ../app --spec output/docs
+```
+
+Edit the digest — fix a route, remove a section — and pass the file to `plan --diff` or `test --diff`.
+
+Each section holds `### Routes` (paths, with address parameters as `?` sub-items), `### Requires`, `### Steps`, `### Inputs`, `### Cases` and `### Source`. Code reads only the `<!-- target: web|api -->` comment and the routes; the rest is prose for the Planner, so a digest can be written by hand.
 
 ### test
 
@@ -511,6 +544,15 @@ npx explorbot test 3 --from-plan output/plans/login.md   # index first, plan via
 |---|---|
 | `--grep <pattern>` | Run only tests whose scenario matches the pattern |
 | `--from-plan <file>` | Load this plan file when the first argument is a test index |
+| `--diff [base]` | Plan the code changes of the current branch like `plan --diff`, run every test of that plan, then write the session report. Cannot be combined with a plan file |
+| `--max-pages <count>` | With `--diff`: how many changed pages to plan, default 8 |
+
+```bash
+npx explorbot test --diff origin/main --base-url https://pr-482.preview.example.com
+npx explorbot test diff-origin-main-3f9c2ab 3     # later: rerun one test of that plan
+```
+
+The session report lists what the plan could not reach or plan on a `Not covered:` line under Coverage.
 
 The plan names the site it runs against: the URL of its `### Prerequisite` section, or the `## Requirements` URL of its first test. With a [global installation](configuration.md#running-from-anywhere-the-global-installation) that is enough to run a plan from any directory without a project config — `npx explorbot test ~/plans/checkout.md` registers the site and stores its output under `~/.explorbot/sites/<host>/`. Naming a saved plan is enough too: `npx explorbot test checkout` looks for `checkout.md` in the current directory, then in the plans directory of every registered site.
 

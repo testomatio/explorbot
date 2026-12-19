@@ -223,6 +223,9 @@ export function parsePlansFromMarkdownText(content: string): Plan[] {
     }
   }
 
+  const description = readPlanDescription(content);
+  if (description && plans[0]) plans[0].description = description;
+
   for (const plan of plans) {
     if (plan.url) continue;
     const suiteStart = content.indexOf(`# ${plan.title}`);
@@ -243,6 +246,9 @@ export function parsePlansFromMarkdownText(content: string): Plan[] {
 export function findPlanMarkdownProblems(markdown: string): string[] {
   const doc = mdq(markdown);
   const problems: string[] = [];
+  const description = doc.query('comment(/^suite/)').first().preceding();
+  if (description.query('h1').exists()) problems.push('The plan description before the first <!-- suite --> must not contain # headings');
+  if (description.query('comment(/^test/)').exists()) problems.push('The plan description before the first <!-- suite --> must not contain <!-- test --> comments');
   const headings = doc.query('h1').nodes();
   if (!doc.query('comment(/^suite/)').exists() || headings.length === 0) {
     problems.push('Missing <!-- suite --> comment followed by the plan name heading');
@@ -308,12 +314,18 @@ function formatPlanSuite(plan: Plan): string {
 }
 
 export function savePlanToMarkdown(plan: Plan, filePath: string): void {
-  writeFileSync(filePath, formatPlanSuite(plan), 'utf-8');
+  savePlansToMarkdown([plan], filePath);
 }
 
 export function savePlansToMarkdown(plans: Plan[], filePath: string): void {
-  const content = plans.map((plan) => formatPlanSuite(plan)).join('\n');
+  let content = plans.map((plan) => formatPlanSuite(plan)).join('\n');
+  const description = plans.find((plan) => plan.description?.trim())?.description?.trim();
+  if (description) content = `${description}\n\n${content}`;
   writeFileSync(filePath, content, 'utf-8');
+}
+
+export function readPlanDescription(markdown: string): string | undefined {
+  return mdq(markdown).query('comment(/^suite/)').first().preceding().text().trim() || undefined;
 }
 
 export function planToAiContext(plan: Plan, options?: { skipSteps?: boolean }): string {

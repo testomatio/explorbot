@@ -1,5 +1,56 @@
 # Changelog
 
+## 2026-12-19
+
+### New CLI Options
+- **`diff [base]`** — New command. The Odysseus agent reads the code changes of the current branch against `base` (default: origin's default branch) and the repository around them, and writes a change digest: a short summary, then one section per changed feature with the routes where a user meets it, what must exist first, and the cases to test. Starts no browser and needs no URL. The digest is printed and saved to `output/odysseus/<base>-<commit>.md`; you can edit it before planning from it.
+  ```bash
+  explorbot diff origin/main
+  explorbot diff origin/main --repo ../app
+  ```
+- **`plan --diff [base]`** — Plans tests for the code changes of the current branch. Takes a git ref or a saved digest file. Each changed route is opened in the browser and planned from the digest's cases; routes that cannot be opened are planned from the start page. Writes `output/plans/diff-<base>-<commit>.md` (`-dirty` with uncommitted changes), so switching branches never reruns an old plan. With `--diff` the page path is optional.
+  ```bash
+  explorbot plan --diff origin/main --base-url https://pr-482.preview.example.com
+  explorbot plan --diff output/odysseus/origin-main-3f9c2ab.md
+  ```
+- **`test --diff [base]`** — Plans the code changes like `plan --diff`, runs every planned test and writes the session report. Rerun later by naming the plan file.
+  ```bash
+  explorbot test --diff origin/main --base-url https://pr-482.preview.example.com
+  explorbot test diff-origin-main-3f9c2ab 3
+  ```
+- **`explore --diff [base]`** — Explores the pages the branch changed first, by putting their routes at the front of the `--prefer` list.
+  ```bash
+  explorbot explore / --diff origin/main
+  ```
+- **`--repo <path or git URL>`** — The repository under review when it is not the current directory. Repeatable; a URL is cloned and refreshed on each run.
+  ```bash
+  explorbot plan --diff origin/main --repo https://github.com/org/app
+  ```
+- **`--max-pages <count>`** — With `plan --diff` or `test --diff`: how many changed pages to plan. Default: 8.
+  ```bash
+  explorbot plan --diff origin/main --max-pages 3
+  ```
+
+### New TUI Commands
+- **`/diff [base]`** — Prints and saves the change digest of the current branch.
+  ```
+  /diff origin/main
+  ```
+- **`/plan --diff [base]`** — Plans the code changes of the current branch.
+  ```
+  /plan --diff origin/main
+  ```
+
+### Configuration
+- **`ai.agents.odysseus`** — Model and system prompt for the Odysseus agent. Default: the agentic model.
+
+### Changes
+- [Odysseus] New agent that reads a diff and the repository in a read-only sandbox. Source files of the repository under review are sent to the configured AI provider.
+- [Planner] When planning from code changes, the page is not researched: scenarios come from the cases the change digest lists, start with what the change requires, and leave finding the controls to the tester.
+- [Planner] `plan --diff` and `test --diff` stop before starting the browser when the changes have nothing to test in the browser.
+- [Analyst] The session report's Coverage section gains a `Not covered:` line listing what the plan could not reach or plan, with the reason.
+- Test plans keep free text written before the first suite when they are saved again.
+
 ## 2026-12-10
 
 ### Changes

@@ -11,6 +11,7 @@ import { ContextExperienceCommand } from './context-experience-command.js';
 import { ContextHtmlCommand } from './context-html-command.js';
 import { ContextKnowledgeCommand } from './context-knowledge-command.js';
 import { DebugCommand } from './debug-command.js';
+import { DiffCommand } from './diff-command.js';
 import { DrillCommand } from './drill-command.js';
 import { ExitCommand } from './exit-command.js';
 import { ExperienceCommand } from './experience-command.js';
@@ -49,6 +50,7 @@ const commandClasses: CommandClass[] = [
   CleanCommand,
   ResearchCommand,
   PlanCommand,
+  DiffCommand,
   PlanSaveCommand,
   PlanLoadCommand,
   PlansCommand,

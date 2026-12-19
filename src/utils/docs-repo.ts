@@ -1,7 +1,7 @@
-import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { outputPath } from '../config.js';
+import { runGit } from './git-diff.ts';
 import { tag } from './logger.js';
 
 const REPO_TTL_MS = 24 * 60 * 60 * 1000;
@@ -45,7 +45,7 @@ export function resolveDocsRepo(value: string): string | null {
   const marker = join(dir, '.fetched');
   if (!existsSync(join(dir, '.git'))) {
     mkdirSync(join(outputPath('scout', 'repos')), { recursive: true });
-    if (!git(['clone', '--depth', '1', ...(source.branch ? ['-b', source.branch] : []), source.cloneUrl, dir])) return null;
+    if (!git(['clone', '--depth', '1', ...branchArgs(source), source.cloneUrl, dir])) return null;
   } else if (!existsSync(marker) || Date.now() - statSync(marker).mtimeMs > REPO_TTL_MS) {
     git(['-C', dir, 'pull', '--ff-only']);
   }
@@ -60,10 +60,33 @@ export function resolveDocsRepo(value: string): string | null {
   return root;
 }
 
+export function resolveReviewRepo(value: string): string {
+  const source = parseDocsRepoUrl(value);
+  if (!source) return resolve(value);
+
+  const dir = join(outputPath('odysseus', 'repos'), source.name);
+  if (!existsSync(join(dir, '.git'))) {
+    mkdirSync(outputPath('odysseus', 'repos'), { recursive: true });
+    const cloned = runGit(['clone', ...branchArgs(source), source.cloneUrl, dir], undefined, GIT_TIMEOUT_MS);
+    if (!cloned.ok) throw new Error(`Could not clone ${value}: ${cloned.error}`);
+  }
+  const fetched = runGit(['-C', dir, 'fetch', '--prune', 'origin'], undefined, GIT_TIMEOUT_MS);
+  if (!fetched.ok) throw new Error(`Could not fetch ${value}: ${fetched.error}`);
+  runGit(['-C', dir, 'remote', 'set-head', 'origin', '--auto']);
+  const reset = runGit(['-C', dir, 'reset', '--hard', '@{upstream}']);
+  if (!reset.ok) throw new Error(`Could not refresh ${value}: ${reset.error}`);
+  tag('info').log(`Repository ${value} is at ${dir}`);
+  return dir;
+}
+
+function branchArgs(source: DocsRepoSource): string[] {
+  if (!source.branch) return [];
+  return ['-b', source.branch];
+}
+
 function git(args: string[]): boolean {
-  const result = spawnSync('git', args, { stdio: 'ignore', timeout: GIT_TIMEOUT_MS });
-  if (result.status === 0) return true;
-  const reason = result.error?.message || `exit code ${result.status}`;
-  tag('warning').log(`git ${args[0]} failed for a documentation repo (${reason}) — skipping it`);
+  const result = runGit(args, undefined, GIT_TIMEOUT_MS);
+  if (result.ok) return true;
+  tag('warning').log(`git ${args[0]} failed for a documentation repo (${result.error}) — skipping it`);
   return false;
 }

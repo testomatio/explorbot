@@ -77,6 +77,8 @@ describe('ExplorBot hands blocked work to Captain', () => {
     });
     bot.agentPlanner = () => ({
       setPlan: () => {},
+      setCodeChanges: () => {},
+      setTargetPages: () => {},
       plan: async () => {
         calls.push('plan');
         throw new PlanningBlockedError('/workspace', 'Sign in');

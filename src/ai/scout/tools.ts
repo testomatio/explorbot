@@ -1,19 +1,14 @@
-import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { tool } from 'ai';
-import { createBashTool } from 'bash-tool';
 import dedent from 'dedent';
-import { z } from 'zod';
 import { ConfigParser } from '../../config.ts';
 import { tag } from '../../utils/logger.ts';
 import { loadMarkdownFiles } from '../../utils/markdown-files.ts';
 import { readCaptainFile } from '../captain/file-tools.ts';
+import { createSandbox } from '../sandbox.ts';
 
 const MAX_FILES = 500;
 const MAX_FINDINGS = 6000;
-
-let cachedScanner: 'rg' | 'grep' | null = null;
 
 export function loadScoutCorpus(dirs: string[]): ScoutCorpus {
   const files: ScoutCorpusFile[] = [];
@@ -49,16 +44,7 @@ export function excludeCorpusUrls(corpus: ScoutCorpus, urls: string[]): ScoutCor
 }
 
 export async function createScoutTools(corpus: ScoutCorpus) {
-  const scanner = detectScanner();
   const projectRoot = ConfigParser.getInstance().getProjectRoot();
-
-  let result = '';
-  let searchedOrRead = false;
-
-  const getResult = () => result;
-  const finishFromText = (text?: string) => {
-    if (text && searchedOrRead) result = text.slice(0, MAX_FINDINGS);
-  };
 
   const files: Record<string, string> = {};
   const readableFiles = new Set<string>();
@@ -67,70 +53,27 @@ export async function createScoutTools(corpus: ScoutCorpus) {
     readableFiles.add(resolve(file.path));
   }
 
-  const toolkit = await createBashTool({
-    destination: '/',
+  return createSandbox({
+    label: 'Scout',
     files,
-    maxOutputLength: 20000,
-  });
-
-  const bashExecute = toolkit.bash.execute;
-  const bash = {
-    ...toolkit.bash,
-    execute: async (input: { command: string }) => {
-      tag('step').log(`Scout: bash ${input.command}`);
-      searchedOrRead = true;
-      return bashExecute?.(input);
+    maxResult: MAX_FINDINGS,
+    readFileDescription: dedent`
+      Read one documentation file from the corpus.
+      Pass the exact path returned by a search result.
+    `,
+    readFile: (input) => {
+      const output = readCaptainFile(projectRoot, input, corpus.dirs);
+      if (!output.success) return output;
+      const resolvedPath = resolve(projectRoot || process.cwd(), output.path);
+      if (!readableFiles.has(resolvedPath)) {
+        return { success: false, message: 'File is outside the Scout corpus' };
+      }
+      return output;
     },
-  };
-
-  const tools: Record<string, any> = {
-    bash,
-    readFile: tool({
-      description: dedent`
-        Read one documentation file from the corpus.
-        Pass the exact path returned by a search result.
-      `,
-      inputSchema: z.object({
-        path: z.string().describe('File path from a search result'),
-        startLine: z.number().optional().describe('First line to read, 1-based. Negative values count from the end of the file'),
-        endLine: z.number().optional().describe('Last line to read, 1-based and inclusive. Negative values count from the end of the file'),
-        maxChars: z.number().optional().describe('Maximum characters to return, default 12000'),
-      }),
-      execute: async (input) => {
-        tag('step').log(`Scout: read ${input.path}`);
-        const output = readCaptainFile(projectRoot, input, corpus.dirs);
-        if (!output.success) return output;
-        const resolvedPath = resolve(projectRoot || process.cwd(), output.path);
-        if (!readableFiles.has(resolvedPath)) {
-          return { success: false, message: 'File is outside the Scout corpus' };
-        }
-        searchedOrRead = true;
-        return output;
-      },
-    }),
-  };
-
-  return { tools, scanner, getResult, finishFromText };
+  });
 }
 
-function detectScanner(): 'rg' | 'grep' {
-  if (cachedScanner) return cachedScanner;
-  if (binaryRuns('rg')) {
-    cachedScanner = 'rg';
-    return cachedScanner;
-  }
-  if (binaryRuns('grep')) {
-    cachedScanner = 'grep';
-    return cachedScanner;
-  }
-  throw new Error('Scout requires ripgrep or grep on PATH — neither was found');
-}
-
-function binaryRuns(binary: 'rg' | 'grep'): boolean {
-  return spawnSync(binary, ['--version'], { stdio: 'ignore' }).status === 0;
-}
-
-function toPosix(path: string): string {
+export function toPosix(path: string): string {
   return path.split('\\').join('/');
 }
 

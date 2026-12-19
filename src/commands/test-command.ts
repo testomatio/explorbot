@@ -1,13 +1,18 @@
 import { Stats } from '../stats.js';
 import { Plan, Test } from '../test-plan.js';
 import { BlockedError } from '../utils/error-page.ts';
+import { diffRequest } from '../utils/git-diff.ts';
 import { tag } from '../utils/logger.js';
 import { type ArgumentCompletion, BaseCommand, type Suggestion } from './base-command.js';
 
 export class TestCommand extends BaseCommand {
   name = 'test';
   description = 'Launch tester agent to execute test scenarios';
-  options = [{ flags: '--from-plan <file>', description: 'Load plan file before selecting tests' }];
+  options = [
+    { flags: '--from-plan <file>', description: 'Load plan file before selecting tests' },
+    { flags: '--diff [base]', description: "Plan the code changes of the current branch, then run every test of that plan: a git ref (default: origin's default branch) or a change digest file" },
+    { flags: '--max-pages <count>', description: 'With --diff: maximum number of changed pages to plan (default 8)' },
+  ];
   suggestions: Suggestion[] = [
     { command: 'test', hint: 'run next test' },
     { command: 'plan', hint: 'create new plan' },
@@ -15,6 +20,22 @@ export class TestCommand extends BaseCommand {
 
   async execute(args: string): Promise<void> {
     const { opts, args: remaining } = this.parseArgs(args);
+    if (opts.diff || typeof diffRequest.source === 'string') {
+      if (opts.fromPlan || remaining.length > 0) {
+        throw new Error('Pass either a plan file or --diff, not both: a plan is either given or made from the diff');
+      }
+      this.explorBot.lastSavedPlanPath = null;
+      const { DiffPlanCommand } = await import('./diff-plan-command.js');
+      await new DiffPlanCommand(this.explorBot).execute(args);
+      if (!this.explorBot.lastSavedPlanPath) return;
+      const diffPlan = this.explorBot.loadPlan(this.explorBot.lastSavedPlanPath);
+      if (diffPlan.tests.length === 0) {
+        tag('info').log('No tests to run: nothing in these changes could be planned in the browser');
+        return;
+      }
+      remaining.splice(0, remaining.length, '*');
+    }
+
     if (opts.fromPlan) {
       this.explorBot.loadPlan(String(opts.fromPlan));
     }

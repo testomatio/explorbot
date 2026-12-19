@@ -3,6 +3,7 @@ import path from 'node:path';
 import chalk from 'chalk';
 import figureSet from 'figures';
 import { getCliName } from '../utils/cli-name.ts';
+import { diffRequest } from '../utils/git-diff.ts';
 import { tag } from '../utils/logger.js';
 import { type NextStepSection, printNextSteps, relativeToCwd } from '../utils/next-steps.ts';
 import { BaseCommand, type Suggestion } from './base-command.js';
@@ -24,10 +25,17 @@ export class PlanCommand extends BaseCommand {
     { flags: '--tests <count>', description: 'Exact number of tests to generate' },
     { flags: '--min-tests <count>', description: 'Minimum number of tests to generate' },
     { flags: '--max-tests <count>', description: 'Maximum number of tests to generate' },
+    { flags: '--diff [base]', description: "Plan for the code changes of the current branch: a git ref (default: origin's default branch) or a change digest file" },
+    { flags: '--max-pages <count>', description: 'With --diff: maximum number of changed pages to plan (default 8)' },
   ];
 
   async execute(args: string): Promise<void> {
     const { opts, args: remaining } = this.parseArgs(args);
+    if (opts.diff || typeof diffRequest.source === 'string') {
+      const { DiffPlanCommand } = await import('./diff-plan-command.js');
+      await new DiffPlanCommand(this.explorBot).execute(args);
+      return;
+    }
     const focus = (opts.focus as string) || remaining.join(' ') || undefined;
 
     if (opts.clear) {
@@ -44,9 +52,7 @@ export class PlanCommand extends BaseCommand {
       tag('info').log(`Planning focus: ${focus}`);
     }
 
-    const testsCount = opts.tests ? Number.parseInt(opts.tests as string, 10) : undefined;
-    const minTests = testsCount ?? (opts.minTests ? Number.parseInt(opts.minTests as string, 10) : undefined);
-    const maxTests = testsCount ?? (opts.maxTests ? Number.parseInt(opts.maxTests as string, 10) : undefined);
+    const { minTests, maxTests } = this.testCounts(opts);
 
     await this.explorBot.plan(focus, { fresh: !!(opts.fresh || opts.clear), style: opts.style as string, minTests, maxTests });
 
@@ -74,7 +80,14 @@ export class PlanCommand extends BaseCommand {
     };
   }
 
-  private printNextSteps(): void {
+  protected testCounts(opts: Record<string, string | boolean>): { minTests?: number; maxTests?: number } {
+    const testsCount = opts.tests ? Number.parseInt(opts.tests as string, 10) : undefined;
+    const minTests = testsCount ?? (opts.minTests ? Number.parseInt(opts.minTests as string, 10) : undefined);
+    const maxTests = testsCount ?? (opts.maxTests ? Number.parseInt(opts.maxTests as string, 10) : undefined);
+    return { minTests, maxTests };
+  }
+
+  protected printNextSteps(): void {
     const savedPath = this.explorBot.lastSavedPlanPath;
     if (!savedPath) return;
 
