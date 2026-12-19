@@ -95,7 +95,6 @@ describe('Odysseus with aimock', () => {
     const systemPrompt = promptText(mock.getRequests()[0]);
     expect(systemPrompt).toContain('/repo/src/limits.ts');
     expect(systemPrompt).toContain('Limit card titles to 80 characters');
-    expect(systemPrompt).toContain('/repo/package.json');
     expect(systemPrompt).toContain('/boards/*/cards/*');
     expect(systemPrompt).toContain('<cases>');
     expect(systemPrompt).toContain('<brevity>');

@@ -55,7 +55,7 @@ export class Odysseus implements Agent {
   private async runSession(changes: ChangeSet): Promise<string> {
     const mount = buildChartMount(changes, this.spec);
     const { tools, scanner, getResult, finishFromText } = await createOdysseusTools(mount.files);
-    const conversation = this.provider.startConversation(this.buildSystemPrompt(Object.keys(tools), changes, mount.manifests, mount.partial, scanner), 'odysseus', this.provider.getAgenticModel('odysseus'));
+    const conversation = this.provider.startConversation(this.buildSystemPrompt(Object.keys(tools), changes, mount.partial, scanner), 'odysseus', this.provider.getAgenticModel('odysseus'));
     conversation.addUserText(this.buildTaskPrompt(changes));
 
     tag('info').log(`Odysseus: charting ${changes.repos.reduce((sum, repo) => sum + repo.files.length, 0)} changed files against ${changes.base}`);
@@ -115,7 +115,7 @@ export class Odysseus implements Agent {
     return result;
   }
 
-  private buildSystemPrompt(toolNames: string[], changes: ChangeSet, manifests: string[], partial: boolean, scanner: 'rg' | 'grep'): string {
+  private buildSystemPrompt(toolNames: string[], changes: ChangeSet, partial: boolean, scanner: 'rg' | 'grep'): string {
     const several = changes.repos.length > 1;
     const layout = changes.repos.map((repo) => `- ${mountDir('/repo', repo, several)} — ${repo.name}, ${repo.files.length} changed files; patches under ${mountDir('/diff', repo, several)}, base versions of deleted files under ${mountDir('/diff', repo, several)}/deleted`).join('\n');
 
@@ -165,9 +165,6 @@ export class Odysseus implements Agent {
 
       COMMIT MESSAGES:
       ${commits || '- none (uncommitted changes only)'}
-
-      MANIFESTS (read them to learn the stack, do not assume it):
-      ${manifests.map((manifest) => `- ${manifest}`).join('\n') || '- none found'}
 
       ${specListing}
 

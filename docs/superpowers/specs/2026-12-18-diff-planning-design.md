@@ -95,7 +95,7 @@ CLAUDE.md's negative contract gets one more exception line: Odysseus shares Capt
 
 ### Prompt (principles, stated generally)
 
-The system prompt lists changed files with status and line counts, the commit subjects, the manifests found at any depth (so the stack is read, not assumed), and the documented page URLs from the spec. Its rules:
+The system prompt lists changed files with status and line counts, the commit subjects and the documented page URLs from the spec. The model learns the stack from the repository itself. Its rules:
 
 - Find how this repository declares routes — a file-system convention or a route table — by reading it. Report a route only when a declaration supports it.
 - Trace each changed file **upward** to what the user reaches: follow its importers, renderers and callers until a route entry is found. A changed file that is itself a route entry needs no tracing.
@@ -340,7 +340,7 @@ Two edges:
 | Shape | How routes are found | Expected quality |
 |---|---|---|
 | **Frontend only** | changed file → importers → route entry. Everything needed is in the repo. | High |
-| **Monorepo, frontend change** | same; the manifest list tells Odysseus which package is the web app, and it reads that package's routes. A shared-package change is traced across package boundaries through imports. | High |
+| **Monorepo, frontend change** | same; Odysseus finds which package is the web app from the repository and reads that package's routes. A shared-package change is traced across package boundaries through imports. | High |
 | **Monorepo, backend change** | changed handler → its endpoint → who calls that endpoint in the UI package (path string or generated client function) → route. | Medium: breaks when the client is generated at build time and absent from git, or when endpoints are assembled from fragments |
 | **Backend only, server-rendered** (MVC) | the backend *is* the UI: handler → route table → page; views and templates trace to the handlers that render them. | High |
 | **Backend only, UI elsewhere** | no route exists in the repo. Capability terms and endpoints are looked up in `/spec`; a match gives an `inferred` route. Without `--spec` the area is planned from the start URL, or reported as API-only. | Low without `--spec`, medium with it; the monorepo row applies when the UI repository is passed as a second `--repo` |

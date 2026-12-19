@@ -10,11 +10,9 @@ import { type ScoutCorpus, toPosix } from '../scout/tools.ts';
 const MAX_REPO_FILES = 5000;
 const MAX_FILE_BYTES = 256 * 1024;
 const MAX_DIGEST = 20000;
-const MANIFEST_NAMES = new Set(['package.json', 'composer.json', 'Gemfile', 'go.mod', 'Cargo.toml', 'pyproject.toml', 'requirements.txt', 'setup.py', 'pom.xml', 'build.gradle', 'build.gradle.kts', 'mix.exs', 'pubspec.yaml', 'deno.json']);
 
 export function buildChartMount(changes: ChangeSet, spec: ScoutCorpus): ChartMount {
   const files: Record<string, string> = {};
-  const manifests: string[] = [];
   let partial = false;
   const several = changes.repos.length > 1;
 
@@ -36,7 +34,6 @@ export function buildChartMount(changes: ChangeSet, spec: ScoutCorpus): ChartMou
       if (content === null) continue;
       files[`${repoDir}/${relativePath}`] = content;
       mounted++;
-      if (MANIFEST_NAMES.has(path.basename(relativePath))) manifests.push(`${repoDir}/${relativePath}`);
     }
   }
 
@@ -45,7 +42,7 @@ export function buildChartMount(changes: ChangeSet, spec: ScoutCorpus): ChartMou
     files[`/spec/${toPosix(path.relative(dir, file.path))}`] = readFileSync(file.path, 'utf8');
   }
 
-  return { files, manifests, partial };
+  return { files, partial };
 }
 
 export async function createOdysseusTools(files: Record<string, string>) {
@@ -91,6 +88,5 @@ function readTextFile(filePath: string): string | null {
 
 export interface ChartMount {
   files: Record<string, string>;
-  manifests: string[];
   partial: boolean;
 }
