@@ -9,6 +9,7 @@ export class PlanCommand extends ApiCommand {
   fresh = false;
 
   async execute(endpoint: string): Promise<void> {
+    tag('info').log(`Endpoint from spec:\n${this.bot.describeEndpoints([endpoint])}`);
     await this.bot.plan(endpoint, { style: this.style, fresh: this.fresh });
 
     const plan = this.bot.getCurrentPlan();

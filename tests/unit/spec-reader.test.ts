@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { extractEndpointDefinition, listAllEndpoints, resolveEndpoints } from '../../src/api/spec-reader.ts';
+import { describeEndpoints, extractEndpointDefinition, listAllEndpoints, resolveEndpoints } from '../../src/api/spec-reader.ts';
 
 const schema = {
   paths: {
@@ -55,6 +55,12 @@ describe('extractEndpointDefinition', () => {
 
   it('throws for an unknown endpoint', () => {
     expect(() => matchedPaths('/api/v2/zyntra/nope')).toThrow('not found in spec');
+  });
+});
+
+describe('describeEndpoints', () => {
+  it('lists the spec paths behind every endpoint', () => {
+    expect(describeEndpoints(schema, ['/info', '/tests'], 'https://beta.testomat.io/api/v2/zyntra').split('\n')).toEqual(['/info', '  GET /api/v2/{project_id}/info', '/tests', '  GET,POST /api/v2/{project_id}/tests', '  GET /api/v2/{project_id}/tests/{id}']);
   });
 });
 

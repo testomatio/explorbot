@@ -84,6 +84,20 @@ export function resolveEndpoints(schema: any, pattern: string, baseEndpoint?: st
   return endpoints;
 }
 
+export function describeEndpoints(schema: any, endpoints: string[], baseEndpoint?: string): string {
+  const basePath = toBasePath(baseEndpoint);
+  const lines: string[] = [];
+
+  for (const endpoint of endpoints) {
+    lines.push(endpoint);
+    for (const [specPath, pathDef] of Object.entries(collectEndpointPaths(schema, basePath, endpoint))) {
+      lines.push(`  ${listMethods(pathDef)} ${specPath}`);
+    }
+  }
+
+  return lines.join('\n');
+}
+
 export function searchEndpoints(schema: any, query: string, baseEndpoint?: string): string {
   if (!schema?.paths) return 'No endpoints available';
 
@@ -92,11 +106,7 @@ export function searchEndpoints(schema: any, query: string, baseEndpoint?: strin
   if (!query || query === '*') {
     const lines = Object.keys(schema.paths).map((p) => {
       const normalized = stripBasePath(p, basePath);
-      const methods = Object.keys(schema.paths[p])
-        .filter((m) => HTTP_METHODS.includes(m))
-        .map((m) => m.toUpperCase())
-        .join(',');
-      return `${methods} ${normalized}`;
+      return `${listMethods(schema.paths[p])} ${normalized}`;
     });
     return lines.join('\n');
   }
@@ -132,6 +142,13 @@ export function listAllEndpoints(schema: any, baseEndpoint?: string): string {
   }
 
   return lines.join('\n');
+}
+
+function listMethods(pathDef: any): string {
+  return Object.keys(pathDef)
+    .filter((m) => HTTP_METHODS.includes(m))
+    .map((m) => m.toUpperCase())
+    .join(',');
 }
 
 function toBasePath(baseEndpoint?: string): string {
