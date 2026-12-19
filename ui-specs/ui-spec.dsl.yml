@@ -1,0 +1,42 @@
+# ui-spec: properties Explorbot checks on the states and transitions it observes.
+# Every file in ui-specs/ starts with: $dsl: ./ui-spec.dsl.yml
+
+$vars:
+  state:
+    optional: true
+    about: The settled state after the event. url, path, title, heading, dialog, status, count (visible elements by ARIA role).
+  before:
+    optional: true
+    about: The state the event happened in. Same fields as state.
+  origin:
+    optional: true
+    about: The state before the one the event happened in; "to - previous" compares with it.
+  event:
+    optional: true
+    about: The event. type, name and role of the target, key, method, url, status.
+  requests:
+    optional: true
+    about: Requests made while the event was handled. method, url, status.
+
+$schema:
+  required: [properties*:Property]
+  optional: [url, states*:State]
+  State:
+    key: name
+    required: [name]
+    optional: [url, title, heading, dialog]
+  Property:
+    optional: [name, from+, on, after+, when, to+, then, within]
+    rules:
+      - valid!: 'on = null or (on instance of string and on in ["click", "doubleClick", "rightClick", "hover", "fill", "select", "check", "drag", "upload", "key", "navigate", "request", "response", "dialog", "popup", "download"]) or (on instance of context and count(get entries(on)[key in ["click", "doubleClick", "rightClick", "hover", "fill", "select", "check", "drag", "upload", "key", "navigate", "request", "response", "dialog", "popup", "download"]]) = 1 and (every k in get entries(on).key satisfies k in append(["click", "doubleClick", "rightClick", "hover", "fill", "select", "check", "drag", "upload", "key", "navigate", "request", "response", "dialog", "popup", "download"], "url", "status")))'
+        message: 'on is an event name, or a map with one event and its filters: url, status'
+      - valid!: 'after = null or (every a in flatten([after]) satisfies a instance of context and count(get entries(a)[key in ["navigate", "request", "response", "dialog", "popup", "download"]]) = 1 and (every k in get entries(a).key satisfies k in append(["navigate", "request", "response", "dialog", "popup", "download"], "url", "status")))'
+        message: 'after is a browser event (navigate, request, response, dialog, popup, download) with its filters, or a list of them'
+      - valid!: 'from = null or (every p in flatten([from]) satisfies p instance of string or p instance of boolean or (p instance of context and (every k in get entries(p).key satisfies k in ["url", "title", "heading", "dialog"])))'
+        message: 'from is a state name, a formula, a matcher with url, title, heading, dialog, or a list of them'
+      - valid!: 'to = null or (every p in flatten([to]) satisfies p instance of string or p instance of boolean or (p instance of context and (every k in get entries(p).key satisfies k in ["url", "title", "heading", "dialog"])))'
+        message: 'to is a state name, a formula, "previous", a matcher with url, title, heading, dialog, or a list of them'
+      - valid!: (after = null and within = null) or on != null
+        message: '"after" and "within" count from an event - add "on"'
+      - valid!: within = null or matches(within, "^[0-9]+(ms|s)$")
+        message: within is a duration such as 500ms or 5s

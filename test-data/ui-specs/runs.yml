@@ -1,0 +1,73 @@
+$dsl: ./ui-spec.dsl.yml
+
+$vars:
+  PROJECT: { default: "*" }
+  APPROVALS: { default: true }
+
+url: /projects/*/runs*
+
+states:
+  runs list:
+    url: /projects/*/runs
+  new run:
+    url: /projects/*/runs/new
+  run:
+    url: /projects/*/runs/*
+  approval:
+    url: /projects/*/runs/*
+    dialog: Approval
+
+properties:
+  - name: Escape closes any dialog
+    from:
+      dialog: any
+    on:
+      key: Escape
+    to:
+      dialog: none
+
+  - name: At most one dialog
+    then!: vars.state.count.dialog <= 1
+
+  - name: Launch opens the run
+    from: new run
+    on:
+      click: /Launch|Save/
+    after:
+      response: POST
+      url: /api/runs
+      status: 2xx
+    to: run
+    then: a success message is visible
+    within: 5s
+
+  - name: Create then attach
+    from: [new run, url: /projects/*/runs/*/copy]
+    on:
+      click: Save
+    after:
+      - response: POST
+        url: /api/runs
+        status: 2xx
+      - response: POST
+        url: /api/runs/*/attachments
+    to: run
+    within: 10s
+
+  - name: Approval closes back to the run
+    $if!: vars.APPROVALS
+    from: approval
+    on: click
+    when: the clicked button approves or rejects the run
+    to: previous
+
+  - name: No error page after a save
+    on:
+      response: POST
+      status: 2xx
+    to!: vars.state.status < 400
+
+  - name: Approval shows who reviews
+    from: approval
+    then: the dialog shows the run title and the reviewer name
+

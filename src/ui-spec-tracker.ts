@@ -1,0 +1,89 @@
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { DiskFiles, type Document, type FileText, Problem, ScriptedYaml } from 'scripted-yaml';
+import { parse as parseYaml } from 'yaml';
+import { ConfigParser } from './config.js';
+
+export const UI_SPEC_DSL = 'ui-spec.dsl.yml';
+const BUNDLED_DSL = resolve(dirname(fileURLToPath(import.meta.url)), '../ui-specs', UI_SPEC_DSL);
+
+export class UiSpecTracker {
+  private dir: string;
+  private scripted = new ScriptedYaml({ files: new UiSpecFiles() });
+
+  constructor(dir?: string) {
+    if (dir) {
+      this.dir = dir;
+      return;
+    }
+    const configParser = ConfigParser.getInstance();
+    this.dir = configParser.resolveProjectDir(configParser.getConfig().dirs?.uiSpecs || 'ui-specs');
+  }
+
+  get directory(): string {
+    return this.dir;
+  }
+
+  init(): { path: string; updated: boolean } {
+    mkdirSync(this.dir, { recursive: true });
+    const path = join(this.dir, UI_SPEC_DSL);
+    const bundled = readFileSync(BUNDLED_DSL, 'utf8');
+    if (existsSync(path) && readFileSync(path, 'utf8') === bundled) return { path, updated: false };
+    writeFileSync(path, bundled);
+    return { path, updated: true };
+  }
+
+  get files(): string[] {
+    if (!existsSync(this.dir)) return [];
+    return readdirSync(this.dir)
+      .filter(isSpecFile)
+      .sort()
+      .map((name) => join(this.dir, name));
+  }
+
+  validate(): Problem[] {
+    return this.files.flatMap((file) => {
+      const problems = this.scripted.validate(file);
+      if (problems.some((problem) => problem.severity === 'error')) return problems;
+      return [...problems, ...structureProblems(file)];
+    });
+  }
+
+  async load(): Promise<Document[]> {
+    return Promise.all(this.files.map((file) => this.scripted.load(file)));
+  }
+}
+
+class UiSpecFiles extends DiskFiles {
+  read(path: string, from: string | undefined): FileText | undefined {
+    if (basename(path) !== UI_SPEC_DSL) return super.read(path, from);
+    return { file: BUNDLED_DSL, text: readFileSync(BUNDLED_DSL, 'utf8') };
+  }
+}
+
+function isSpecFile(name: string): boolean {
+  if (name.endsWith('.dsl.yml')) return false;
+  return name.endsWith('.yml') || name.endsWith('.yaml');
+}
+
+function structureProblems(file: string): Problem[] {
+  const data = parseYaml(readFileSync(file, 'utf8')) as Record<string, any>;
+  if (!data?.$dsl) return [new Problem(file, 0, 0, '$dsl', `a ui-spec starts with "$dsl: ./${UI_SPEC_DSL}"`)];
+  const states = new Set(Object.keys(data.states ?? {}));
+  const problems: Problem[] = [];
+  (data.properties ?? []).forEach((property: Record<string, unknown>, index: number) => {
+    for (const key of ['from', 'to']) {
+      for (const place of [property[key]].flat()) {
+        if (typeof place !== 'string') continue;
+        if (states.has(place)) continue;
+        if (key === 'to' && place === 'previous') continue;
+        problems.push(new Problem(file, 0, 0, `properties[${index + 1}].${key}`, `"${place}" is not a state declared under states`));
+      }
+    }
+    if (property.to === undefined && property['to!'] === undefined && property.then === undefined && property['then!'] === undefined) {
+      problems.push(new Problem(file, 0, 0, `properties[${index + 1}]`, 'a property checks something: give it a "to" or a "then"'));
+    }
+  });
+  return problems;
+}

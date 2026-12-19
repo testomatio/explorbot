@@ -661,6 +661,28 @@ program
     }
   });
 
+const uiSpecCmd = program.command('ui-spec').description('Create and check ui-specs: properties checked while exploring');
+
+for (const [action, description] of [
+  ['init', 'Create the ui-specs folder with the ui-spec DSL, or update the DSL'],
+  ['validate', 'Check every ui-spec against the DSL; exits 1 on errors'],
+]) {
+  uiSpecCmd
+    .command(action)
+    .description(description)
+    .option('-p, --path <path>', 'Working directory path')
+    .action(async (options) => {
+      try {
+        await ConfigParser.getInstance().loadConfig({ path: options.path || process.cwd() });
+        const { UiSpecCommand } = await import('../src/commands/ui-spec-command.js');
+        await new UiSpecCommand(new ExplorBot({ path: options.path })).execute(action);
+      } catch (error) {
+        console.error('Failed:', error instanceof Error ? error.message : 'Unknown error');
+        process.exit(1);
+      }
+    });
+}
+
 program.commandsGroup(GROUPS.knowledge);
 
 program

@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-12-19
+
+### New CLI Options
+- **`ui-spec init`** — Creates the `ui-specs/` folder with `ui-spec.dsl.yml`, the format every ui-spec follows. Run it again after upgrading Explorbot to update the DSL copy. ui-specs are YAML files of properties: states, transitions (`from` / `on` / `after` / `to`) and checks (`then`, or `then!` as a formula) that Explorbot will check while it explores. They are not checked during runs yet.
+  ```bash
+  explorbot ui-spec init
+  ```
+- **`ui-spec validate`** — Checks every file in `ui-specs/` against the DSL: unknown keys and events, malformed `on` / `after` / `within`, state names that are not declared, properties with nothing to check, and formula errors. Prints file, path and message for each problem and exits 1 on errors.
+  ```bash
+  explorbot ui-spec validate
+  ```
+
+### New TUI Commands
+- **`/ui-spec init`**, **`/ui-spec validate`** — The same as the CLI commands.
+  ```
+  /ui-spec validate
+  ```
+
+### Configuration
+- **`dirs.uiSpecs`** — Folder holding ui-specs. Default: `ui-specs`.
+
 ## 2026-12-10
 
 ### Changes
