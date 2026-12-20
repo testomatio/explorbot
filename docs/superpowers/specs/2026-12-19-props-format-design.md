@@ -79,7 +79,7 @@ properties:
 | `after` | code | Browser events that must follow `on`, in order: one map or a list. Same form as `on`, browser events only. A missing event fails the property; a matching URL with another status means it does not apply. |
 | `when` | decision model | A sentence that narrows the trigger ("the clicked button deletes something"). Answers are saved per element. `when!` is a formula instead, with no AI. |
 | `to` | code | Where the event must land: a state name, `previous` (the state before the current one), an inline matcher (`{ dialog: none }`), or a list of allowed states. |
-| `then` | AI | A claim about the page after the event, turned into CodeceptJS assertions or judged by the decision model. `then!` is a formula instead, with no AI. |
+| `then` | decision model | A claim about the page after the event, judged by the decision model. `then!` is a formula instead, with no AI. |
 | `within` | code | Time window for `after`, `to` and `then`: `500ms`, `5s`. Counts from the event, `then` from the last `after` event. |
 
 Kinds of property, by keys:
@@ -123,10 +123,10 @@ event
   ├─ code:            after events in order, within the window
   ├─ decision model:  when (saved per element)
   ├─ code:            to, on the last settled state in the window
-  └─ code or AI:      then! formula, or then judged from evidence collected in the window
+  └─ code or decision model: then! formula, or then judged from evidence collected in the window
 ```
 
-Checks never block exploration. Each pending check ends as **pass**, **fail**, **interrupted** (Explorbot left the state before the window closed) or **needs review** (AI could not decide). The fuzzer waits for pending checks before its next action, so its results are always conclusive.
+Checks never block exploration. Each pending check ends as **pass**, **fail**, **interrupted** (Explorbot left the state before the window closed) or **needs review** (the decision model could not decide, or there is none). The fuzzer waits for pending checks before its next action, so its results are always conclusive.
 
 ## Checking during runs
 
@@ -145,6 +145,71 @@ After each action Explorer runs (one `I.*` block), StateManager emits an action 
 
 One test per property per run: later failures of the same property are logged but not reported again.
 
+## AI checks: decision model only
+
+Sentences in `when` and `then` are judged by the decision model (`Judge`, `ai.decisionModel`) and nothing else. There is no fallback to a chat model, and no LLM writes assertions.
+
+- **No decision model configured:** properties with a `when` or `then` sentence are skipped, with one log line at the start of the run. Formula properties and recorded JS properties still run, because they need no AI.
+- **`when`:** one yes/no question per element (`Judge.assert`), with the action record and the ARIA of the state before. The answer is saved per element (role + accessible name + container).
+- **`then`:** one yes/no question with the ARIA after the event, the ARIA diff, the action record and the screenshot. Yes is a pass, no is a fail, and below the confidence threshold (or a decision-model error) is **needs review**, never a pass.
+- **Assertions for recording** are chosen by the decision model, not written by it. Code builds candidate CodeceptJS assertions from the ARIA diff and the landing state (`seeElement({ role, name })` for what appeared, `dontSeeElement` for what disappeared, `seeInCurrentUrl`, `seeNumberOfVisibleElements`). The decision model picks the ones that verify the claim. If none fits, the property passes but can't be recorded and stays YAML-only.
+
+## Recording props as CodeceptJS properties
+
+Props come in two formats that run on one engine:
+
+| | `props/*.yml` | `props/*.js`, `output/props/*.js` |
+|---|---|---|
+| Written by | people | people (`props/`) or Explorbot (`output/props/`) |
+| Format | this DSL | CodeceptJS `Property(...)` |
+| AI | decision model, for `when` / `then` sentences | never |
+| Runs in | Explorbot | Explorbot and plain CodeceptJS (`-p properties`) |
+
+**The engine.** CodeceptJS's `properties` plugin runs inside Explorbot's container, with `specs` covering `props/**/*.js` and `output/props/*.js` and `store.saveStepTargetElement` on. Explorbot's actions are CodeceptJS steps and Explorer already emits `test.before` / `test.after`, so JS properties are checked on every Explorbot step. Deterministic YAML properties are compiled to `Property` objects when their file loads, so the plugin is the only checker.
+
+**Compiling YAML to `Property`:**
+
+| YAML | JS |
+|---|---|
+| `url` | `.url(glob)` |
+| `on: { click: /Save/ }` | `.when(step => step.name === 'click' && /Save/.test(step.element?.text))` |
+| `on: { key: Escape }` | `.when(step => step.name === 'pressKey' && step.args[0] === 'Escape')` |
+| `on: { response: POST, url, status }` | `.when(step => step.responses.some(...))` |
+| `from` (url part) | `step.previousUrl` matched against the state's url |
+| `from` (dialog part) | `.before()` counting `{ role: 'dialog', name }` |
+| `after` + `within` | `.async().timeout(ms)` and `step.waitForResponse({ method, path })` |
+| `to` | `grabCurrentUrl()` against the state's url, and a dialog count |
+| `to: previous` | `step.history` |
+| `then!` / `to!` | the formula, when it only reads `state.count`, url, title, heading, dialog or status; otherwise YAML-only |
+| `when` sentence | the elements the decision model said yes to |
+| `then` sentence | the assertions the decision model picked |
+
+**When a property is recorded.** After it has passed on **3 distinct states** (state hashes). Fewer passes: not recorded. Historian writes `output/props/<yaml-file>.js`, regenerated as a whole; each property carries a header with its source file, name and a hash of its YAML.
+
+```js
+// recorded from props/runs.yml · "Approval closes back to the run" · source 3f9a1c
+Property('Approval closes back to the run')
+  .url('/projects/**')
+  .when(step => step.name === 'click' && ['Approve', 'Reject'].includes(step.element?.text))
+  .before(async ({ I }) => ({ approval: await I.grabNumberOfVisibleElements({ role: 'dialog', name: 'Approval' }) }))
+  .check(async ({ I, before, step }) => {
+    if (!before.approval) return
+    I.dontSeeElement({ role: 'dialog', name: 'Approval' })
+    I.seeInCurrentUrl(new URL(step.previousUrl).pathname)
+  })
+```
+
+**Switching.** When a recorded property and its YAML source both exist and the hash matches, the recorded one runs and the YAML one is skipped: no AI. When the hash differs, the YAML was edited: the YAML one runs and the property is recorded again.
+
+**When a recorded property fails,** the decision model re-judges the YAML sentence on that state:
+
+- the claim still fails: a real bug, reported as a PROP test;
+- the claim holds: the recording is out of date; the YAML one takes over and the property is recorded again once it has 3 passes.
+
+**Reporting** stays as it is: `property.violation` becomes a PROP test with the origin test's trace and `Origin test` meta; `Props: <count>` comes from the plugin's coverage before and after each test.
+
+**Dependency.** Needs CodeceptJS with step elements (codeceptjs/CodeceptJS#5942) and properties (codeceptjs/CodeceptJS#5943).
+
 ## Commands
 
 ```bash
@@ -157,5 +222,6 @@ Validation uses scripted-yaml's validator with the DSL shipped with Explorbot, p
 ## Not built yet
 
 - Pending checks across actions (`within`), and the outcomes interrupted / needs review. Today a property is checked on the action that triggered it.
-- Sentinel, the agent that **watches**: it judges `when` and `then` sentences, and passed properties get recorded as CodeceptJS properties.
+- Sentinel, the agent that **watches**: it judges `when` and `then` sentences with the decision model and counts passes per state.
+- Running props through the CodeceptJS `properties` plugin, compiling YAML to `Property`, and recording to `output/props/` (waits for the CodeceptJS release).
 - The fuzzer.
