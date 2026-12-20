@@ -51,7 +51,7 @@ export function extractEndpointDefinition(schema: any, endpoint: string, baseEnd
   }
 
   const basePath = toBasePath(baseEndpoint);
-  const matched = collectEndpointPaths(schema, basePath, endpoint);
+  const matched = collectEndpointPaths(schema, basePath, stripBasePath(endpoint, basePath));
 
   if (!Object.keys(matched).length) {
     const available = listNormalizedPaths(schema, basePath);
@@ -67,11 +67,13 @@ export function resolveEndpoints(schema: any, pattern: string, baseEndpoint?: st
   }
 
   const basePath = toBasePath(baseEndpoint);
+  const given = pattern;
+  pattern = stripBasePath(pattern, basePath);
   const normalized = Object.keys(schema.paths).map((specPath) => stripBasePath(specPath, basePath));
   const matched = normalized.filter((specPath) => matchesPattern(specPath, pattern));
 
   if (!matched.length) {
-    throw new Error(`Endpoint "${pattern}" not found in spec. Available: ${listNormalizedPaths(schema, basePath)}`);
+    throw new Error(`Endpoint "${given}" not found in spec. Available: ${listNormalizedPaths(schema, basePath)}`);
   }
 
   const roots = matched.map((specPath) => toCollection(specPath, normalized, pattern));
