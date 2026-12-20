@@ -2,7 +2,7 @@
   "openrouter": {
     "model": "meta/muse-ember-1.1",
     "visionModel": "meta/muse-ember-1.1",
-    "agenticModel": "anthropic/claude-haiku-5.5",
+    "agenticModel": "deepseek/deepseek-v4.1-flash-1214",
     "decisionModel": "~typesafe/jev-latest",
     "toolChoice": "auto"
   },
