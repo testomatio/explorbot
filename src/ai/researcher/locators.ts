@@ -28,7 +28,7 @@ function buildPwLocatorString(loc: Locator): string {
   if (loc.type === 'aria') {
     const parsed = parseAriaLocator(loc.locator);
     if (!parsed) return `${base}.getByRole('???')`;
-    return `${base}.getByRole('${parsed.role}', { name: '${parsed.text}' })`;
+    return `${base}.getByRole(${JSON.stringify(parsed.role)}, { name: ${JSON.stringify(parsed.text)} })`;
   }
   return `${base}.locator('${loc.locator}')`;
 }

@@ -8,7 +8,7 @@ import { extractHeadings, extractLinks, extractTargetedHtml, htmlCombinedSnapsho
 import { createDebug } from './utils/logger.ts';
 import { Overlay } from './utils/overlay.ts';
 import { Region } from './utils/region.ts';
-import { slugify } from './utils/strings.ts';
+import { safeFilename, slugify } from './utils/strings.ts';
 import { extractStatePath, matchesUrl } from './utils/url-matcher.ts';
 
 const debugLog = createDebug('explorbot:state');
@@ -589,11 +589,13 @@ export class ActionResult implements ActionResultData {
 
     if (this.h1) parts.push(`h1_${this.h1}`);
     if (this.h2) parts.push(`h2_${this.h2}`);
-    if (includeRegion && this.overlay.isOpen && this.overlay.name) parts.push(`region_${this.overlay.name}`);
+    const scoped = includeRegion && this.overlay.isOpen && !!this.overlay.name;
+    if (scoped) parts.push(safeFilename(slugify(`region_${this.overlay.name}`), '', 100));
 
     let stateString = slugify(parts.map((part) => part.substring(0, 100)).join('_'));
 
     if (stateString.length > 200) {
+      if (scoped) return safeFilename(stateString, '', 200);
       stateString = stateString.substring(0, 200);
       if (stateString.endsWith('_')) {
         stateString = stateString.slice(0, -1);
