@@ -15,10 +15,9 @@ import type { ExplorbotConfig } from './config.js';
 import { ConfigParser } from './config.js';
 import type { KnowledgeTracker } from './knowledge-tracker.js';
 import type { PlaywrightRecorder } from './playwright-recorder.ts';
-import type { PropFailure, PropsChecker } from './props-checker.ts';
 import type { Reporter } from './reporter.ts';
-import type { ActionEvent, StateManager } from './state-manager.js';
-import { Plan, Test, TestResult } from './test-plan.ts';
+import type { StateManager } from './state-manager.js';
+import { Test } from './test-plan.ts';
 import { BrowserRecoveryError, browserErrorMessage, isFatalBrowserError, isNavigationTransitionError } from './utils/browser-errors.ts';
 import { createDebug, log, tag } from './utils/logger.js';
 import { sleep, waitForPageReadiness } from './utils/page-readiness.ts';
@@ -50,9 +49,7 @@ class Explorer {
   private reporter: Reporter;
   private requestStore: RequestStore;
   private playwrightRecorder: PlaywrightRecorder;
-  private propsChecker?: PropsChecker;
-  private failedProps = new Set<string>();
-  private propsSuite = new Plan('Props');
+  private testFinishHooks: Array<(test: Test) => Promise<void>> = [];
   private playwrightHelper: any;
   private _actor!: CodeceptJS.I;
   private started = false;
@@ -73,7 +70,6 @@ class Explorer {
     this.reporter = deps.reporter;
     this.requestStore = deps.requestStore;
     this.playwrightRecorder = deps.playwrightRecorder;
-    this.propsChecker = deps.propsChecker;
     this.initializeContainer();
   }
 
@@ -91,6 +87,10 @@ class Explorer {
     return this._activeTest;
   }
 
+  onTestFinish(hook: (test: Test) => Promise<void>): void {
+    this.testFinishHooks.push(hook);
+  }
+
   async start(): Promise<void> {
     if (this.started) return;
 
@@ -98,7 +98,6 @@ class Explorer {
     await codeceptjs.container.started(null);
     storeListener();
     stepsListener();
-    if (this.propsChecker) this.stateManager.onAction((event) => this.checkProps(event));
 
     codeceptjs.recorder.retry({
       retries: this.config.action?.retries || 3,
@@ -731,32 +730,8 @@ class Explorer {
     debugLog(`Cleaned up tabs, now focused on: ${await firstPage.url()}`);
   }
 
-  private checkProps(event: ActionEvent): void {
-    const result = this.propsChecker!.check(event);
-    const test = this._activeTest;
-    if (test) test.propChecks += result.checked;
-    for (const failure of result.failures) {
-      tag('warning').log(`${failure.title} — ${failure.message}`);
-      if (!test || this.failedProps.has(failure.title)) continue;
-      this.failedProps.add(failure.title);
-      this.reportProp(failure, test);
-    }
-  }
-
-  private reportProp(failure: PropFailure, origin: Test): void {
-    const prop = new Test(failure.title, origin.priority, failure.message, origin.startUrl);
-    prop.plan = this.propsSuite;
-    prop.notes = { ...origin.notes };
-    prop.steps = { ...origin.steps };
-    prop.states = [...origin.states];
-    prop.startTime = origin.startTime;
-    prop.summary = failure.message;
-    prop.addNote(failure.message, TestResult.FAILED, failure.state?.screenshotFile);
-    prop.finish(TestResult.FAILED);
-    this.reporter.reportTest(prop, { 'Origin test': origin.scenario, screenshotFile: failure.state?.screenshotFile });
-  }
-
   private async finishTest(test: Test, meta?: Record<string, string>): Promise<void> {
+    for (const hook of this.testFinishHooks) await hook(test);
     this.unwatchActiveTestPages();
     this._activeTest = null;
     const lastScreenshot = this.stateManager.getCurrentState()?.screenshotFile;
@@ -845,7 +820,6 @@ export interface ExplorerOptions {
 }
 
 export interface ExplorerDeps {
-  propsChecker?: PropsChecker;
   stateManager: StateManager;
   knowledgeTracker: KnowledgeTracker;
   reporter: Reporter;

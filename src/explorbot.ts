@@ -17,6 +17,7 @@ import { Rerunner } from './ai/rerunner.ts';
 import { Researcher } from './ai/researcher.ts';
 import { Scout } from './ai/scout.ts';
 import { loadScoutCorpus } from './ai/scout/tools.ts';
+import { Sentinel } from './ai/sentinel.ts';
 import { SessionAnalyst } from './ai/session-analyst.ts';
 import { Tester } from './ai/tester.ts';
 import { createAgentTools } from './ai/tools.ts';
@@ -30,7 +31,6 @@ import { ExperienceTracker } from './experience-tracker.ts';
 import Explorer from './explorer.ts';
 import { KnowledgeTracker } from './knowledge-tracker.ts';
 import { PlaywrightRecorder } from './playwright-recorder.ts';
-import { PropsChecker } from './props-checker.ts';
 import { PropsTracker } from './props-tracker.ts';
 import { Reporter } from './reporter.ts';
 import { StateManager, WebPageState } from './state-manager.ts';
@@ -116,10 +116,7 @@ export class ExplorBot {
     try {
       await this.startProviderOnly();
       const explorerOptions = { ...this.options, session: typeof this.options.session === 'string' ? this.options.session : undefined };
-      const props = await new PropsTracker().load();
-      if (props.length) tag('info').log(`Checking properties from ${props.length} props file(s)`);
       this.explorer = new Explorer(this.config, explorerOptions, {
-        propsChecker: new PropsChecker(props),
         stateManager: this.stateManager(),
         knowledgeTracker: this.knowledgeTracker(),
         reporter: this.reporter(),
@@ -127,6 +124,7 @@ export class ExplorBot {
         playwrightRecorder: this.playwrightRecorder(),
       });
       await this.explorer.start();
+      await this.agentSentinel().watch();
       if (!this.options.incognito && this.provider) {
         await this.agentExperienceCompactor().autocompact();
       }
@@ -308,6 +306,10 @@ export class ExplorBot {
 
   agentQuartermaster(): Quartermaster {
     return (this.agents.quartermaster ||= new Quartermaster(this.provider, this.explorer, { model: this.config.ai?.agents?.quartermaster?.model }));
+  }
+
+  agentSentinel(): Sentinel {
+    return (this.agents.sentinel ||= this.createAgent(({ explorer, stateManager, judge }) => new Sentinel(explorer, stateManager, new PropsTracker(), this.reporter(), this.agentHistorian(), judge)));
   }
 
   agentHistorian(): Historian {

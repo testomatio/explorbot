@@ -132,7 +132,9 @@ Checks never block exploration. Each pending check ends as **pass**, **fail**, *
 
 Every web run checks the props in `props/` with no flag; `--no-props` turns them off. Files that fail validation are skipped.
 
-After each action Explorer runs (one `I.*` block), StateManager emits an action event: the state before, the state after, the CodeceptJS steps, and the requests sent. The checker matches `url`, `from`, `on` and `after` against it and checks `to` and the `then!` / `to!` formulas in code. Properties whose `when` or `then` is a sentence wait for Sentinel and are skipped for now.
+After each action Explorer runs (one `I.*` block), StateManager emits an action event: the state before, the state after, the CodeceptJS steps, and the requests sent. The checker matches `url`, `from`, `on` and `after` against it and checks `to` and the `then!` / `to!` formulas in code. Properties whose `when` or `then` is a sentence go to Sentinel, which asks the decision model without blocking the run and finishes before the test is reported.
+
+**Records.** Sentinel keeps one record per property in `output/props/<yaml-file>.json`: the state hashes it passed on, the `when` answers per element (`click:Approve`), and the assertion the decision model picked for its `then`. Answers are reused across runs, so an element is asked about once. After each test Historian rewrites `output/props/<yaml-file>.js` from the records that reached 3 passes.
 
 **Counting.** Every check is counted on the test that was running, repeats included (the same property on another page counts again). The test is reported with `Props: <count>` in its meta.
 
@@ -221,7 +223,7 @@ Validation uses scripted-yaml's validator with the DSL shipped with Explorbot, p
 
 ## Not built yet
 
-- Pending checks across actions (`within`), and the outcomes interrupted / needs review. Today a property is checked on the action that triggered it.
-- Sentinel, the agent that **watches**: it judges `when` and `then` sentences with the decision model and counts passes per state.
-- Running props through the CodeceptJS `properties` plugin, compiling YAML to `Property`, and recording to `output/props/` (waits for the CodeceptJS release).
+- Pending checks across actions (`within`), and the outcome interrupted. Today a property is checked on the action that triggered it.
+- Running props through the CodeceptJS `properties` plugin: hand-written `props/*.js`, recorded `output/props/*.js` replacing their YAML source when the hash matches, compiling deterministic YAML to `Property`, and re-judging a failed recorded property (waits for the CodeceptJS release).
+- Recording formula properties (`then!`, `to!`, `when!`), `to: previous`, `title` / `heading` matchers and regex dialog names: they stay YAML-only.
 - The fuzzer.

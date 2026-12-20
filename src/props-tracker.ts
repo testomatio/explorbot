@@ -1,9 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DiskFiles, type Document, type FileText, Problem, ScriptedYaml } from 'scripted-yaml';
 import { parse as parseYaml } from 'yaml';
-import { ConfigParser } from './config.js';
+import { ConfigParser, outputPath } from './config.js';
+import type { PropDefinition } from './props-checker.ts';
 
 export const PROPS_DSL = 'props.dsl.yml';
 const BUNDLED_DSL = resolve(dirname(fileURLToPath(import.meta.url)), '../props', PROPS_DSL);
@@ -51,6 +52,18 @@ export class PropsTracker {
     });
   }
 
+  readRecords(file: string): Record<string, PropRecord> {
+    const path = recordPath(file);
+    if (!existsSync(path)) return {};
+    return JSON.parse(readFileSync(path, 'utf8'));
+  }
+
+  writeRecords(file: string, records: Record<string, PropRecord>): void {
+    const path = recordPath(file);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, JSON.stringify(records, null, 2));
+  }
+
   async load(): Promise<Document[]> {
     if (PropsTracker.disabled) return [];
     const broken = new Set(
@@ -67,6 +80,10 @@ class PropsFiles extends DiskFiles {
     if (basename(path) !== PROPS_DSL) return super.read(path, from);
     return { file: BUNDLED_DSL, text: readFileSync(BUNDLED_DSL, 'utf8') };
   }
+}
+
+function recordPath(file: string): string {
+  return outputPath('props', `${basename(file, extname(file))}.json`);
 }
 
 function isSpecFile(name: string): boolean {
@@ -93,4 +110,14 @@ function structureProblems(file: string): Problem[] {
     }
   });
   return problems;
+}
+
+export interface PropRecord {
+  title: string;
+  scope?: string;
+  property?: PropDefinition;
+  passes: string[];
+  yes: string[];
+  no: string[];
+  assertion?: string;
 }

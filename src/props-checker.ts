@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Document } from 'scripted-yaml';
 import { ActionResult, type NetworkCall } from './action-result.ts';
 import type { ExecutedStep } from './action.ts';
@@ -8,7 +9,7 @@ import { matchesUrl } from './utils/url-matcher.ts';
 
 const debugLog = createDebug('explorbot:props');
 
-const STEP_EVENTS: Record<string, string> = {
+export const STEP_EVENTS: Record<string, string> = {
   click: 'click',
   forceClick: 'click',
   doubleClick: 'doubleClick',
@@ -35,7 +36,7 @@ export class PropsChecker {
   constructor(private documents: Document[]) {}
 
   check(event: ActionEvent): PropsCheck {
-    const result: PropsCheck = { checked: 0, failures: [] };
+    const result: PropsCheck = { checked: 0, failures: [], passes: [], pending: [] };
     const events = eventsOf(event);
     for (const document of this.documents) {
       try {
@@ -61,42 +62,51 @@ export class PropsChecker {
 
     for (const [index, property] of (outline.properties ?? []).entries()) {
       if (!matchesPlace(property.from, action.before, states)) continue;
+      const source: PropSource = { key: propKey(property), file: document.file, scope: outline.url, states };
       if (!property.on) {
-        this.verify(property, action, states, result);
+        this.verify(property, source, action, result);
         continue;
       }
       for (const propEvent of events) {
         if (!matchesOn(property.on, propEvent)) continue;
         const resolved = (document.resolve({ vars: { ...base, event: propEvent } }) as PropsFile).properties?.[index] ?? property;
-        if (resolved.when === false || typeof resolved.when === 'string') continue;
         const missing = missingAfter(resolved.after, action);
         if (missing === null) continue;
-        if (missing) {
-          result.checked++;
-          result.failures.push(failure(resolved, propEvent, action, `expected ${describeEvent(missing)} after ${describeEvent(propEvent)}, none was sent`));
-          continue;
-        }
-        this.verify(resolved, action, states, result, propEvent);
+        let problem: string | undefined;
+        if (missing) problem = `expected ${describeEvent(missing)} after ${describeEvent(propEvent)}, none was sent`;
+        this.verify(resolved, source, action, result, propEvent, problem);
       }
     }
   }
 
-  private verify(property: PropDefinition, action: ActionEvent, states: Record<string, PlaceMatcher>, result: PropsCheck, propEvent?: PropEvent): void {
-    if (property.when === false || typeof property.when === 'string') return;
+  private verify(property: PropDefinition, source: PropSource, action: ActionEvent, result: PropsCheck, propEvent?: PropEvent, missing?: string): void {
+    if (property.when === false) return;
     const problems: string[] = [];
     let checks = 0;
+    if (missing) {
+      checks++;
+      problems.push(missing);
+    }
     if (property.to != null) {
       checks++;
-      if (!landsIn(property.to, action.after, states, this.origin)) problems.push(`expected to land on ${describePlace(property.to)}, landed on ${describeState(action.after)}`);
+      if (!landsIn(property.to, action.after, source.states, this.origin)) problems.push(`expected to land on ${describePlace(property.to)}, landed on ${describeState(action.after)}`);
     }
     if (typeof property.then === 'boolean') {
       checks++;
       if (!property.then) problems.push('the formula in "then" is false');
     }
+    const outcome: PropOutcome = { key: source.key, file: source.file, scope: source.scope, title: propTitle(property), property: expandStates(property, source.states), event: propEvent, action, problems };
+    if (typeof property.when === 'string' || typeof property.then === 'string') {
+      result.pending.push(outcome);
+      return;
+    }
     if (checks === 0) return;
     result.checked++;
-    if (problems.length === 0) return;
-    result.failures.push(failure(property, propEvent, action, problems.join('; ')));
+    if (problems.length) {
+      result.failures.push(propFailure(outcome, problems.join('; ')));
+      return;
+    }
+    result.passes.push(outcome);
   }
 }
 
@@ -112,8 +122,37 @@ export function propTitle(property: PropDefinition): string {
   return `PROP: ${parts.join(', ')}`;
 }
 
-function failure(property: PropDefinition, propEvent: PropEvent | undefined, action: ActionEvent, message: string): PropFailure {
-  return { title: propTitle(property), message, event: propEvent ? describeEvent(propEvent) : undefined, state: action.after };
+export function propFailure(outcome: PropOutcome, message: string): PropFailure {
+  let event: string | undefined;
+  if (outcome.event) event = describeEvent(outcome.event);
+  return { title: outcome.title, message, event, state: outcome.action.after };
+}
+
+export function eventTarget(event: PropEvent | undefined, state: WebPageState | null): string {
+  if (!event) return `state:${state?.hash}`;
+  if (event.name || event.key) return `${event.type}:${event.name ?? event.key}`;
+  return `${event.type}:${[event.method, event.url, event.status].filter((part) => part !== undefined).join(' ')}`;
+}
+
+export function describePlace(place: PlaceSpec): string {
+  if (typeof place === 'boolean') return 'the expected state';
+  return [place]
+    .flat()
+    .map((entry) => {
+      if (typeof entry === 'boolean') return 'the expected state';
+      if (typeof entry === 'string') return entry;
+      if (entry.dialog === 'any' && Object.keys(entry).length === 1) return 'any dialog';
+      if (entry.dialog === 'none' && Object.keys(entry).length === 1) return 'no dialog';
+      return Object.entries(entry)
+        .map(([key, value]) => `${key} ${value}`)
+        .join(' ');
+    })
+    .join(' or ');
+}
+
+export function describeEvent(event: PropEvent | PropTrigger): string {
+  if (typeof event === 'string' || !('type' in event)) return describeOn(event as PropTrigger);
+  return [event.type, event.method, event.name, event.key, event.url, event.status].filter((part) => part !== undefined).join(' ');
 }
 
 function eventsOf(action: ActionEvent): PropEvent[] {
@@ -262,22 +301,6 @@ function stateVars(state: WebPageState | null): Record<string, unknown> | null {
   return { url: state.fullUrl || state.url, path: state.url, title: state.title ?? null, heading: state.h1 ?? null, dialog: dialogOf(state), status: state.httpStatus ?? null, count };
 }
 
-function describePlace(place: PlaceSpec): string {
-  if (typeof place === 'boolean') return 'the expected state';
-  return [place]
-    .flat()
-    .map((entry) => {
-      if (typeof entry === 'boolean') return 'the expected state';
-      if (typeof entry === 'string') return entry;
-      if (entry.dialog === 'any') return 'any dialog';
-      if (entry.dialog === 'none') return 'no dialog';
-      return Object.entries(entry)
-        .map(([key, value]) => `${key} ${value}`)
-        .join(' ');
-    })
-    .join(' or ');
-}
-
 function describeOn(on: PropTrigger): string {
   if (typeof on === 'string') return on;
   return Object.entries(on)
@@ -288,9 +311,20 @@ function describeOn(on: PropTrigger): string {
     .join(' ');
 }
 
-function describeEvent(event: PropEvent | PropTrigger): string {
-  if (typeof event === 'string' || !('type' in event)) return describeOn(event as PropTrigger);
-  return [event.type, event.method, event.name, event.key, event.url, event.status].filter((part) => part !== undefined).join(' ');
+function propKey(property: PropDefinition): string {
+  const written = Object.entries(property).filter(([, value]) => typeof value !== 'boolean');
+  return createHash('sha1').update(JSON.stringify(written)).digest('hex').slice(0, 8);
+}
+
+function expandStates(property: PropDefinition, states: Record<string, PlaceMatcher>): PropDefinition {
+  const expand = (place: PlaceSpec | undefined) => {
+    if (place === undefined || typeof place === 'boolean') return place;
+    return [place].flat().map((entry) => {
+      if (typeof entry !== 'string' || !states[entry]) return entry;
+      return { dialog: 'none', ...states[entry] };
+    });
+  };
+  return { ...property, from: expand(property.from), to: expand(property.to) };
 }
 
 function describeState(state: WebPageState | null): string {
@@ -300,9 +334,16 @@ function describeState(state: WebPageState | null): string {
   return state.url;
 }
 
-type PlaceMatcher = { url?: string; title?: string; heading?: string; dialog?: string };
-type PlaceSpec = string | boolean | PlaceMatcher | Array<string | boolean | PlaceMatcher>;
-type PropTrigger = string | Record<string, unknown>;
+export type PlaceMatcher = { url?: string; title?: string; heading?: string; dialog?: string };
+export type PlaceSpec = string | boolean | PlaceMatcher | Array<string | boolean | PlaceMatcher>;
+export type PropTrigger = string | Record<string, unknown>;
+
+interface PropSource {
+  key: string;
+  file: string;
+  scope?: string;
+  states: Record<string, PlaceMatcher>;
+}
 
 interface PropsFile {
   url?: string;
@@ -337,7 +378,20 @@ export interface PropFailure {
   state: WebPageState | null;
 }
 
+export interface PropOutcome {
+  key: string;
+  file: string;
+  scope?: string;
+  title: string;
+  property: PropDefinition;
+  event?: PropEvent;
+  action: ActionEvent;
+  problems: string[];
+}
+
 export interface PropsCheck {
   checked: number;
   failures: PropFailure[];
+  passes: PropOutcome[];
+  pending: PropOutcome[];
 }

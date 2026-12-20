@@ -23,6 +23,8 @@
 ### Changes
 - **Property checks during runs** — Every web run checks the props in `props/` after each action: `from` / `on` / `after` / `to` and the `then!` / `to!` formulas, all in code. A failed property is reported as its own test, `PROP: <name>` (or built from its keys, like `PROP: From new run, on click Cancel, goes to runs list`), with the steps of the test that triggered it and `Origin test` in its meta. Each test reports how many checks ran as `Props: <count>` in its meta. Sentences in `when` / `then` are not judged yet.
 - **`vars.state.count`** — Formulas can count visible elements per ARIA role: `then!: vars.state.count.dialog <= 1`.
+- **Sentinel** — New agent that watches props during runs. `when` / `then` sentences are judged by the decision model only (`ai.decisionModel`), never by a chat model; without one they are skipped. An undecided answer is logged as "needs review" on the test, never a pass. Answers are kept per element in `output/props/<file>.json`.
+- **Recorded props** — A prop that passed on 3 different states is written to `output/props/<file>.js` as a CodeceptJS `Property`, with the `when` answers as element names and the assertion the decision model picked from the page changes for its `then`. Running these files needs the CodeceptJS properties plugin.
 
 ## 2026-12-10
 

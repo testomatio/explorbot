@@ -609,6 +609,26 @@ export const countAriaRoles = (snapshot: string | null): Record<string, number> 
   return counts;
 };
 
+export const ariaChanges = (previous: string | null, current: string | null): { added: AriaElement[]; removed: AriaElement[] } => {
+  const named = (snapshot: string | null) => {
+    const found = new Map<string, AriaElement>();
+    const visit = (nodes: AriaNode[]) => {
+      for (const node of nodes) {
+        if (node.role !== TEXT_ROLE && node.name) found.set(JSON.stringify([node.role, node.name]), { role: node.role, name: node.name });
+        visit(node.children);
+      }
+    };
+    visit(parseSnapshot(snapshot));
+    return found;
+  };
+  const before = named(previous);
+  const after = named(current);
+  return {
+    added: [...after].filter(([key]) => !before.has(key)).map(([, element]) => element),
+    removed: [...before].filter(([key]) => !after.has(key)).map(([, element]) => element),
+  };
+};
+
 export const ariaTemplateSignature = (snapshot: string | null): Set<string> => {
   const paths = new Set<string>();
   collectRolePaths(dropChrome(parseSnapshot(snapshot)), '', paths);
@@ -719,6 +739,11 @@ const ARIA_ROLES = [
 // ─────────────────────────────────────────────────────────────────
 // Types
 // ─────────────────────────────────────────────────────────────────
+
+export interface AriaElement {
+  role: string;
+  name: string;
+}
 
 export interface AriaDiff {
   text: string | null;
