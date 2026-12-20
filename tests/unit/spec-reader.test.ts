@@ -49,6 +49,10 @@ describe('extractEndpointDefinition', () => {
     expect(matchedPaths('/zyntra/tests', 'https://beta.testomat.io/api/v2')).toEqual(['/api/v2/{project_id}/tests', '/api/v2/{project_id}/tests/{id}']);
   });
 
+  it('takes the spec path as written when the base endpoint carries its start', () => {
+    expect(matchedPaths('/api/v2/{project_id}/tests', 'https://beta.testomat.io/api/v2/zyntra')).toEqual(['/api/v2/{project_id}/tests', '/api/v2/{project_id}/tests/{id}']);
+  });
+
   it('throws when a segment is missing', () => {
     expect(() => matchedPaths('/api/v2/tests')).toThrow('not found in spec');
   });
@@ -83,6 +87,10 @@ describe('resolveEndpoints', () => {
 
   it('reports the parameter it cannot fill in', () => {
     expect(() => resolveEndpoints(schema, '/', 'https://beta.testomat.io')).toThrow('{project_id}');
+  });
+
+  it('resolves a spec path as written against the base endpoint', () => {
+    expect(resolveEndpoints(schema, '/api/v2/{project_id}/tests', 'https://beta.testomat.io/api/v2/zyntra')).toEqual(['/tests']);
   });
 
   it('returns a plain endpoint as it is', () => {

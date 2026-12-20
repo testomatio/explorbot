@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-20
+
+### Changes
+- [API] An endpoint can be given as the spec writes it, with the base endpoint's part included: with base endpoint `https://beta.testomat.io/api/v2/my-project`, `api explore /api/v2/{project_id}/tests` tests `/tests`. Before, it failed with `Endpoint not found in spec`.
+
 ## 2026-12-10
 
 ### Changes
