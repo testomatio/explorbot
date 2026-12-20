@@ -7,6 +7,7 @@ import { Observability } from '../../../../src/observability.ts';
 import type { Reporter } from '../../../../src/reporter.ts';
 import { type Test, TestResult } from '../../../../src/test-plan.ts';
 import { createDebug, tag } from '../../../../src/utils/logger.ts';
+import { RulesLoader } from '../../../../src/utils/rules-loader.ts';
 import { loop } from '../../../../src/utils/loop.ts';
 import type { ApiClient } from '../api-client.ts';
 import { REPORT_MESSAGE_RULE, createCurlerTools } from './curler-tools.ts';
@@ -38,7 +39,7 @@ export class Curler {
     test.start();
     await this.reporter.reportTestStart();
 
-    const conversation = this.provider.startConversation(this.buildSystemPrompt(), 'curler', this.provider.getAgenticModel('curler'));
+    const conversation = this.provider.startConversation(this.buildSystemPrompt(test.startUrl), 'curler', this.provider.getAgenticModel('curler'));
     const tools = createCurlerTools(this.apiClient, this.requestState, test, opts?.searchSpec);
 
     const knowledge = test.startUrl && this.knowledgeTracker?.renderEndpointKnowledge(test.startUrl);
@@ -167,7 +168,7 @@ export class Curler {
       [
         {
           role: 'system',
-          content: this.buildFinalReviewSystemPrompt(),
+          content: this.buildFinalReviewSystemPrompt(test.startUrl),
         },
         {
           role: 'user',
@@ -251,7 +252,7 @@ export class Curler {
     return prompt;
   }
 
-  private buildSystemPrompt(): string {
+  private buildSystemPrompt(url: string): string {
     return dedent`
       <role>
       You are a senior API test engineer. Execute HTTP requests to test API endpoints.
@@ -289,10 +290,12 @@ export class Curler {
       - This also applies when testing an unsupported method: the server may unexpectedly accept it, so never probe destructively against pre-existing data
       - If a scenario-owned target cannot be created, use stop rather than risking existing data
       </rules>
+
+      ${RulesLoader.loadRules('curler', ['report-message'], url)}
     `;
   }
 
-  private buildFinalReviewSystemPrompt(): string {
+  private buildFinalReviewSystemPrompt(url: string): string {
     return dedent`
       You evaluate API test results.
       Analyze notes and request log to determine if test goals were achieved.
@@ -317,6 +320,8 @@ export class Curler {
       Minor failures: optional fields missing, cosmetic differences, extra fields in response, different-than-expected 4xx code.
 
       A test fails only when its main goal was not reached or a failure is critical. Minor failures keep the test passing; name them in the summary.
+
+      ${RulesLoader.loadRules('curler', ['report-message'], url)}
     `;
   }
 }

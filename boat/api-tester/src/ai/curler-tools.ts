@@ -9,8 +9,7 @@ import { TestResult } from '../../../../src/test-plan.ts';
 import { tag } from '../../../../src/utils/logger.ts';
 import type { ApiClient } from '../api-client.ts';
 
-export const REPORT_MESSAGE_RULE =
-  'The message the user reads in the test report, not a trace of the run: one line, legible and scannable per Nielsen Norman guidelines — conclusion first, plain product words, no step lists, ids, timestamps or payloads, no mention of the instructions or criteria behind the verdict';
+export const REPORT_MESSAGE_RULE = 'Message the user reads in the test report. Follow <report_message>.';
 
 const readResponseData = (responseFile: string) => {
   return JSON.parse(readFileSync(responseFile, 'utf8'));
