@@ -155,7 +155,7 @@ export function rebuildSectionMarkdown(section: ResearchSection): string {
       Element: `'${el.name}'`,
     };
     if (presentColumns.has('Type')) row.Type = el.type || el.aria?.role || '-';
-    row.ARIA = el.aria ? `{ role: '${el.aria.role}', text: '${el.aria.text}' }` : '-';
+    row.ARIA = el.aria ? JSON.stringify(el.aria) : '-';
     row.CSS = el.css ? `'${el.css}'` : '-';
     if (hasXpath) row.XPath = el.xpath ? `'${el.xpath}'` : '-';
     if (hasCoordinates) row.Coordinates = el.coordinates || '-';

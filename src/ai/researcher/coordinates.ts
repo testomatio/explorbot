@@ -189,7 +189,7 @@ export function WithCoordinates<T extends Constructor>(Base: T) {
         for (const el of section.elements) {
           let eidx = el.eidx || null;
           if (!eidx) {
-            const locator = el.css || el.xpath || (el.aria ? `role=${el.aria.role}[name="${el.aria.text}"]` : null);
+            const locator = el.css || el.xpath || (el.aria ? `role=${el.aria.role}[name=${JSON.stringify(el.aria.text)}]` : null);
             if (locator) eidx = await this.explorer.withPage((page) => eidxByLocator(page, locator, section.containerCss));
           }
           if (!eidx) continue;
