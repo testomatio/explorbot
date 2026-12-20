@@ -17,6 +17,7 @@ import { Rerunner } from './ai/rerunner.ts';
 import { Researcher } from './ai/researcher.ts';
 import { Scout } from './ai/scout.ts';
 import { loadScoutCorpus } from './ai/scout/tools.ts';
+import { Sentinel } from './ai/sentinel.ts';
 import { SessionAnalyst } from './ai/session-analyst.ts';
 import { Tester } from './ai/tester.ts';
 import { createAgentTools } from './ai/tools.ts';
@@ -30,6 +31,7 @@ import { ExperienceTracker } from './experience-tracker.ts';
 import Explorer from './explorer.ts';
 import { KnowledgeTracker } from './knowledge-tracker.ts';
 import { PlaywrightRecorder } from './playwright-recorder.ts';
+import { PropsTracker } from './props-tracker.ts';
 import { Reporter } from './reporter.ts';
 import { StateManager, WebPageState } from './state-manager.ts';
 import { Stats } from './stats.ts';
@@ -122,6 +124,7 @@ export class ExplorBot {
         playwrightRecorder: this.playwrightRecorder(),
       });
       await this.explorer.start();
+      await this.agentSentinel().watch();
       if (!this.options.incognito && this.provider) {
         await this.agentExperienceCompactor().autocompact();
       }
@@ -303,6 +306,10 @@ export class ExplorBot {
 
   agentQuartermaster(): Quartermaster {
     return (this.agents.quartermaster ||= new Quartermaster(this.provider, this.explorer, { model: this.config.ai?.agents?.quartermaster?.model }));
+  }
+
+  agentSentinel(): Sentinel {
+    return (this.agents.sentinel ||= this.createAgent(({ explorer, stateManager, judge }) => new Sentinel(explorer, stateManager, new PropsTracker(), this.reporter(), this.agentHistorian(), judge)));
   }
 
   agentHistorian(): Historian {

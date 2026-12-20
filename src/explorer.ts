@@ -24,6 +24,10 @@ import { sleep, waitForPageReadiness } from './utils/page-readiness.ts';
 import { installResizeGuard } from './utils/screenshot.ts';
 import { isInternalStep } from './utils/step-analyzer.ts';
 
+const PROPERTIES_PLUGIN = 'codeceptjs/lib/plugin/properties.js';
+const PROPERTIES_MODULE = 'codeceptjs/lib/property.js';
+const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
+
 declare global {
   namespace NodeJS {
     interface Global {
@@ -50,6 +54,7 @@ class Explorer {
   private reporter: Reporter;
   private requestStore: RequestStore;
   private playwrightRecorder: PlaywrightRecorder;
+  private testFinishHooks: Array<(test: Test) => Promise<void>> = [];
   private playwrightHelper: any;
   private _actor!: CodeceptJS.I;
   private started = false;
@@ -85,6 +90,50 @@ class Explorer {
 
   get activeTest(): Test | null {
     return this._activeTest;
+  }
+
+  onTestFinish(hook: (test: Test) => Promise<void>): void {
+    this.testFinishHooks.push(hook);
+  }
+
+  async loadProperties(specs: string[], onViolation: (violation: PropertyViolation) => void): Promise<(() => number) | null> {
+    const plugin = await import(PROPERTIES_PLUGIN).catch(() => null);
+    if (!plugin) return null;
+    const { properties } = await import(PROPERTIES_MODULE);
+    await plugin.default({ specs, failOn: 'none', screenshots: false });
+    codeceptjs.event.dispatcher.on('property.violation', onViolation);
+    return () => Object.values(properties.coverage as Record<string, { exercised: number }>).reduce((total, stats) => total + stats.exercised, 0);
+  }
+
+  async runChecks(lines: string[]): Promise<string[]> {
+    const helper = this.playwrightHelper as Record<string, any>;
+    const I = new Proxy(
+      {},
+      {
+        get:
+          (_, name: string) =>
+          (...args: unknown[]) =>
+            helper[name](...args),
+      }
+    );
+    const problems: string[] = [];
+    for (const line of lines) {
+      const failure = await new AsyncFunction('I', `return ${line}`)(I).then(
+        () => null,
+        (error: Error) => error.message
+      );
+      if (failure) problems.push(`${line}: ${failure}`);
+    }
+    return problems;
+  }
+
+  async sample(screenshot = false): Promise<PageSample | null> {
+    const page = this.page;
+    if (!page) return null;
+    const captured = await Promise.all([page.locator('body').ariaSnapshot(), page.title(), screenshot ? page.screenshot() : null]).catch(() => null);
+    if (!captured) return null;
+    const [ariaSnapshot, title, image] = captured;
+    return { url: page.url(), title, ariaSnapshot, screenshot: image?.toString('base64'), at: performance.now() };
   }
 
   async start(): Promise<void> {
@@ -729,12 +778,21 @@ class Explorer {
   }
 
   private async finishTest(test: Test, meta?: Record<string, string>): Promise<void> {
+    for (const hook of this.testFinishHooks) await hook(test);
     this.unwatchActiveTestPages();
     this._activeTest = null;
     const lastScreenshot = this.stateManager.getCurrentState()?.screenshotFile;
     if (lastScreenshot) {
       meta ||= {};
       meta.screenshotFile = lastScreenshot;
+    }
+    if (test.propChecks) {
+      meta ||= {};
+      meta.Props = String(test.propChecks);
+    }
+    if (test.propsInterrupted) {
+      meta ||= {};
+      meta['Props interrupted'] = String(test.propsInterrupted);
     }
     await this.reporter.reportTest(test, meta);
     const codeceptjsTest = toCodeceptjsTest(test);
@@ -810,6 +868,20 @@ export interface ExplorerOptions {
   session?: string;
   instance?: string;
   attachedBrowser?: Browser;
+}
+
+export interface PropertyViolation {
+  property: string;
+  message: string;
+  test?: string;
+}
+
+export interface PageSample {
+  url: string;
+  title: string;
+  ariaSnapshot: string;
+  screenshot?: string;
+  at: number;
 }
 
 export interface ExplorerDeps {

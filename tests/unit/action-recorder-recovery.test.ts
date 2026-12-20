@@ -7,7 +7,7 @@ import { ConfigParser } from '../../src/config.ts';
 const { recorder } = codeceptjs;
 
 function buildAction(click: () => unknown): Action {
-  const action = new Action({ click } as any, {} as any);
+  const action = new Action({ click } as any, { getCurrentState: () => null } as any);
   action.playwrightHelper = {};
   return action;
 }

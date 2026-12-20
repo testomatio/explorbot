@@ -43,6 +43,28 @@ export class JudgeProvider {
     return { value, probability };
   }
 
+  async decideAll(state: unknown, questions: Record<string, string>): Promise<Record<string, number>> {
+    const asked = Object.fromEntries(Object.entries(questions).map(([key, instructions]) => [key, { type: 'boolean' as const, instructions }]));
+    const span = Observability.getSpan();
+    span?.setAttribute('langfuse.observation.input', redactSecrets(JSON.stringify({ model: this.model, state, questions: asked })));
+    span?.setAttribute('ai.telemetry.metadata.judgeProvider', this.provider);
+    this.decisionModel ||= this.load(this.model);
+    const { answers } = await experimental_decide({
+      model: await this.decisionModel,
+      state: state as Record<string, any>,
+      questions: asked,
+      maxRetries: 0,
+      telemetry: { isEnabled: false },
+      abortSignal: AbortSignal.timeout(this.requestTimeoutMs),
+    });
+    const probabilities: Record<string, number> = {};
+    for (const key of Object.keys(questions)) {
+      const probability = (answers[key] as { probability?: number })?.probability;
+      if (typeof probability === 'number') probabilities[key] = probability;
+    }
+    return probabilities;
+  }
+
   private static sourceFor(provider: string): { keyName: string; load: (model: string) => Promise<any> } {
     switch (provider) {
       case 'openrouter':

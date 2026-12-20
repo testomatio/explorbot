@@ -32,6 +32,9 @@
     "boat/prima/package.json",
     "boat/prima/README.md",
     "rules/",
+    "props/",
+    "boat/props/src/**/*.ts",
+    "boat/props/bin/**/*.ts",
     "assets/sample-files/",
     "models.json"
   ],
@@ -126,6 +129,7 @@
     "pngjs": "^7.0.0",
     "react": "^19.1.1",
     "sambanova-ai-provider": "^1.2.2",
+    "scripted-yaml": "^0.3.5",
     "strip-ansi": "^7.1.2",
     "turndown": "^7.2.1",
     "unique-names-generator": "^4.7.1",

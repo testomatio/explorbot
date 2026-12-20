@@ -264,6 +264,7 @@ interface ExplorbotConfig {
     experience: string;
     output: string;
     spec?: string | string[];
+    props?: string;
   };
   experience?: {
     maxReadLines?: number;

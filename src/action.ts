@@ -400,6 +400,7 @@ class Action {
     let codeString = code.replace(/^\(I\) => /, '').trim();
 
     let settled: ActionResult | null = null;
+    const stateBefore = this.stateManager.getCurrentState();
     const executedSteps: ExecutedStep[] = [];
     const assertionSteps: Array<{ name: string; args: any[] }> = [];
     const detachSteps = attachStepLogger(executedSteps, assertionSteps);
@@ -442,6 +443,7 @@ class Action {
 
       const pageState = await this.captureOnce({ codeBlock: codeString });
       settled = pageState;
+      this.stateManager.recordAction({ before: stateBefore, after: this.stateManager.getCurrentState(), steps: executedSteps, requests: pageState.networkRequests });
 
       this.actionResult = pageState;
       this.assertionSteps = assertionSteps;
@@ -598,7 +600,7 @@ export const attachStepLogger = (target: ExecutedStep[], assertionsTarget?: Arra
     if (batchFailed) return;
 
     const endedAt = performance.now();
-    const executed: ExecutedStep = { command: stepCode(step), success: !error, startedAt: endedAt - (step.duration || 0), endedAt };
+    const executed: ExecutedStep = { command: stepCode(step), name: step.name, args: step.args || [], success: !error, startedAt: endedAt - (step.duration || 0), endedAt };
     if (error) {
       executed.error = errorToString(error);
       batchFailed = true;
@@ -667,6 +669,8 @@ const readFocusedElement = () => {
 
 export interface ExecutedStep {
   command: string;
+  name?: string;
+  args?: unknown[];
   success: boolean;
   error?: string;
   startedAt?: number;

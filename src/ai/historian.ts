@@ -1,8 +1,10 @@
-import { readFileSync, writeFileSync } from 'node:fs';
-import type { ExplorbotConfig } from '../config.ts';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, extname } from 'node:path';
+import { type ExplorbotConfig, outputPath } from '../config.ts';
 import type { ExperienceTracker } from '../experience-tracker.ts';
 import type Explorer from '../explorer.ts';
 import type { PlaywrightRecorder } from '../playwright-recorder.ts';
+import type { PropRecord } from '../props-tracker.ts';
 import type { Reporter } from '../reporter.ts';
 import type { StateManager } from '../state-manager.ts';
 import type { Plan } from '../test-plan.ts';
@@ -11,6 +13,7 @@ import { relativeToCwd } from '../utils/next-steps.ts';
 import { type CodeceptJSMethods, WithCodeceptJS } from './historian/codeceptjs.ts';
 import { type ExperienceMethods, WithExperience } from './historian/experience.ts';
 import { type PlaywrightMethods, WithPlaywright } from './historian/playwright.ts';
+import { propsCode } from './historian/props.ts';
 import { type ScreencastMethods, WithScreencast } from './historian/screencast.ts';
 import type { Provider } from './provider.ts';
 
@@ -49,6 +52,15 @@ export class Historian extends HistorianBase {
 
   savePlanToFile(plan: Plan): string {
     return this.isPlaywrightFramework() ? this.savePlaywrightPlanToFile(plan) : this.saveCodeceptPlanToFile(plan);
+  }
+
+  recordProps(source: string, records: Record<string, PropRecord>): string | null {
+    const code = propsCode(relativeToCwd(source), records);
+    if (!code) return null;
+    const file = outputPath('props', `${basename(source, extname(source))}.js`);
+    mkdirSync(outputPath('props'), { recursive: true });
+    writeFileSync(file, code);
+    return file;
   }
 
   rewriteScenarioInFile(filePath: string, healedSteps: Array<{ original: string; healed: string }>): void {

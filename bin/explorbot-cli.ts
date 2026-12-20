@@ -9,9 +9,10 @@ import React from 'react';
 import { createApiCommands } from '../boat/api-tester/src/cli.ts';
 import { createDocsCommands } from '../boat/doc-collector/src/cli.ts';
 import { createPrimaCommands } from '../boat/prima/src/cli.ts';
+import { createPropsCommands } from '../boat/props/src/cli.ts';
 import { flushTelemetry } from '../src/ai/provider.js';
 import { HelpJsonCommand } from '../src/commands/help-json-command.js';
-import { authOption, decisionModelOption, knowledgeOption, reporterOption, wsOption } from '../src/commands/options/index.js';
+import { authOption, decisionModelOption, knowledgeOption, propsOption, reporterOption, wsOption } from '../src/commands/options/index.js';
 import { PlanCommand } from '../src/commands/plan-command.js';
 import { RecommendedModelsCommand } from '../src/commands/recommended-models-command.js';
 import { App } from '../src/components/App.js';
@@ -65,7 +66,7 @@ program
     },
   });
 
-const globalOptions = [knowledgeOption, authOption, decisionModelOption, reporterOption, wsOption];
+const globalOptions = [knowledgeOption, authOption, decisionModelOption, reporterOption, propsOption, wsOption];
 for (const option of globalOptions) option.register(program);
 const isGlobalOption = (flags: string) => globalOptions.some((option) => option.flags === flags);
 
@@ -977,6 +978,7 @@ program.commandsGroup(GROUPS.tools);
 program.addCommand(createApiCommands('api'));
 program.addCommand(createDocsCommands('docs'));
 program.addCommand(createPrimaCommands('prima'));
+program.addCommand(createPropsCommands('props'));
 
 const envHelp = () => {
   const width = Math.max(...EXPLORBOT_ENV_VARS.map((v) => v.name.length));

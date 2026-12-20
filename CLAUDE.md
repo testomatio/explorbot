@@ -111,7 +111,7 @@ Shared invariant: matching in the data tier is **structural, never semantic**. I
 
 One verb each; a responsibility that can't be phrased as the verb doesn't belong there:
 
-- Researcher **describes**, Navigator **moves**, Planner **proposes**, Pilot **guides**, Tester **executes**, Driller **drills**, Historian **records sessions**, Analyst **reports**, ExperienceCompactor **compacts**, Quartermaster **audits** (a11y during tests, UX of one page area for `prima ux`), Scout **scouts** (retrieves documentation for planning), Captain **commands**
+- Researcher **describes**, Navigator **moves**, Planner **proposes**, Pilot **guides**, Tester **executes**, Driller **drills**, Historian **records sessions**, Analyst **reports**, ExperienceCompactor **compacts**, Quartermaster **audits** (a11y during tests, UX of one page area for `prima ux`), Scout **scouts** (retrieves documentation for planning), Sentinel **watches** (checks props after each action; sentences go to the decision model only), Captain **commands**
 
 Negative contract (all agents):
 
@@ -127,7 +127,7 @@ Full page HTML bodies are expensive and noisy — only agents whose verb require
 |---|---|---|
 | Standing full HTML | Researcher, Driller | `<page_html>` / `combinedHtml()` in every context injection |
 | HTML on retry | Navigator | ARIA snapshot first; `<page_html>` added once after the first batch of solutions fails |
-| No HTML | Planner, Captain, Historian, Analyst, ExperienceCompactor, Quartermaster, Scout | ARIA snapshots, UI maps, research summaries; node snippets ≤100 chars allowed |
+| No HTML | Planner, Captain, Historian, Analyst, ExperienceCompactor, Quartermaster, Scout, Sentinel | ARIA snapshots, UI maps, research summaries; node snippets ≤100 chars allowed |
 
 Do not add HTML access to a new agent. If an agent seems to need raw HTML, the real fix is a better derivative (UI map, focused snippet, research note) produced by Researcher — not widening this table.
 
@@ -253,6 +253,7 @@ ExplorBot (DI Container)
             ├── Analyst — end-of-session report (markdown)
             ├── ExperienceCompactor
             ├── Scout (optional) - retrieve documentation for the Planner
+            ├── Sentinel (props) - watch actions, check props, record them
             └── Quartermaster (optional)
 ```
 

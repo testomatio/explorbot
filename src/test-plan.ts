@@ -275,6 +275,8 @@ export class Test extends Task {
   resetCount = 0;
   appliedExperience: AppliedExperience[] = [];
   preparedData: string[] = [];
+  propChecks = 0;
+  propsInterrupted = 0;
 
   constructor(scenario: string, priority: TestPriority, expectedOutcome: string | string[], startUrl: string, plannedSteps: string[] = []) {
     super(scenario, startUrl);
