@@ -66,7 +66,7 @@ export class Chief extends ChiefBase {
     this.knowledgeTracker = knowledgeTracker;
   }
 
-  async plan(endpoint: string, opts?: { style?: string; specDefinition?: string; maxTests?: number }): Promise<Plan> {
+  async plan(endpoint: string, opts?: { style?: string; specDefinition?: string; requirements?: string; maxTests?: number }): Promise<Plan> {
     tag('info').log(`Planning API tests for ${endpoint}`);
     if (opts?.style) tag('info').log(`Planning style: ${opts.style}`);
 
@@ -88,6 +88,16 @@ export class Chief extends ChiefBase {
           </api_spec>
 
           NOTE: The spec may show absolute paths (e.g. /api/) but the base URL is ${this.config.api.baseEndpoint}.
+        `);
+      }
+
+      if (opts?.requirements) {
+        conversation.addUserText(dedent`
+          <requirements>
+          ${opts.requirements}
+          </requirements>
+
+          What the product's requirements say about this endpoint. Plan scenarios that check these rules and behaviors. Request shapes still come from the API spec and real responses.
         `);
       }
 

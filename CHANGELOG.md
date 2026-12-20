@@ -2,6 +2,12 @@
 
 ## 2026-12-20
 
+### New CLI Options
+- **`api --requirements <path>`** — A folder of markdown requirements, a requirements workspace or a Docbot spec. Before Chief plans an endpoint, Scout finds what the folder says about it, and Chief plans scenarios that check those rules. Environment twin: `EXPLORBOT_SPEC`.
+  ```bash
+  explorbot api explore /shares/tests --requirements ./requirements
+  ```
+
 ### Changes
 - [API] An endpoint can be given as the spec writes it, with the base endpoint's part included: with base endpoint `https://beta.testomat.io/api/v2/my-project`, `api explore /api/v2/{project_id}/tests` tests `/tests`. Before, it failed with `Endpoint not found in spec`.
 

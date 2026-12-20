@@ -11,7 +11,7 @@ import { runInit } from './commands/init-command.ts';
 import { KnowCommand } from './commands/know-command.ts';
 import { PlanCommand } from './commands/plan-command.ts';
 import { TestCommand } from './commands/test-command.ts';
-import { ApibotConfigParser, maxTestsOption, stylesOption } from './config.ts';
+import { ApibotConfigParser, maxTestsOption, requirementsOption, stylesOption } from './config.ts';
 
 export function createApiCommands(name = 'api'): Command {
   const cmd = new Command(name);
@@ -151,6 +151,7 @@ function buildOptions(options: any): ApibotOptions {
     header: options.header,
     maxTests: maxTestsOption(options.maxTests),
     styles: stylesOption(options.styles),
+    requirements: requirementsOption(options.requirements),
   };
 }
 
@@ -163,5 +164,6 @@ function addCommonOptions(cmd: Command): Command {
     .option('--endpoint <url>', 'Base API endpoint to test (env: EXPLORBOT_URL)')
     .option('--spec <path>', 'OpenAPI spec file or URL (env: EXPLORBOT_API_SPEC)')
     .option('-H, --header <header>', 'Header sent with every request, as "Name: value". Repeatable (env: EXPLORBOT_API_HEADERS)', (value: string, previous: string[] = []) => [...previous, value])
-    .option('--styles <list>', 'Planning styles to use, comma-separated: every listed one for explore, the first for plan. Default: every style (env: EXPLORBOT_STYLES)');
+    .option('--styles <list>', 'Planning styles to use, comma-separated: every listed one for explore, the first for plan. Default: every style (env: EXPLORBOT_STYLES)')
+    .option('--requirements <path>', 'Folder of markdown requirements or a Docbot spec; planning reads what it says about each endpoint (env: EXPLORBOT_SPEC)');
 }

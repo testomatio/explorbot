@@ -1,8 +1,11 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { AIProvider } from '../../../src/ai/provider.ts';
+import { Scout, ScoutQuery } from '../../../src/ai/scout.ts';
+import { loadScoutCorpus } from '../../../src/ai/scout/tools.ts';
 import { RequestStore } from '../../../src/api/request-store.ts';
 import { extractEndpointDefinition, loadSpec, resolveEndpoints, searchEndpoints, validateSpecs } from '../../../src/api/spec-reader.ts';
+import { setOutputDir } from '../../../src/config.ts';
 import { KnowledgeTracker } from '../../../src/knowledge-tracker.ts';
 import { Reporter } from '../../../src/reporter.ts';
 import { Plan, type Test } from '../../../src/test-plan.ts';
@@ -24,6 +27,7 @@ export class ApiBot {
   private knowledgeTracker!: KnowledgeTracker;
   private options: ApibotOptions;
   private apiSpec: any;
+  private scout: Scout | null = null;
 
   constructor(options: ApibotOptions = {}) {
     this.options = options;
@@ -50,12 +54,36 @@ export class ApiBot {
     this.requestState = new RequestStore(outputDir);
     this.reporter = new Reporter(this.config.reporter);
     this.knowledgeTracker = new KnowledgeTracker({ knowledgeDir: this.configParser.getKnowledgeDir() });
+    this.scout = this.createScout(outputDir);
 
     validateSpecs(this.config.api.spec);
     this.apiSpec = await loadSpec(this.config.api.spec!, outputDir);
     tag('info').log('OpenAPI spec loaded');
 
     await this.healthCheck();
+  }
+
+  private createScout(outputDir: string): Scout | null {
+    const dir = this.options.requirements;
+    if (!dir) return null;
+    if (!existsSync(dir)) throw new Error(`Requirements not found: ${dir}`);
+    setOutputDir(outputDir);
+    const scout = new Scout(this.provider, loadScoutCorpus([path.resolve(dir)]));
+    if (!scout.isAvailable()) {
+      tag('warning').log(`No markdown files in requirements: ${dir}`);
+      return null;
+    }
+    tag('info').log(`Requirements loaded from ${dir}`);
+    return scout;
+  }
+
+  private async collectRequirements(endpoint: string): Promise<string> {
+    if (!this.scout) return '';
+    const query = new ScoutQuery({ url: `${this.config.api.baseEndpoint}${endpoint}`, title: `API endpoint ${endpoint}`, feature: `the ${endpoint} API endpoint` });
+    return this.scout.collectDocs(query).catch((error: Error) => {
+      tag('warning').log(`Scout failed, planning without requirements: ${error.message}`);
+      return '';
+    });
   }
 
   private async healthCheck(): Promise<void> {
@@ -115,7 +143,8 @@ export class ApiBot {
     const endpoint = this.configParser.resolveEndpointPath(target);
     const chief = this.agentChief();
     const specDefinition = this.getEndpointDefinition(endpoint);
-    this.currentPlan = await chief.plan(endpoint, { style: opts.style, specDefinition, maxTests: this.options.maxTests });
+    const requirements = await this.collectRequirements(endpoint);
+    this.currentPlan = await chief.plan(endpoint, { style: opts.style, specDefinition, requirements, maxTests: this.options.maxTests });
     const savedPath = this.savePlan();
     if (savedPath) {
       tag('info').log(`Plan saved to: ${path.relative(process.cwd(), savedPath)}`);
