@@ -1,5 +1,18 @@
 import { createHash } from 'node:crypto';
+import JSON5 from 'json5';
 import stripAnsi from 'strip-ansi';
+
+export function extractJsonObject(input: string): Record<string, unknown> | null {
+  const start = input.indexOf('{');
+  const end = input.lastIndexOf('}');
+  if (start < 0 || end <= start) return null;
+
+  try {
+    return JSON5.parse(input.slice(start, end + 1));
+  } catch {
+    return null;
+  }
+}
 
 export function truncateJson(input: any): string {
   if (!input) return '';

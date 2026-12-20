@@ -43,6 +43,8 @@ test('quoted accessible names survive JSON and object literal locators', () => {
       const locator = JSON.stringify({ role: 'button', name });
       const expected = { role: 'button', text: name };
       expect(parseAriaLocator(locator)).toEqual(expected);
+      expect(parseAriaLocator(`\`${locator}\``)).toEqual(expected);
+      expect(parseAriaLocator(locator.slice(0, -1))).toBeNull();
       const [section] = parseResearchSections(`## Controls\n\n| Element | ARIA | CSS |\n|---|---|---|\n| Button | ${locator} | - |`);
       const [restored] = parseResearchSections(`## Controls\n\n${rebuildSectionMarkdown(section)}`);
       expect(restored.elements[0].aria).toEqual(expected);
