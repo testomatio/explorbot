@@ -9,13 +9,21 @@
     then: a success message is visible
     within: 5s
   ```
-- **`vars.state.names`** — Formulas can read the accessible names of visible elements per ARIA role: `then!: count(vars.state.names.alert) <= 1`.
+- **`vars.state.names`** — Formulas can read the accessible names of visible elements per ARIA role: `check!: count(vars.state.names.alert) <= 1`.
+- **`then` and `check`** — Decision-model and deterministic checks are separate keys. `then` is a sentence judged by the decision model only. `check!` is a formula and `check!js` is read-only CodeceptJS assertions, one per line, run on the live page; recorded props copy those lines into `.check()` as written. `then!` is now an error.
+  ```yaml
+  - on: { click: Save }
+    then: a success message names the saved run
+    check!js: |
+      I.seeElement({ role: 'status' })
+      I.dontSeeElement({ role: 'alert' })
+  ```
 - **JS props** — CodeceptJS `Property` files in `props/*.js` and recorded ones in `output/props/*.js` run alongside the YAML props, through CodeceptJS's `properties` plugin. A recorded prop replaces its YAML source. Needs a CodeceptJS release with that plugin; until then JS props are skipped with a warning.
 
 ## 2026-12-19
 
 ### New CLI Options
-- **`props init`** — Creates the `props/` folder with `props.dsl.yml`, the format every props file follows. Run it again after upgrading Explorbot to update the DSL copy. Props are YAML properties of a web app: states, transitions (`from` / `on` / `after` / `to`) and checks (`then`, or `then!` as a formula) that Explorbot checks while it explores.
+- **`props init`** — Creates the `props/` folder with `props.dsl.yml`, the format every props file follows. Run it again after upgrading Explorbot to update the DSL copy. Props are YAML properties of a web app: states, transitions (`from` / `on` / `after` / `to`) and checks (`then` sentences for the decision model, `check!` formulas and `check!js` CodeceptJS assertions in code) that Explorbot checks while it explores.
   ```bash
   explorbot props init
   ```
@@ -33,8 +41,8 @@
 - **`dirs.props`** — Folder holding props files. Default: `props`.
 
 ### Changes
-- **Property checks during runs** — Every web run checks the props in `props/` after each action: `from` / `on` / `after` / `to` and the `then!` / `to!` formulas, all in code. A failed property is reported as its own test, `PROP: <name>` (or built from its keys, like `PROP: From new run, on click Cancel, goes to runs list`), with the steps of the test that triggered it and `Origin test` in its meta. Each test reports how many checks ran as `Props: <count>` in its meta. Sentences in `when` / `then` are not judged yet.
-- **`vars.state.count`** — Formulas can count visible elements per ARIA role: `then!: vars.state.count.dialog <= 1`.
+- **Property checks during runs** — Every web run checks the props in `props/` after each action: `from` / `on` / `after` / `to` and the `check!` / `to!` formulas, all in code. A failed property is reported as its own test, `PROP: <name>` (or built from its keys, like `PROP: From new run, on click Cancel, goes to runs list`), with the steps of the test that triggered it and `Origin test` in its meta. Each test reports how many checks ran as `Props: <count>` in its meta. Sentences in `when` / `then` are not judged yet.
+- **`vars.state.count`** — Formulas can count visible elements per ARIA role: `check!: vars.state.count.dialog <= 1`.
 - **Sentinel** — New agent that watches props during runs. `when` / `then` sentences are judged by the decision model only (`ai.decisionModel`), never by a chat model; without one they are skipped. An undecided answer is logged as "needs review" on the test, never a pass. Answers are kept per element in `output/props/<file>.json`.
 - **Recorded props** — A prop that passed on 3 different states is written to `output/props/<file>.js` as a CodeceptJS `Property`, with the `when` answers as element names and the assertion the decision model picked from the page changes for its `then`. Running these files needs the CodeceptJS properties plugin.
 

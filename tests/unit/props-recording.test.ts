@@ -49,8 +49,13 @@ describe('propsCode', () => {
     expect(code).not.toContain('Cancel');
   });
 
+  it('records check!js lines as they are written', () => {
+    const code = propsCode('props/runs.yml', { e5: { ...launch, property: { ...launch.property, check: { js: "I.seeElement({ role: 'status' })\nI.dontSeeElement({ role: 'alert' })" } } } });
+    expect(code).toContain("    I.seeElement({ role: 'status' })\n    I.dontSeeElement({ role: 'alert' })");
+  });
+
   it('keeps formula and previous properties YAML-only', () => {
-    expect(propsCode('props/runs.yml', { c3: { ...launch, property: { ...launch.property, ...claim(true) } } })).toBeNull();
+    expect(propsCode('props/runs.yml', { c3: { ...launch, property: { ...launch.property, check: true } } })).toBeNull();
     expect(propsCode('props/runs.yml', { d4: { ...launch, property: { ...launch.property, to: ['previous'] } } })).toBeNull();
   });
 
@@ -61,6 +66,6 @@ describe('propsCode', () => {
   });
 });
 
-function claim(value: string | boolean): Record<string, string | boolean> {
+function claim(value: string): Record<string, string> {
   return Object.fromEntries([['then', value]]);
 }

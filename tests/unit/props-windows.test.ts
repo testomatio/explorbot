@@ -25,7 +25,7 @@ const SPEC = dedent`
 
     - name: No more than one alert while saving
       on: click
-      then!: count(vars.state.names.alert) <= 1
+      check!: count(vars.state.names.alert) <= 1
       during: 400ms
 
     - name: A confirmation appears

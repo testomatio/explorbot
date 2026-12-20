@@ -6,7 +6,7 @@ Extends the props format (`2026-12-19-props-format-design.md`) to cover what Bom
 
 Timing is never delegated to AI. A decision-model call takes hundreds of milliseconds to seconds, and its answer arrives after the page has moved on. So the split is:
 
-- **Code** decides *when*: it opens a check at the trigger, takes timestamped samples of the page while the check is open, closes it at the deadline, and decides every formula (`to`, `then!`, `to!`) on each sample the moment it's taken.
+- **Code** decides *when*: it opens a check at the trigger, takes timestamped samples of the page while the check is open, closes it at the deadline, and decides every formula (`to`, `check!`, `to!`) on each sample the moment it's taken.
 - **The decision model** decides *what*: after a sample has been taken, it is asked whether a `then` sentence holds **in that sample** (its ARIA, its ARIA diff, its screenshot when one exists). It never sees the live page and never decides whether something happened in time.
 
 The verdict of a timed check is computed from the samples' timestamps and their labels. A sentence check can therefore be **reported late but never judged late**: its answer may arrive after the window closed, and it is still about the page as it was inside the window. Code-only checks (formulas, `to`) are decided in real time.
@@ -35,7 +35,7 @@ The run never waits for a check. Pending checks finish before the test is report
 
 ### `within` — eventually, bounded
 
-`within: <duration>` turns the property's checks into *eventually*: each of `to`, `then`, `then!`, `to!` must hold in **at least one** sample taken between the trigger and the deadline.
+`within: <duration>` turns the property's checks into *eventually*: each of `to`, `then`, `check!`, `to!` must hold in **at least one** sample taken between the trigger and the deadline.
 
 ```yaml
 - name: An error message goes away
@@ -98,18 +98,18 @@ Examples, written the Bombadil way and the props way:
 ```yaml
 # Bombadil: always(() => notificationCount.current <= 5)
 - name: At most five notifications
-  then!: count(vars.state.names.alert) + count(vars.state.names.status) <= 5
+  check!: count(vars.state.names.alert) + count(vars.state.names.status) <= 5
 
 # Bombadil: notification includes the name entered, within 5s
 - name: The notification names what was saved
   on: fill
-  then!: some n in vars.state.names.status satisfies contains(n, vars.event.value)
+  check!: some n in vars.state.names.status satisfies contains(n, vars.event.value)
   within: 5s
 
 # Bombadil: counter state machine
 - name: The counter moves by one
   on: click
-  then!: abs(number(vars.state.names.status[1]) - number(vars.trigger.names.status[1])) <= 1
+  check!: abs(number(vars.state.names.status[1]) - number(vars.trigger.names.status[1])) <= 1
 ```
 
 `vars.event.value` belongs to the triggering `fill`. To compare with a value typed several actions earlier, use `vars.trigger` on a property triggered by that `fill` and give it a window long enough to reach the later action.
@@ -123,17 +123,17 @@ $dsl: ./props.dsl.yml
 
 properties:
   - name: No uncaught exceptions
-    then!: count(vars.state.errors[rejection = false]) = 0
+    check!: count(vars.state.errors[rejection = false]) = 0
   - name: No unhandled promise rejections
-    then!: count(vars.state.errors[rejection = true]) = 0
+    check!: count(vars.state.errors[rejection = true]) = 0
   - name: No console errors
-    then!: count(vars.state.console) = 0
+    check!: count(vars.state.console) = 0
   - name: Pages load without an HTTP error
     on: navigate
-    then!: vars.state.status = null or vars.state.status < 400
+    check!: vars.state.status = null or vars.state.status < 400
   - name: No server errors from the app's API
     on: response
-    then!: vars.event.status < 500
+    check!: vars.event.status < 500
 ```
 
 All five are code-only; they run without a decision model.

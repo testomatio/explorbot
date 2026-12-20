@@ -34,7 +34,7 @@ properties:
       dialog: none
 
   - name: At most one dialog
-    then!: vars.state.count.dialog <= 1
+    check!: vars.state.count.dialog <= 1
 
   - name: Launch opens the run
     from: new run
@@ -79,7 +79,8 @@ properties:
 | `after` | code | Browser events that must follow `on`, in order: one map or a list. Same form as `on`, browser events only. A missing event fails the property; a matching URL with another status means it does not apply. |
 | `when` | decision model | A sentence that narrows the trigger ("the clicked button deletes something"). Answers are saved per element. `when!` is a formula instead, with no AI. |
 | `to` | code | Where the event must land: a state name, `previous` (the state before the current one), an inline matcher (`{ dialog: none }`), or a list of allowed states. |
-| `then` | decision model | A claim about the page after the event, judged by the decision model. `then!` is a formula instead, with no AI. |
+| `then` | decision model | A sentence about the page after the event, judged by the decision model only. |
+| `check` | code | Deterministic checks, no AI: `check!` is a formula (`vars.state.count.dialog <= 1`), `check!js` is CodeceptJS assertions, one per line, read-only (`I.see*`, `I.dontSee*`, `I.grab*`, `I.wait*`), run on the live page. A property may have `then` and `check`; both must hold. |
 | `within` | code | Time window for `after`, `to` and `then`: `500ms`, `5s`. Counts from the event, `then` from the last `after` event. |
 
 Kinds of property, by keys:
@@ -111,7 +112,7 @@ A key ending in `!` is a FEEL formula computed by code, never by AI. Explorbot s
 | `vars.event` | type, name and role of the target, key, method, url, status |
 | `vars.requests` | requests made while the event was handled |
 
-Uses: deterministic checks (`then!: vars.state.count.dialog <= 1`), deterministic landings (`to!: vars.state.status < 400`), deterministic conditions (`when!: vars.before.dialog != null`), turning properties on and off (`$if!: vars.APPROVALS`), stamping one property for several pages (`$each!`), filling values into AI claims (`{{ vars.event.name }}`), and `$tests` for deterministic properties.
+Uses: deterministic checks (`check!: vars.state.count.dialog <= 1`), deterministic landings (`to!: vars.state.status < 400`), deterministic conditions (`when!: vars.before.dialog != null`), turning properties on and off (`$if!: vars.APPROVALS`), stamping one property for several pages (`$each!`), filling values into AI claims (`{{ vars.event.name }}`), and `$tests` for deterministic properties.
 
 `then` is a reserved word in FEEL, so formulas cannot read a property's `then`; formulas read Explorbot's data through `vars.`.
 
@@ -123,7 +124,7 @@ event
   ├─ code:            after events in order, within the window
   ├─ decision model:  when (saved per element)
   ├─ code:            to, on the last settled state in the window
-  └─ code or decision model: then! formula, or then judged from evidence collected in the window
+  └─ code or decision model: check! formula, or then judged from evidence collected in the window
 ```
 
 Checks never block exploration. Each pending check ends as **pass**, **fail**, **interrupted** (Explorbot left the state before the window closed) or **needs review** (the decision model could not decide, or there is none). The fuzzer waits for pending checks before its next action, so its results are always conclusive.
@@ -132,7 +133,7 @@ Checks never block exploration. Each pending check ends as **pass**, **fail**, *
 
 Every web run checks the props in `props/` with no flag; `--no-props` turns them off. Files that fail validation are skipped.
 
-After each action Explorer runs (one `I.*` block), StateManager emits an action event: the state before, the state after, the CodeceptJS steps, and the requests sent. The checker matches `url`, `from`, `on` and `after` against it and checks `to` and the `then!` / `to!` formulas in code. Properties whose `when` or `then` is a sentence go to Sentinel, which asks the decision model without blocking the run and finishes before the test is reported.
+After each action Explorer runs (one `I.*` block), StateManager emits an action event: the state before, the state after, the CodeceptJS steps, and the requests sent. The checker matches `url`, `from`, `on` and `after` against it and checks `to` and the `check!` / `to!` formulas in code. Properties whose `when` or `then` is a sentence go to Sentinel, which asks the decision model without blocking the run and finishes before the test is reported.
 
 **Records.** Sentinel keeps one record per property in `output/props/<yaml-file>.json`: the state hashes it passed on, the `when` answers per element (`click:Approve`), and the assertion the decision model picked for its `then`. Answers are reused across runs, so an element is asked about once. After each test Historian rewrites `output/props/<yaml-file>.js` from the records that reached 3 passes.
 
@@ -182,7 +183,7 @@ Props come in two formats that run on one engine:
 | `after` + `within` | `.async().timeout(ms)` and `step.waitForResponse({ method, path })` |
 | `to` | `grabCurrentUrl()` against the state's url, and a dialog count |
 | `to: previous` | `step.history` |
-| `then!` / `to!` | the formula, when it only reads `state.count`, url, title, heading, dialog or status; otherwise YAML-only |
+| `check!` / `to!` | the formula, when it only reads `state.count`, url, title, heading, dialog or status; otherwise YAML-only |
 | `when` sentence | the elements the decision model said yes to |
 | `then` sentence | the assertions the decision model picked |
 
@@ -238,5 +239,5 @@ Validation uses scripted-yaml's validator with the DSL shipped with Explorbot, p
 
 - Compiling deterministic YAML to `Property`, and re-judging a failed recorded property.
 - `until`, `vars.state.errors` / `vars.state.console`, `vars.trigger`, `vars.event.value`, default props, and recording `within` as `wait*` (see `2026-12-20-props-time-and-data-design.md`).
-- Recording formula properties (`then!`, `to!`, `when!`), `to: previous`, `title` / `heading` matchers and regex dialog names: they stay YAML-only.
+- Recording formula properties (`check!`, `to!`, `when!`), `to: previous`, `title` / `heading` matchers and regex dialog names: they stay YAML-only.
 - The fuzzer.

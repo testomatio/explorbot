@@ -31,6 +31,12 @@ const SPEC = dedent`
         status: 2xx
       to: run
 
+    - name: Saving shows a status
+      on: { click: Save }
+      check!js: |
+        I.seeElement({ role: 'status' })
+        I.dontSeeElement({ role: 'alert' })
+
     - name: Approving shows a confirmation
       on: click
       when: the clicked button approves the run
@@ -52,13 +58,21 @@ function setup(judge?: Record<string, unknown>) {
   const hooks: Array<() => Promise<void>> = [];
   const reported: Array<{ title: string; meta: Record<string, unknown> }> = [];
   const test = new Test('Launch a run', 'normal', 'run opens', '/projects/1/runs/new');
-  const explorer = { activeTest: test, onTestFinish: (hook: () => Promise<void>) => hooks.push(hook) };
+  const ran: string[][] = [];
+  const explorer = {
+    activeTest: test,
+    onTestFinish: (hook: () => Promise<void>) => hooks.push(hook),
+    runChecks: async (lines: string[]) => {
+      ran.push(lines);
+      return lines.filter((line) => line.includes('dontSee')).map((line) => `${line}: an alert is visible`);
+    },
+  };
   const stateManager = { onAction: (listener: (event: ActionEvent) => void) => listeners.push(listener) };
   const reporter = { reportTest: (prop: Test, meta: Record<string, unknown>) => reported.push({ title: prop.scenario, meta }) };
   const historian = { recordProps: (file: string, records: unknown) => recorded.push({ file, records }) };
   const recorded: unknown[] = [];
   const sentinel = new Sentinel(explorer as any, stateManager as any, new PropsTracker(dir), reporter as any, historian as any, judge as any);
-  return { sentinel, test, reported, recorded, emit: (event: ActionEvent) => listeners.forEach((listener) => listener(event)), finish: () => Promise.all(hooks.map((hook) => hook())) };
+  return { sentinel, test, reported, recorded, ran, emit: (event: ActionEvent) => listeners.forEach((listener) => listener(event)), finish: () => Promise.all(hooks.map((hook) => hook())) };
 }
 
 describe('Sentinel', () => {
@@ -117,5 +131,14 @@ describe('Sentinel', () => {
     expect(run.test.propChecks).toBe(0);
     expect(run.reported).toEqual([]);
     expect(Object.values(run.test.notes).some((note) => note.message.includes('needs review'))).toBe(true);
+  });
+
+  it('runs check!js lines in the browser, without a decision model', async () => {
+    const run = setup();
+    await run.sentinel.watch();
+    run.emit(action(state('/projects/1/runs/new'), state('/projects/1/runs/new', '- status "Saved"'), 'Save'));
+    await run.finish();
+    expect(run.ran).toEqual([["I.seeElement({ role: 'status' })", "I.dontSeeElement({ role: 'alert' })"]]);
+    expect(run.reported.map((entry) => entry.title)).toContain('PROP: Saving shows a status');
   });
 });

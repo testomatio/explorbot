@@ -3,7 +3,7 @@ import { ActionResult, type NetworkCall } from '../action-result.ts';
 import { outputPath } from '../config.ts';
 import type { PageSample, PropertyViolation } from '../explorer.ts';
 import type Explorer from '../explorer.ts';
-import { type PropFailure, type PropOutcome, type PropWindow, PropsChecker, eventTarget, propFailure } from '../props-checker.ts';
+import { type PropFailure, type PropOutcome, type PropWindow, PropsChecker, checkLines, eventTarget, propFailure } from '../props-checker.ts';
 import type { PropRecord, PropsTracker } from '../props-tracker.ts';
 import type { Reporter } from '../reporter.ts';
 import type { ActionEvent, StateManager, WebPageState } from '../state-manager.ts';
@@ -129,7 +129,10 @@ export class Sentinel implements Agent {
     const aria = ActionResult.fromState(state).ariaSnapshot || '';
     const last = window.samples.at(-1);
     if (last && last.url === state.url && last.aria === aria) return;
-    window.samples.push({ at: performance.now() - window.startedAt, url: state.url, aria, problems: window.prop.check(state) });
+    const scripted = checkLines(window.prop.property.check);
+    let checked: Promise<string[]> | null = null;
+    if (scripted.length) checked = this.explorer.runChecks(scripted);
+    window.samples.push({ at: performance.now() - window.startedAt, url: state.url, aria, problems: window.prop.check(state), checked });
   }
 
   private interrupt(window: OpenWindow): void {
@@ -164,6 +167,12 @@ export class Sentinel implements Agent {
       if (last) this.observeSample(window, sampleState(last));
       this.stop(window);
     }
+    for (const window of windows) {
+      for (const sample of window.samples) {
+        if (!sample.checked) continue;
+        sample.problems = [...(sample.problems ?? []), ...(await sample.checked)];
+      }
+    }
     const ready: OpenWindow[] = [];
     for (const window of windows) {
       const problems = windowProblems(window);
@@ -195,8 +204,7 @@ export class Sentinel implements Agent {
   private conclude(window: OpenWindow, holds: boolean | null | undefined): void {
     const { prop, test } = window;
     if (holds === null) {
-      tag('warning').log(`${prop.title} — needs review: the decision model could not decide`);
-      test?.addNote(`${prop.title}: needs review, the decision model could not decide`);
+      this.needsReview(prop, test);
       return;
     }
     const problems = [...window.problems!];
@@ -224,19 +232,18 @@ export class Sentinel implements Agent {
   }
 
   private async decide(outcome: PropOutcome, test: Test | null): Promise<void> {
-    if (!this.judge) {
-      this.warnNoJudge();
-      return;
-    }
     const record = this.record(outcome);
     const { when, then } = outcome.property;
+    if ((typeof when === 'string' || typeof then === 'string') && !this.judge) this.warnNoJudge();
+    if (typeof when === 'string' && !this.judge) return;
     if (typeof when === 'string' && !(await this.applies(outcome, record, when))) return;
     const problems = [...outcome.problems];
-    if (typeof then === 'string') {
+    const scripted = checkLines(outcome.property.check);
+    if (scripted.length) problems.push(...(await this.explorer.runChecks(scripted)));
+    if (typeof then === 'string' && this.judge) {
       const holds = await this.claim(outcome, then);
       if (holds === null) {
-        tag('warning').log(`${outcome.title} — needs review: the decision model could not decide`);
-        test?.addNote(`${outcome.title}: needs review, the decision model could not decide`);
+        this.needsReview(outcome, test);
         return;
       }
       if (!holds) problems.push(`"${then}" does not hold`);
@@ -246,8 +253,13 @@ export class Sentinel implements Agent {
       this.fail(propFailure(outcome, problems.join('; ')), test);
       return;
     }
-    if (typeof then === 'string' && !record.assertion) record.assertion = await this.pickAssertion(outcome, then);
+    if (typeof then === 'string' && this.judge && !record.assertion) record.assertion = await this.pickAssertion(outcome, then);
     this.pass(outcome);
+  }
+
+  private needsReview(outcome: PropOutcome, test: Test | null): void {
+    tag('warning').log(`${outcome.title} — needs review: the decision model could not decide`);
+    test?.addNote(`${outcome.title}: needs review, the decision model could not decide`);
   }
 
   private async applies(outcome: PropOutcome, record: PropRecord, when: string): Promise<boolean> {
@@ -432,6 +444,7 @@ interface WindowSample {
   url: string;
   aria: string;
   problems: string[] | null;
+  checked: Promise<string[]> | null;
 }
 
 interface OpenWindow {

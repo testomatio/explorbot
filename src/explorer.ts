@@ -25,6 +25,7 @@ import { isInternalStep } from './utils/step-analyzer.ts';
 
 const PROPERTIES_PLUGIN = 'codeceptjs/lib/plugin/properties.js';
 const PROPERTIES_MODULE = 'codeceptjs/lib/property.js';
+const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
 
 declare global {
   namespace NodeJS {
@@ -101,6 +102,28 @@ class Explorer {
     await plugin.default({ specs, failOn: 'none', screenshots: false });
     codeceptjs.event.dispatcher.on('property.violation', onViolation);
     return () => Object.values(properties.coverage as Record<string, { exercised: number }>).reduce((total, stats) => total + stats.exercised, 0);
+  }
+
+  async runChecks(lines: string[]): Promise<string[]> {
+    const helper = this.playwrightHelper as Record<string, any>;
+    const I = new Proxy(
+      {},
+      {
+        get:
+          (_, name: string) =>
+          (...args: unknown[]) =>
+            helper[name](...args),
+      }
+    );
+    const problems: string[] = [];
+    for (const line of lines) {
+      const failure = await new AsyncFunction('I', `return ${line}`)(I).then(
+        () => null,
+        (error: Error) => error.message
+      );
+      if (failure) problems.push(`${line}: ${failure}`);
+    }
+    return problems;
   }
 
   async sample(screenshot = false): Promise<PageSample | null> {

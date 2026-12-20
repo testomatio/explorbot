@@ -28,7 +28,7 @@ Checks whose windows close at the same moment (same trigger and same duration, o
 
 ## Formulas
 
-`then!`, `to!` and `to` don't go to the decision model. Code checks them on every ARIA change during the window, with the same within/during meaning.
+`check!`, `check!js`, `to!` and `to` don't go to the decision model. Code checks them on every ARIA change during the window, with the same within/during meaning; `check!js` lines run on the live page when the change is seen.
 
 ## Limits
 

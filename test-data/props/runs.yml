@@ -27,7 +27,7 @@ properties:
       dialog: none
 
   - name: At most one dialog
-    then!: vars.state.count.dialog <= 1
+    check!: vars.state.count.dialog <= 1
 
   - name: Launch opens the run
     from: new run

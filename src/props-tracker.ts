@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { DiskFiles, type Document, type FileText, Problem, ScriptedYaml } from 'scripted-yaml';
 import { parse as parseYaml } from 'yaml';
 import { ConfigParser, outputPath } from './config.js';
-import type { PropDefinition } from './props-checker.ts';
+import { type PropDefinition, checkLines, isReadOnlyCheck } from './props-checker.ts';
 
 export const PROPS_DSL = 'props.dsl.yml';
 export const RECORDED_HEADER = '// recorded from ';
@@ -13,7 +13,7 @@ const BUNDLED_DSL = resolve(dirname(fileURLToPath(import.meta.url)), '../props',
 export class PropsTracker {
   static disabled = false;
   private dir: string;
-  private scripted = new ScriptedYaml({ files: new PropsFiles() });
+  private scripted = new ScriptedYaml({ files: new PropsFiles(), markers: { js: (source: string) => ({ js: source }) } });
 
   constructor(dir?: string) {
     if (dir) {
@@ -128,8 +128,16 @@ function structureProblems(file: string): Problem[] {
         problems.push(new Problem(file, 0, 0, `properties[${index + 1}].${key}`, `"${place}" is not a state declared under states`));
       }
     }
-    if (property.to === undefined && property['to!'] === undefined && property.then === undefined && property['then!'] === undefined) {
-      problems.push(new Problem(file, 0, 0, `properties[${index + 1}]`, 'a property checks something: give it a "to" or a "then"'));
+    const at = `properties[${index + 1}]`;
+    if (property['then!'] !== undefined || property['then!js'] !== undefined) {
+      problems.push(new Problem(file, 0, 0, at, '"then" is a sentence for the decision model: put formulas in "check!" and CodeceptJS assertions in "check!js"'));
+    }
+    if ([property.to, property['to!'], property.then, property['check!'], property['check!js']].every((value) => value === undefined)) {
+      problems.push(new Problem(file, 0, 0, at, 'a property checks something: give it "to", "then", "check!" or "check!js"'));
+    }
+    for (const line of checkLines(property['check!js'])) {
+      if (isReadOnlyCheck(line)) continue;
+      problems.push(new Problem(file, 0, 0, `${at}.check!js`, `"${line}" is not a read-only CodeceptJS assertion: use I.see*, I.dontSee*, I.grab* or I.wait*`));
     }
   });
   return problems;

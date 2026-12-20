@@ -29,7 +29,7 @@ const SPEC = dedent`
         dialog: none
 
     - name: At most one dialog
-      then!: vars.state.count.dialog <= 1
+      check!: vars.state.count.dialog <= 1
 
     - from: new run
       on:
@@ -107,5 +107,26 @@ describe('PropsChecker', () => {
 
   it('names a property by its keys when it has no name', () => {
     expect(propTitle({ from: 'new run', on: { click: 'Cancel' }, to: 'runs list' })).toBe('PROP: From new run, on click Cancel, goes to runs list');
+  });
+
+  it('rejects formulas in "then" and acting commands in "check!js"', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'props-checks-'));
+    writeFileSync(
+      join(dir, 'checks.yml'),
+      dedent`
+        $dsl: ./props.dsl.yml
+
+        properties:
+          - on: click
+            then!: vars.state.count.dialog <= 1
+          - on: click
+            check!js: |
+              I.seeElement({ role: 'status' })
+              I.click('Save')
+      `
+    );
+    const messages = new PropsTracker(dir).validate().map((problem) => problem.message);
+    expect(messages).toContain('"then" is a sentence for the decision model: put formulas in "check!" and CodeceptJS assertions in "check!js"');
+    expect(messages).toContain('"I.click(\'Save\')" is not a read-only CodeceptJS assertion: use I.see*, I.dontSee*, I.grab* or I.wait*');
   });
 });

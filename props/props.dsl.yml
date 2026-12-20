@@ -26,7 +26,7 @@ $schema:
     required: [name]
     optional: [url, title, heading, dialog]
   Property:
-    optional: [name, from+, on, after+, when, to+, then, within, during]
+    optional: [name, from+, on, after+, when, to+, then, check, within, during]
     rules:
       - valid!: 'on = null or (on instance of string and on in ["click", "doubleClick", "rightClick", "hover", "fill", "select", "check", "drag", "upload", "key", "navigate", "request", "response", "dialog", "popup", "download"]) or (on instance of context and count(get entries(on)[key in ["click", "doubleClick", "rightClick", "hover", "fill", "select", "check", "drag", "upload", "key", "navigate", "request", "response", "dialog", "popup", "download"]]) = 1 and (every k in get entries(on).key satisfies k in append(["click", "doubleClick", "rightClick", "hover", "fill", "select", "check", "drag", "upload", "key", "navigate", "request", "response", "dialog", "popup", "download"], "url", "status")))'
         message: 'on is an event name, or a map with one event and its filters: url, status'

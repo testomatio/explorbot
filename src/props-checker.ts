@@ -29,6 +29,7 @@ export const STEP_EVENTS: Record<string, string> = {
 };
 const NETWORK_EVENTS = ['request', 'response'];
 const FILTER_KEYS = ['url', 'status'];
+const READ_ONLY_PREFIXES = ['see', 'dontSee', 'grab', 'wait'];
 
 export class PropsChecker {
   private origin: WebPageState | null = null;
@@ -103,7 +104,7 @@ export class PropsChecker {
       problems.push(...code);
     }
     const outcome: PropOutcome = { key: source.key, file: source.file, scope: source.scope, title: propTitle(property), property: expandStates(property, source.states), event: propEvent, action, problems };
-    if (typeof property.when === 'string' || typeof property.then === 'string') {
+    if (typeof property.when === 'string' || typeof property.then === 'string' || checkLines(property.check).length) {
       result.pending.push(outcome);
       return;
     }
@@ -148,9 +149,9 @@ export class PropsChecker {
       checks++;
       if (!landsIn(property.to, state, states, origin)) problems.push(`expected to land on ${describePlace(property.to)}, landed on ${describeState(state)}`);
     }
-    if (typeof property.then === 'boolean') {
+    if (typeof property.check === 'boolean') {
       checks++;
-      if (!property.then) problems.push('the formula in "then" is false');
+      if (!property.check) problems.push('the formula in "check" is false');
     }
     if (checks === 0) return null;
     return problems;
@@ -168,6 +169,22 @@ export function propTitle(property: PropDefinition): string {
   if (property.within) parts.push(`within ${property.within}`);
   if (property.during) parts.push(`during ${property.during}`);
   return `PROP: ${parts.join(', ')}`;
+}
+
+export function checkLines(check: unknown): string[] {
+  let source = check;
+  if (check && typeof check === 'object' && 'js' in check) source = check.js;
+  if (typeof source !== 'string') return [];
+  return source
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+export function isReadOnlyCheck(line: string): boolean {
+  if (!line.startsWith('I.')) return false;
+  const method = line.slice(2, line.indexOf('('));
+  return READ_ONLY_PREFIXES.some((prefix) => method.startsWith(prefix));
 }
 
 export function propFailure(outcome: PropOutcome, message: string): PropFailure {
@@ -411,7 +428,8 @@ export interface PropDefinition {
   after?: PropTrigger | PropTrigger[];
   when?: string | boolean;
   to?: PlaceSpec;
-  then?: string | boolean;
+  then?: string;
+  check?: boolean | { js: string };
   within?: string;
   during?: string;
 }

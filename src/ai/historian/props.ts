@@ -1,4 +1,4 @@
-import { type PlaceMatcher, type PlaceSpec, type PropTrigger, STEP_EVENTS, describePlace } from '../../props-checker.ts';
+import { type PlaceMatcher, type PlaceSpec, type PropTrigger, STEP_EVENTS, checkLines, describePlace } from '../../props-checker.ts';
 import { type PropRecord, RECORDED_HEADER } from '../../props-tracker.ts';
 
 export const MIN_PASSES = 3;
@@ -22,7 +22,7 @@ export function propsCode(source: string, records: Record<string, PropRecord>): 
 function propertyCode(source: string, key: string, record: PropRecord): string | null {
   const property = record.property;
   if (!property) return null;
-  if ([property.when, property.to, property.then].some((value) => typeof value === 'boolean')) return null;
+  if ([property.when, property.to, property.check].some((value) => typeof value === 'boolean')) return null;
   if (typeof property.then === 'string' && !record.assertion) return null;
 
   const when: string[] = [];
@@ -58,6 +58,7 @@ function propertyCode(source: string, key: string, record: PropRecord): string |
     checks.push(`assert.ok(${landing}, \`expected to land on ${escapeTemplate(describePlace(property.to))}, landed on \${url}\`)`);
   }
   if (record.assertion) checks.push(record.assertion);
+  checks.push(...checkLines(property.check));
 
   const chain = [`Property(${JSON.stringify(record.title.slice(PROP_PREFIX.length))})`];
   if (when.length) chain.push(`  .when((step) => ${when.join(' && ')})`);
