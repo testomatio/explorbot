@@ -7,6 +7,7 @@ import { ConfigParser, outputPath } from './config.js';
 import type { PropDefinition } from './props-checker.ts';
 
 export const PROPS_DSL = 'props.dsl.yml';
+export const RECORDED_HEADER = '// recorded from ';
 const BUNDLED_DSL = resolve(dirname(fileURLToPath(import.meta.url)), '../props', PROPS_DSL);
 
 export class PropsTracker {
@@ -42,6 +43,28 @@ export class PropsTracker {
       .filter(isSpecFile)
       .sort()
       .map((name) => join(this.dir, name));
+  }
+
+  get scripts(): string[] {
+    return [this.dir, outputPath('props')].flatMap((dir) => {
+      if (!existsSync(dir)) return [];
+      return readdirSync(dir)
+        .filter((name) => name.endsWith('.js'))
+        .sort()
+        .map((name) => join(dir, name));
+    });
+  }
+
+  recordedKeys(): Set<string> {
+    const keys = new Set<string>();
+    for (const script of this.scripts) {
+      for (const line of readFileSync(script, 'utf8').split('\n')) {
+        if (!line.startsWith(RECORDED_HEADER)) continue;
+        const source = line.split(' · ').find((part) => part.startsWith('source '));
+        if (source) keys.add(source.slice('source '.length));
+      }
+    }
+    return keys;
   }
 
   validate(): Problem[] {

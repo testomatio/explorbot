@@ -1,5 +1,5 @@
 import { type PlaceMatcher, type PlaceSpec, type PropTrigger, STEP_EVENTS, describePlace } from '../../props-checker.ts';
-import type { PropRecord } from '../../props-tracker.ts';
+import { type PropRecord, RECORDED_HEADER } from '../../props-tracker.ts';
 
 export const MIN_PASSES = 3;
 const DEFAULT_TIMEOUT = 5000;
@@ -64,7 +64,7 @@ function propertyCode(source: string, key: string, record: PropRecord): string |
   if (hasBefore) chain.push(`  .before(async ({ I }) => (${countsCode(dialogs)}))`);
   if (after.length) chain.push('  .async()', `  .timeout(${duration(property.within)})`);
   chain.push('  .check(async ({ I, step, before }) => {', ...checks.map((line) => `    ${line}`), '  })');
-  return [`// recorded from ${source} · source ${key} · ${record.passes.length} passes`, ...chain].join('\n');
+  return [`${RECORDED_HEADER}${source} · source ${key} · ${record.passes.length} passes`, ...chain].join('\n');
 }
 
 function onCode(on: PropTrigger): { when: string[]; checks: string[] } | null {

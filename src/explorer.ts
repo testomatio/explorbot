@@ -23,6 +23,9 @@ import { createDebug, log, tag } from './utils/logger.js';
 import { sleep, waitForPageReadiness } from './utils/page-readiness.ts';
 import { isInternalStep } from './utils/step-analyzer.ts';
 
+const PROPERTIES_PLUGIN = 'codeceptjs/lib/plugin/properties.js';
+const PROPERTIES_MODULE = 'codeceptjs/lib/property.js';
+
 declare global {
   namespace NodeJS {
     interface Global {
@@ -89,6 +92,24 @@ class Explorer {
 
   onTestFinish(hook: (test: Test) => Promise<void>): void {
     this.testFinishHooks.push(hook);
+  }
+
+  async loadProperties(specs: string[], onViolation: (violation: PropertyViolation) => void): Promise<(() => number) | null> {
+    const plugin = await import(PROPERTIES_PLUGIN).catch(() => null);
+    if (!plugin) return null;
+    const { properties } = await import(PROPERTIES_MODULE);
+    await plugin.default({ specs, failOn: 'none', screenshots: false });
+    codeceptjs.event.dispatcher.on('property.violation', onViolation);
+    return () => Object.values(properties.coverage as Record<string, { exercised: number }>).reduce((total, stats) => total + stats.exercised, 0);
+  }
+
+  async sample(screenshot = false): Promise<PageSample | null> {
+    const page = this.page;
+    if (!page) return null;
+    const captured = await Promise.all([page.locator('body').ariaSnapshot(), page.title(), screenshot ? page.screenshot() : null]).catch(() => null);
+    if (!captured) return null;
+    const [ariaSnapshot, title, image] = captured;
+    return { url: page.url(), title, ariaSnapshot, screenshot: image?.toString('base64'), at: performance.now() };
   }
 
   async start(): Promise<void> {
@@ -743,6 +764,10 @@ class Explorer {
       meta ||= {};
       meta.Props = String(test.propChecks);
     }
+    if (test.propsInterrupted) {
+      meta ||= {};
+      meta['Props interrupted'] = String(test.propsInterrupted);
+    }
     await this.reporter.reportTest(test, meta);
     const codeceptjsTest = toCodeceptjsTest(test);
 
@@ -817,6 +842,20 @@ export interface ExplorerOptions {
   session?: string;
   instance?: string;
   attachedBrowser?: Browser;
+}
+
+export interface PropertyViolation {
+  property: string;
+  message: string;
+  test?: string;
+}
+
+export interface PageSample {
+  url: string;
+  title: string;
+  ariaSnapshot: string;
+  screenshot?: string;
+  at: number;
 }
 
 export interface ExplorerDeps {

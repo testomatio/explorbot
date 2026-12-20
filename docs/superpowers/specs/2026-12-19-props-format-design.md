@@ -212,6 +212,19 @@ Property('Approval closes back to the run')
 
 **Dependency.** Needs CodeceptJS with step elements (codeceptjs/CodeceptJS#5942) and properties (codeceptjs/CodeceptJS#5943).
 
+## YAML and JS props together
+
+The engine reads both kinds and runs them in the same run:
+
+- `props/*.yml` — checked by Sentinel, in code and with the decision model.
+- `props/*.js` and `output/props/*.js` — CodeceptJS `Property` files, loaded into CodeceptJS's `properties` plugin in Explorbot's browser. Their violations become PROP tests the same way, and their checks count in `Props: N`.
+
+A recorded property whose header names the same source hash as a YAML property replaces it: the YAML one is skipped while the JS one runs. JS props need a CodeceptJS release with the `properties` plugin; without it they are skipped with a warning and every YAML property runs.
+
+## Time windows
+
+`within` and `during` keep a check open after the action: code records every ARIA change with its time, checks `to` and formulas on each change, and asks one decision-model question per `then` sentence when the window closes. Windows that close together share one call. A window still open when the test ends is counted as `Props interrupted`. See `2026-12-20-props-window-judging-design.md`.
+
 ## Commands
 
 ```bash
@@ -223,7 +236,7 @@ Validation uses scripted-yaml's validator with the DSL shipped with Explorbot, p
 
 ## Not built yet
 
-- Pending checks across actions (`within`), and the outcome interrupted. Today a property is checked on the action that triggered it.
-- Running props through the CodeceptJS `properties` plugin: hand-written `props/*.js`, recorded `output/props/*.js` replacing their YAML source when the hash matches, compiling deterministic YAML to `Property`, and re-judging a failed recorded property (waits for the CodeceptJS release).
+- Compiling deterministic YAML to `Property`, and re-judging a failed recorded property.
+- `until`, `vars.state.errors` / `vars.state.console`, `vars.trigger`, `vars.event.value`, default props, and recording `within` as `wait*` (see `2026-12-20-props-time-and-data-design.md`).
 - Recording formula properties (`then!`, `to!`, `when!`), `to: previous`, `title` / `heading` matchers and regex dialog names: they stay YAML-only.
 - The fuzzer.

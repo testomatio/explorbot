@@ -30,7 +30,6 @@ const SPEC = dedent`
         url: /api/runs
         status: 2xx
       to: run
-      within: 5s
 
     - name: Approving shows a confirmation
       on: click

@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-20
+
+### Changes
+- **Time windows in props** — `within: 5s` (becomes true at some point) and `during: 5s` (stays true the whole time) now keep a property open after the action. Code records every ARIA change with its time and checks `to` and formulas on each one; each `then` sentence is one decision-model question when the window closes, and windows closing together share one call with the first state, the changes, and the first and last screenshots. A window still open when the test ends counts as `Props interrupted` in the test's meta.
+  ```yaml
+  - on: { click: Save }
+    then: a success message is visible
+    within: 5s
+  ```
+- **`vars.state.names`** — Formulas can read the accessible names of visible elements per ARIA role: `then!: count(vars.state.names.alert) <= 1`.
+- **JS props** — CodeceptJS `Property` files in `props/*.js` and recorded ones in `output/props/*.js` run alongside the YAML props, through CodeceptJS's `properties` plugin. A recorded prop replaces its YAML source. Needs a CodeceptJS release with that plugin; until then JS props are skipped with a warning.
+
 ## 2026-12-19
 
 ### New CLI Options

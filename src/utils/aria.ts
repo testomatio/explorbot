@@ -609,6 +609,18 @@ export const countAriaRoles = (snapshot: string | null): Record<string, number> 
   return counts;
 };
 
+export const ariaNamesByRole = (snapshot: string | null): Record<string, string[]> => {
+  const names: Record<string, string[]> = Object.fromEntries(ARIA_ROLES.map((role) => [role, []]));
+  const visit = (nodes: AriaNode[]) => {
+    for (const node of nodes) {
+      if (node.role !== TEXT_ROLE && node.name) (names[node.role] ||= []).push(node.name);
+      visit(node.children);
+    }
+  };
+  visit(parseSnapshot(snapshot));
+  return names;
+};
+
 export const ariaChanges = (previous: string | null, current: string | null): { added: AriaElement[]; removed: AriaElement[] } => {
   const named = (snapshot: string | null) => {
     const found = new Map<string, AriaElement>();

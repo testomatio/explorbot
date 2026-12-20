@@ -26,7 +26,7 @@ $schema:
     required: [name]
     optional: [url, title, heading, dialog]
   Property:
-    optional: [name, from+, on, after+, when, to+, then, within]
+    optional: [name, from+, on, after+, when, to+, then, within, during]
     rules:
       - valid!: 'on = null or (on instance of string and on in ["click", "doubleClick", "rightClick", "hover", "fill", "select", "check", "drag", "upload", "key", "navigate", "request", "response", "dialog", "popup", "download"]) or (on instance of context and count(get entries(on)[key in ["click", "doubleClick", "rightClick", "hover", "fill", "select", "check", "drag", "upload", "key", "navigate", "request", "response", "dialog", "popup", "download"]]) = 1 and (every k in get entries(on).key satisfies k in append(["click", "doubleClick", "rightClick", "hover", "fill", "select", "check", "drag", "upload", "key", "navigate", "request", "response", "dialog", "popup", "download"], "url", "status")))'
         message: 'on is an event name, or a map with one event and its filters: url, status'
@@ -36,7 +36,11 @@ $schema:
         message: 'from is a state name, a formula, a matcher with url, title, heading, dialog, or a list of them'
       - valid!: 'to = null or (every p in flatten([to]) satisfies p instance of string or p instance of boolean or (p instance of context and (every k in get entries(p).key satisfies k in ["url", "title", "heading", "dialog"])))'
         message: 'to is a state name, a formula, "previous", a matcher with url, title, heading, dialog, or a list of them'
-      - valid!: (after = null and within = null) or on != null
-        message: '"after" and "within" count from an event - add "on"'
+      - valid!: (after = null and within = null and during = null) or on != null
+        message: '"after", "within" and "during" count from an event - add "on"'
+      - valid!: within = null or during = null
+        message: use either "within" (becomes true at some point) or "during" (stays true the whole time)
       - valid!: within = null or matches(within, "^[0-9]+(ms|s)$")
         message: within is a duration such as 500ms or 5s
+      - valid!: during = null or matches(during, "^[0-9]+(ms|s)$")
+        message: during is a duration such as 500ms or 5s

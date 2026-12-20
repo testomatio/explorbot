@@ -61,6 +61,25 @@ export class Judge {
     return null;
   }
 
+  async assertAll(statements: Record<string, string>, state: unknown): Promise<Record<string, boolean | null>> {
+    const undecided = Object.fromEntries(Object.keys(statements).map((key) => [key, null]));
+    if (!this.enabled.direct || !Object.keys(statements).length) return undecided;
+    return Observability.run('judge.decide', { tags: ['judge'] }, async () => {
+      setActivity('⚖️ Asking judge...', 'ai');
+      const probabilities = await this.provider
+        .decideAll(state, statements)
+        .catch((error: unknown) => this.recordFailure(error))
+        .finally(() => clearActivity());
+      if (!probabilities) return undecided;
+      const verdicts: Record<string, boolean | null> = { ...undecided };
+      for (const [key, probability] of Object.entries(probabilities)) {
+        if (probability > this.threshold) verdicts[key] = true;
+        if (probability < 1 - this.threshold) verdicts[key] = false;
+      }
+      return verdicts;
+    });
+  }
+
   async pick(question: string, options: string[], state: unknown): Promise<number | null> {
     if (new Set(options).size < options.length) return null;
     const decision = await this.decide(question, [...options, UNDECIDED], state);

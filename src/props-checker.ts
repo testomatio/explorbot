@@ -3,7 +3,7 @@ import type { Document } from 'scripted-yaml';
 import { ActionResult, type NetworkCall } from './action-result.ts';
 import type { ExecutedStep } from './action.ts';
 import type { ActionEvent, WebPageState } from './state-manager.ts';
-import { countAriaRoles } from './utils/aria.ts';
+import { ariaNamesByRole, countAriaRoles } from './utils/aria.ts';
 import { createDebug } from './utils/logger.ts';
 import { matchesUrl } from './utils/url-matcher.ts';
 
@@ -33,10 +33,13 @@ const FILTER_KEYS = ['url', 'status'];
 export class PropsChecker {
   private origin: WebPageState | null = null;
 
-  constructor(private documents: Document[]) {}
+  constructor(
+    private documents: Document[],
+    private replaced: Set<string> = new Set()
+  ) {}
 
   check(event: ActionEvent): PropsCheck {
-    const result: PropsCheck = { checked: 0, failures: [], passes: [], pending: [] };
+    const result: PropsCheck = { checked: 0, failures: [], passes: [], pending: [], windows: [] };
     const events = eventsOf(event);
     for (const document of this.documents) {
       try {
@@ -63,6 +66,7 @@ export class PropsChecker {
     for (const [index, property] of (outline.properties ?? []).entries()) {
       if (!matchesPlace(property.from, action.before, states)) continue;
       const source: PropSource = { key: propKey(property), file: document.file, scope: outline.url, states };
+      if (this.replaced.has(source.key)) continue;
       if (!property.on) {
         this.verify(property, source, action, result);
         continue;
@@ -70,6 +74,12 @@ export class PropsChecker {
       for (const propEvent of events) {
         if (!matchesOn(property.on, propEvent)) continue;
         const resolved = (document.resolve({ vars: { ...base, event: propEvent } }) as PropsFile).properties?.[index] ?? property;
+        if (resolved.within || resolved.during) {
+          if (resolved.when === false) continue;
+          const resolveAt = (state: WebPageState) => (document.resolve({ vars: { ...base, state: stateVars(state), event: propEvent } }) as PropsFile).properties?.[index] ?? resolved;
+          result.windows.push(this.window(resolved, source, action, propEvent, resolveAt));
+          continue;
+        }
         const missing = missingAfter(resolved.after, action);
         if (missing === null) continue;
         let problem: string | undefined;
@@ -87,13 +97,10 @@ export class PropsChecker {
       checks++;
       problems.push(missing);
     }
-    if (property.to != null) {
+    const code = this.codeProblems(property, action.after, source.states);
+    if (code) {
       checks++;
-      if (!landsIn(property.to, action.after, source.states, this.origin)) problems.push(`expected to land on ${describePlace(property.to)}, landed on ${describeState(action.after)}`);
-    }
-    if (typeof property.then === 'boolean') {
-      checks++;
-      if (!property.then) problems.push('the formula in "then" is false');
+      problems.push(...code);
     }
     const outcome: PropOutcome = { key: source.key, file: source.file, scope: source.scope, title: propTitle(property), property: expandStates(property, source.states), event: propEvent, action, problems };
     if (typeof property.when === 'string' || typeof property.then === 'string') {
@@ -108,6 +115,46 @@ export class PropsChecker {
     }
     result.passes.push(outcome);
   }
+
+  private window(property: PropDefinition, source: PropSource, action: ActionEvent, propEvent: PropEvent, resolveAt: (state: WebPageState) => PropDefinition): PropWindow {
+    const origin = this.origin;
+    let mode: 'within' | 'during' = 'within';
+    if (property.during) mode = 'during';
+    return {
+      key: source.key,
+      file: source.file,
+      scope: source.scope,
+      title: propTitle(property),
+      property: expandStates(property, source.states),
+      event: propEvent,
+      action,
+      problems: [],
+      mode,
+      ms: durationMs(property.within || property.during || ''),
+      check: (state) => this.codeProblems(resolveAt(state), state, source.states, origin),
+      afterProblem: (requests) => {
+        const missing = missingAfter(property.after, { ...action, requests });
+        if (missing === null) return undefined;
+        if (!missing) return null;
+        return `expected ${describeEvent(missing)} after ${describeEvent(propEvent)}, none was sent`;
+      },
+    };
+  }
+
+  private codeProblems(property: PropDefinition, state: WebPageState | null, states: Record<string, PlaceMatcher>, origin = this.origin): string[] | null {
+    const problems: string[] = [];
+    let checks = 0;
+    if (property.to != null) {
+      checks++;
+      if (!landsIn(property.to, state, states, origin)) problems.push(`expected to land on ${describePlace(property.to)}, landed on ${describeState(state)}`);
+    }
+    if (typeof property.then === 'boolean') {
+      checks++;
+      if (!property.then) problems.push('the formula in "then" is false');
+    }
+    if (checks === 0) return null;
+    return problems;
+  }
 }
 
 export function propTitle(property: PropDefinition): string {
@@ -119,6 +166,7 @@ export function propTitle(property: PropDefinition): string {
   if (property.to !== undefined) parts.push(`goes to ${describePlace(property.to)}`);
   if (typeof property.then === 'string') parts.push(`then ${property.then}`);
   if (property.within) parts.push(`within ${property.within}`);
+  if (property.during) parts.push(`during ${property.during}`);
   return `PROP: ${parts.join(', ')}`;
 }
 
@@ -297,8 +345,8 @@ function dialogOf(state: WebPageState): string | null {
 
 function stateVars(state: WebPageState | null): Record<string, unknown> | null {
   if (!state) return null;
-  const count = countAriaRoles(ActionResult.fromState(state).ariaSnapshot);
-  return { url: state.fullUrl || state.url, path: state.url, title: state.title ?? null, heading: state.h1 ?? null, dialog: dialogOf(state), status: state.httpStatus ?? null, count };
+  const aria = ActionResult.fromState(state).ariaSnapshot;
+  return { url: state.fullUrl || state.url, path: state.url, title: state.title ?? null, heading: state.h1 ?? null, dialog: dialogOf(state), status: state.httpStatus ?? null, count: countAriaRoles(aria), names: ariaNamesByRole(aria) };
 }
 
 function describeOn(on: PropTrigger): string {
@@ -309,6 +357,11 @@ function describeOn(on: PropTrigger): string {
       return `${key} ${value}`;
     })
     .join(' ');
+}
+
+function durationMs(duration: string): number {
+  if (duration.endsWith('ms')) return Number(duration.slice(0, -2));
+  return Number(duration.slice(0, -1)) * 1000;
 }
 
 function propKey(property: PropDefinition): string {
@@ -360,6 +413,7 @@ export interface PropDefinition {
   to?: PlaceSpec;
   then?: string | boolean;
   within?: string;
+  during?: string;
 }
 
 export interface PropEvent {
@@ -389,9 +443,17 @@ export interface PropOutcome {
   problems: string[];
 }
 
+export interface PropWindow extends PropOutcome {
+  mode: 'within' | 'during';
+  ms: number;
+  check(state: WebPageState): string[] | null;
+  afterProblem(requests: NetworkCall[]): string | null | undefined;
+}
+
 export interface PropsCheck {
   checked: number;
   failures: PropFailure[];
   passes: PropOutcome[];
   pending: PropOutcome[];
+  windows: PropWindow[];
 }
