@@ -140,30 +140,7 @@ All five are code-only; they run without a decision model.
 
 ## Checking timed properties
 
-```
-trigger (action ends, event matches, from/when pass)
-  │  check opens: t0 = action end time; vars.trigger = state after the action
-  │
-  ├─ sample at t0 (the settled state after the action)
-  ├─ samples while the check is open:
-  │     · after every later action (the action event's settled state)
-  │     · every 250 ms in between, only while some timed check is open
-  │       (Explorer.sample(): url, title, ARIA, dialog, errors and console
-  │        since the previous sample — no screenshot, no HTML)
-  │     · identical samples (same url + ARIA hash + no new errors) are merged
-  │
-  ├─ code, per sample, immediately: to, to!, then!, after/until events
-  │     within: first sample where every code check holds → code part passes
-  │     during/until: first sample where one fails → fails at once
-  │
-  ├─ deadline (code timer) or until-event: the window closes
-  │
-  └─ then sentence, after the window closes, over the window's samples:
-        within: judge samples oldest first, stop at the first "holds"
-        during/until: judge samples oldest first, stop at the first "does not hold"
-        at most 6 distinct samples are judged per check: the first, the last,
-        and the ones right after each ARIA change, in that order
-```
+Code collects the first state, every ARIA change with its time, and the last screenshot while the window is open. Formulas and `to` are checked in code on every change. A `then` sentence is checked by one decision-model call when the window closes. See `2026-12-20-props-window-judging-design.md`.
 
 ### Outcomes
 
@@ -172,17 +149,9 @@ trigger (action ends, event matches, from/when pass)
 | **pass** | within: one sample satisfied all checks; during/until: all samples did |
 | **fail** | within: the deadline passed with no satisfying sample; during/until: a sample broke a check; `after`: an event never arrived |
 | **interrupted** | the test ended, or the browser left the property's `url` scope, before the window closed and before a verdict; not reported, counted in the test's meta as `Props interrupted: N` |
-| **needs review** | the decision model couldn't decide on a sample the verdict depends on; noted on the test, never a pass |
+| **needs review** | the decision model couldn't decide; noted on the test, never a pass |
 
 A failed timed property is reported as a PROP test like any other; its failed note names the window (`within 5s`), the time of the deciding sample (`+3.2s`) and its screenshot when one exists.
-
-### Sampling cost
-
-The 250 ms sampler runs only while a timed check is open, through Playwright on the current page, outside CodeceptJS's recorder so it never queues behind or delays a test step. A sample is an `ariaSnapshot()` plus the url and title, and the errors and console messages buffered by the existing page listeners. Samples are kept in memory per open check and dropped when the check closes.
-
-### Screenshots
-
-Samples between actions have no screenshot. The decision model judges them from ARIA and the ARIA diff. The sample taken after an action uses that action's screenshot when the state has one.
 
 ## Recording timed properties
 
@@ -204,7 +173,7 @@ Samples between actions have no screenshot. The decision model judges them from 
 | `src/utils/aria.ts` | `ariaNamesByRole(snapshot)` next to `countAriaRoles` |
 | `src/explorer.ts` | `sample()`: url, title, ARIA, overlay, and the page errors / console messages buffered since the last sample; buffering moves from the per-test handlers to a per-page buffer both use |
 | `src/state-manager.ts` | `ActionEvent` gains `endedAt`, `errors`, `console`, and the typed value of `fill` / `select` steps |
-| `src/ai/sentinel.ts` | owns open obligations and the sampler timer (starts with the first open timed check, stops with the last); sends samples to obligations; after close, judges sentence checks over the chosen samples; outcome `interrupted`; `Props interrupted` meta |
+| `src/ai/sentinel.ts` | owns open windows and the 250 ms ARIA check (runs only while a window is open); see the window-judging spec |
 | `src/ai/historian/props.ts` | `within` → `wait*` forms; skips `during` / `until` |
 
 No change to Judge, the decision-model contract or the reporting format.
@@ -212,7 +181,6 @@ No change to Judge, the decision-model contract or the reporting format.
 ## Tests
 
 - Obligation, with fake samples and a fake clock: within passes on the third sample; within fails at the deadline; during fails on the first bad sample; until ends at the event; interrupted on test end and on leaving scope; merged identical samples.
-- Sentence judging order and the 6-sample cap: the first "holds" stops a within check; an undecided sample before a "holds" doesn't block the pass; an undecided deciding sample gives needs review.
 - Formulas over `names`, `errors`, `console`, `trigger`, `event.value`.
 - Defaults: each fires on a matching fake sample and stays quiet otherwise.
 - Sampler runs only while a timed check is open (fake timers).
