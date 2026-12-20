@@ -9,6 +9,9 @@ import { TestResult } from '../../../../src/test-plan.ts';
 import { tag } from '../../../../src/utils/logger.ts';
 import type { ApiClient } from '../api-client.ts';
 
+export const REPORT_MESSAGE_RULE =
+  'The message the user reads in the test report, not a trace of the run: one line, legible and scannable per Nielsen Norman guidelines — conclusion first, plain product words, no step lists, ids, timestamps or payloads, no mention of the instructions or criteria behind the verdict';
+
 const readResponseData = (responseFile: string) => {
   return JSON.parse(readFileSync(responseFile, 'utf8'));
 };
@@ -223,7 +226,7 @@ export function createCurlerTools(apiClient: ApiClient, requestState: RequestSto
         Use status "success" for achieved outcomes, "fail" for failures.
       `,
       inputSchema: z.object({
-        note: z.string().describe('Observation or finding'),
+        note: z.string().describe(REPORT_MESSAGE_RULE),
         status: z.enum(['success', 'fail']).optional().describe('Outcome status'),
       }),
       execute: async ({ note, status }) => {
@@ -248,7 +251,7 @@ export function createCurlerTools(apiClient: ApiClient, requestState: RequestSto
         Mark the test as complete. Use when all test goals are achieved.
       `,
       inputSchema: z.object({
-        summary: z.string().describe('Summary of what was tested and results'),
+        summary: z.string().describe(REPORT_MESSAGE_RULE),
       }),
       execute: async ({ summary }) => {
         test.summary = summary;
@@ -264,7 +267,7 @@ export function createCurlerTools(apiClient: ApiClient, requestState: RequestSto
         Abort the test. Use when the scenario cannot be completed.
       `,
       inputSchema: z.object({
-        reason: z.string().describe('Why the test cannot continue'),
+        reason: z.string().describe(`Why the test cannot continue. ${REPORT_MESSAGE_RULE}`),
       }),
       execute: async ({ reason }) => {
         test.summary = `Test stopped: ${reason}`;

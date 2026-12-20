@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-20
+
+### Changes
+- [API] Test messages in the report (`finish` summary, `stop` reason, recorded notes, final review verdict) are one scannable line with the conclusion first, instead of step-by-step recaps with ids and timestamps.
+- [API] The final review no longer fails a test whose main goal was reached when the only failures are minor; it names them in the summary instead.
+
 ## 2026-12-10
 
 ### Changes

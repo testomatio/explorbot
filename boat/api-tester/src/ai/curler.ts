@@ -9,7 +9,7 @@ import { type Test, TestResult } from '../../../../src/test-plan.ts';
 import { createDebug, tag } from '../../../../src/utils/logger.ts';
 import { loop } from '../../../../src/utils/loop.ts';
 import type { ApiClient } from '../api-client.ts';
-import { createCurlerTools } from './curler-tools.ts';
+import { REPORT_MESSAGE_RULE, createCurlerTools } from './curler-tools.ts';
 
 const debugLog = createDebug('explorbot:curler');
 
@@ -156,10 +156,10 @@ export class Curler {
     tag('info').log('Running final review...');
 
     const schema = z.object({
-      summary: z.string().describe('One-line summary of test results'),
-      goalsAchieved: z.boolean().describe('Whether the main test goals were accomplished'),
+      summary: z.string().describe(REPORT_MESSAGE_RULE),
+      goalsAchieved: z.boolean().describe('Whether the main goal of the scenario was accomplished; an expected outcome that deviates only in a minor way does not make this false'),
       failuresCritical: z.boolean().describe('Whether any assertion failures are critical enough to fail the test'),
-      details: z.string().describe('Brief explanation of what passed, what failed, and why failures are or are not critical'),
+      details: z.string().describe('What failed and why it is or is not critical, in at most two short sentences of plain product words'),
     });
 
     const model = this.provider.getAgenticModel('curler');
@@ -315,6 +315,8 @@ export class Curler {
 
       Critical failures: 500+ errors, data not saved in positive tests, invalid data accidentally created in negative tests, broken CRUD operations.
       Minor failures: optional fields missing, cosmetic differences, extra fields in response, different-than-expected 4xx code.
+
+      A test fails only when its main goal was not reached or a failure is critical. Minor failures keep the test passing; name them in the summary.
     `;
   }
 }
