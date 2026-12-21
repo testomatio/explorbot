@@ -1,13 +1,16 @@
-import type { BrowserEngine, EngineConfig, EngineName } from './browser-engine.ts';
+import { createRequire } from 'node:module';
 import { type EngineCapabilities, LIGHTPANDA_CAPABILITIES, MOLI_CAPABILITIES } from './capabilities.ts';
-import { EngineProcess, engineAlive, freePort } from './engine-process.ts';
+import type { BrowserEngine, EngineConfig, EngineName } from './browser-engine.ts';
+
+const START_TIMEOUT_MS = 20_000;
+const nodeRequire = typeof require === 'function' ? require : createRequire(import.meta.url);
 
 export class CdpEngine implements BrowserEngine {
   readonly name: EngineName;
   readonly cdp = true;
   readonly owned: boolean;
   readonly capabilities: EngineCapabilities;
-  private process: EngineProcess | null = null;
+  private server: CdpServer | null = null;
 
   constructor(
     private spec: CdpEngineSpec,
@@ -26,24 +29,19 @@ export class CdpEngine implements BrowserEngine {
       return this.config.endpoint;
     }
 
-    if (!this.process) this.process = await this.startProcess();
-    return this.process.endpoint();
+    this.server ||= new CdpServer(this.spec, this.config);
+    return this.server.endpoint();
   }
 
   async stop(): Promise<void> {
-    await this.process?.stop();
-  }
-
-  private async startProcess(): Promise<EngineProcess> {
-    const port = await freePort();
-    const binary = this.config.binary || process.env[this.spec.binaryEnv] || this.spec.name;
-    const command = [binary, 'serve', ...(this.config.args || this.spec.defaultArgs), '--host', '127.0.0.1', '--port', String(port)];
-    return new EngineProcess(command, `http://127.0.0.1:${port}`, this.spec.env);
+    await this.server?.stop();
+    this.server = null;
   }
 }
 
 const MOLI: CdpEngineSpec = {
   name: 'moli',
+  helper: 'Moli',
   capabilities: MOLI_CAPABILITIES,
   binaryEnv: 'MOLI_PATH',
   defaultArgs: ['--lazy'],
@@ -52,11 +50,11 @@ const MOLI: CdpEngineSpec = {
 
 const LIGHTPANDA: CdpEngineSpec = {
   name: 'lightpanda',
+  helper: 'Lightpanda',
   capabilities: LIGHTPANDA_CAPABILITIES,
   binaryEnv: 'LIGHTPANDA_PATH',
   defaultArgs: [],
   startHint: 'lightpanda serve',
-  env: { LIGHTPANDA_DISABLE_TELEMETRY: 'true' },
 };
 
 const CDP_ENGINES: Partial<Record<EngineName, CdpEngineSpec>> = { moli: MOLI, lightpanda: LIGHTPANDA };
@@ -67,11 +65,64 @@ export function createCdpEngine(name: EngineName, config: EngineConfig): CdpEngi
   return new CdpEngine(spec, config);
 }
 
+class CdpServer {
+  private helper: any = null;
+
+  constructor(
+    private spec: CdpEngineSpec,
+    private config: EngineConfig
+  ) {}
+
+  async endpoint(): Promise<string> {
+    if (!this.helper || this.hasExited()) await this.start();
+    return this.helper.options.endpoint;
+  }
+
+  async stop(): Promise<void> {
+    if (!this.helper) return;
+    const helper = this.helper;
+    this.helper = null;
+    await helper._finishTest();
+  }
+
+  private async start(): Promise<void> {
+    const Helper = nodeRequire(`codeceptjs/lib/helper/${this.spec.helper}.js`).default;
+    const helper = new Helper({ binaryPath: this.config.binary, serverStartTimeout: START_TIMEOUT_MS });
+    if (!helper._resolveBinary()) {
+      throw new Error(`No ${this.spec.name} binary found. Set ${this.spec.binaryEnv} or engine.binary, or start it yourself with "${this.spec.startHint}" and pass --engine-endpoint.`);
+    }
+
+    const args = this.config.args || this.spec.defaultArgs;
+    helper.server = { ...helper.server, args: (port: number) => ['serve', ...args, '--host', '127.0.0.1', '--port', String(port)] };
+    this.helper = helper;
+    await helper._resolveSelfManaged().catch(async (error: Error) => {
+      await this.stop();
+      throw error;
+    });
+    process.once('exit', () => helper.serverProcess?.kill());
+  }
+
+  private hasExited(): boolean {
+    const child = this.helper?.serverProcess;
+    return child && (child.exitCode !== null || child.signalCode !== null);
+  }
+}
+
 interface CdpEngineSpec {
   name: EngineName;
+  helper: string;
   capabilities: EngineCapabilities;
   binaryEnv: string;
   defaultArgs: string[];
   startHint: string;
-  env?: Record<string, string>;
+}
+
+export async function engineAlive(endpoint: string): Promise<boolean> {
+  const url = URL.parse(endpoint);
+  if (!url) return false;
+  url.pathname = '/json/version';
+  url.search = '';
+  const response = await fetch(url, { signal: AbortSignal.timeout(2000) }).catch(() => null);
+  if (!response) return false;
+  return response.ok;
 }

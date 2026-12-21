@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { type Browser, type BrowserContext, chromium, type Page } from 'playwright';
 import { createBrowserEngine, ENGINE_NAMES, type EngineName } from '../src/browser-engines/browser-engine.ts';
-import { engineAlive } from '../src/browser-engines/engine-process.ts';
+import { engineAlive } from '../src/browser-engines/cdp-engine.ts';
 import type { ExplorbotConfig } from '../src/config.ts';
 import { startFixture } from '../tests/regression/fixture/server.ts';
 
