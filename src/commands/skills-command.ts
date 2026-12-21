@@ -108,7 +108,7 @@ export class SkillsCommand extends BaseCommand {
       const description = String(mdq(readFileSync(file, 'utf8')).frontmatter().description ?? '');
       skills.push({ name: entry.name, description, dir: join(SKILLS_DIR, entry.name) });
     }
-    return skills;
+    return skills.sort((a, b) => a.name.localeCompare(b.name));
   }
 }
 

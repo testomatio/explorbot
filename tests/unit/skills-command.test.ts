@@ -10,12 +10,13 @@ describe('SkillsCommand', () => {
   test('bundles every skill as a folder with a SKILL.md named after it', () => {
     const bundled = SkillsCommand.bundled().map((skill) => skill.name);
 
-    expect(bundled.sort()).toEqual(SKILLS.sort());
+    expect(bundled).toEqual(SKILLS);
     for (const skill of SkillsCommand.bundled()) {
       expect(readFileSync(path.join(skill.dir, 'SKILL.md'), 'utf-8')).toContain(`\nname: ${skill.name}\n`);
       expect(skill.description.length).toBeGreaterThan(20);
     }
-    expect(existsSync(path.join(SkillsCommand.bundled()[0].dir, 'references', 'no-install.md'))).toBe(true);
+    const fundamentals = SkillsCommand.bundled().find((skill) => skill.name === 'explorbot-fundamentals')!;
+    expect(existsSync(path.join(fundamentals.dir, 'references', 'no-install.md'))).toBe(true);
   });
 
   test('lists the bundled skills with the install command', () => {
