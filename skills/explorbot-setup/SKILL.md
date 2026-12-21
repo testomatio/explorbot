@@ -4,7 +4,7 @@ description: Use to install Explorbot into a project — first-time setup, an `e
 license: MIT
 metadata:
   author: Testomat.io
-  version: 1.2.0
+  version: 1.3.0
 ---
 
 # Explorbot Setup
@@ -34,7 +34,7 @@ npx explorbot init                  # writes explorbot.config.js, .env, output/
 
 ## 3. Provider
 
-**Providers, model ids, and key variable names live in Explorbot, never in this skill.** The generated config ships one provider; `basics/providers.md` in the docs names the package and model ids for the others, and `models.json` holds the current recommendations.
+**Providers, model ids, and key variable names live in Explorbot, never in this skill.** `npx explorbot recommended-models` prints every provider with the models this version recommends, its key variable, and the `EXPLORBOT_*` lines to export — read it instead of guessing. `basics/providers.md` in the docs names the provider packages.
 
 - Ask which provider the user has an account with, and swap the import and the three model lines if it is not the one in the template.
 - `npm i` the matching provider package.
@@ -42,6 +42,8 @@ npx explorbot init                  # writes explorbot.config.js, .env, output/
 The key: ask the user to paste it into `.env` in their editor and say "continue", then verify with `grep -q "^<KEY>=." .env`. Confirm `.env` is gitignored. Never echo a key back.
 
 `~/.explorbot/.env` is also read on every run, filling in variables the project `.env` does not set.
+
+To skip the wizard, `npx explorbot init --provider <name> --api-key <key> --url <url>` writes the same files unattended. `npx explorbot config` then shows the models, config file and paths a run resolves — check it after any edit to the config.
 
 ## 4. App URL
 

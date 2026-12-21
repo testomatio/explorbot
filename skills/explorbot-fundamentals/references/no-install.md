@@ -36,4 +36,6 @@ EXPLORBOT_AI_PROVIDER=<name> \
 - Model variables take a provider name for its recommendation, or `provider/model-id` to pin one.
 - These variables win over `~/.explorbot/config.js`; a project `explorbot.config.js` wins over them.
 - `EXPLORBOT_EPHEMERAL=1` keeps nothing between runs.
+- `EXPLORBOT_AUTH="login: user password: …"` holds login details for the run in memory only — nothing lands in the output root. The `--auth` flag takes the same text.
+- `EXPLORBOT_MAX_DURATION=<minutes>` is the wall-clock budget of a long run, the same as `--max-duration`.
 - Trade-off: the Historian is off, so no generated Playwright or CodeceptJS files. Plans and reports are still written.

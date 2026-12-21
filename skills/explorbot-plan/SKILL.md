@@ -4,7 +4,7 @@ description: Use when the user wants to write an Explorbot test plan by hand —
 license: MIT
 metadata:
   author: Testomat.io
-  version: 0.2.0
+  version: 0.3.0
 ---
 
 # Writing Explorbot Test Plans
@@ -102,6 +102,8 @@ Run it (index: `1`, `1,3`, `1-5`, or `*` for all):
 npx explorbot test checkout-plan.md '*'
 EXPLORBOT_URL=https://app.example.com npx explorbot test checkout-plan.md '*'
 ```
+
+`npx explorbot plans <plan-file>` lists the tests of a plan the way `test` sees them; `--grep '<pattern>'` on `test` runs only the matching ones.
 
 `test` takes no URL argument: it uses `web.url` from a project config, and needs `EXPLORBOT_URL`
 in global mode. It exits `0` whenever the session completes — read the report in
