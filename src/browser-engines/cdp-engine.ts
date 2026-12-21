@@ -3,7 +3,7 @@ import { type EngineCapabilities, LIGHTPANDA_CAPABILITIES, MOLI_CAPABILITIES } f
 import type { BrowserEngine, EngineConfig, EngineName } from './browser-engine.ts';
 
 const START_TIMEOUT_MS = 20_000;
-const nodeRequire = typeof require === 'function' ? require : createRequire(import.meta.url);
+const nodeRequire = createRequire(import.meta.url);
 
 export class CdpEngine implements BrowserEngine {
   readonly name: EngineName;
@@ -86,7 +86,7 @@ class CdpServer {
   }
 
   private async start(): Promise<void> {
-    const Helper = nodeRequire(`codeceptjs/lib/helper/${this.spec.helper}.js`).default;
+    const Helper = nodeRequire(`codeceptjs/lib/helper/${this.spec.helper}`).default;
     const helper = new Helper({ binaryPath: this.config.binary, serverStartTimeout: START_TIMEOUT_MS });
     if (!helper._resolveBinary()) {
       throw new Error(`No ${this.spec.name} binary found. Set ${this.spec.binaryEnv} or engine.binary, or start it yourself with "${this.spec.startHint}" and pass --engine-endpoint.`);
@@ -104,7 +104,8 @@ class CdpServer {
 
   private hasExited(): boolean {
     const child = this.helper?.serverProcess;
-    return child && (child.exitCode !== null || child.signalCode !== null);
+    if (!child) return false;
+    return child.exitCode !== null || child.signalCode !== null;
   }
 }
 

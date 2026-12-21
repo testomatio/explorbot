@@ -73,7 +73,7 @@ async function main(): Promise<void> {
     state.events.popup++;
   });
 
-  await critical('goto /login', () => page.goto(`${fixture.url}/login`, { waitUntil: 'domcontentloaded' }));
+  await critical('goto /login', async () => `status ${(await page.goto(`${fixture.url}/login`, { waitUntil: 'domcontentloaded' }))?.status()}`);
   await critical('page.evaluate (main world)', async () => JSON.stringify(await page.evaluate(() => ({ title: document.title, href: location.href, ua: navigator.userAgent.slice(0, 40) }))));
   await critical('page.title', () => page.title());
 
