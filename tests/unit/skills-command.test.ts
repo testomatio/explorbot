@@ -19,11 +19,12 @@ describe('SkillsCommand', () => {
     expect(existsSync(path.join(fundamentals.dir, 'references', 'no-install.md'))).toBe(true);
   });
 
-  test('lists the bundled skills with the install command', () => {
-    const list = SkillsCommand.list();
+  test('lists the bundled skills with the install command of the calling CLI', () => {
+    const list = SkillsCommand.list('npx prima-cli');
 
     for (const name of SKILLS) expect(list).toContain(name);
-    expect(list).toContain('skills install --global');
+    expect(list).toContain('npx prima-cli skills install --global');
+    expect(SkillsCommand.list()).toContain('skills install --global');
   });
 
   test('installs every skill for every agent under the scope root, references included', () => {

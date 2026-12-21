@@ -222,7 +222,7 @@ export function createPrimaCommands(name = 'prima'): Command {
 
   RecommendedModelsCommand.register(cmd);
 
-  SkillsCommand.register(cmd, ['prima']);
+  SkillsCommand.register(cmd, { defaults: ['prima'], cli: PrimaHelp.invokedAs() });
 
   cmd
     .command('skill')

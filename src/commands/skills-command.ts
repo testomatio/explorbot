@@ -23,18 +23,18 @@ export class SkillsCommand extends BaseCommand {
     tag('info').log(SkillsCommand.list());
   }
 
-  static register(program: Command, defaults?: string[]): void {
+  static register(program: Command, options: RegisterOptions = {}): void {
     const skills = program.command('skills').description(DESCRIPTION);
 
     skills
       .command('install [names...]')
       .description('Install the skills into this project, or into the home directory with --global')
       .option('--global', 'Install into the home directory instead of this project')
-      .action((names: string[], options: { global?: boolean }) => {
+      .action((names: string[], flags: { global?: boolean }) => {
         let scope: Scope = 'local';
-        if (options.global) scope = 'global';
+        if (flags.global) scope = 'global';
         try {
-          for (const file of SkillsCommand.install({ names, scope, defaults })) console.log(`installed ${file}`);
+          for (const file of SkillsCommand.install({ names, scope, defaults: options.defaults })) console.log(`installed ${file}`);
         } catch (error) {
           console.error(error instanceof Error ? error.message : String(error));
           process.exit(1);
@@ -44,13 +44,12 @@ export class SkillsCommand extends BaseCommand {
     skills
       .command('list')
       .description('Print the bundled skills')
-      .action(() => console.log(SkillsCommand.list()));
-    skills.action(() => console.log(SkillsCommand.list()));
+      .action(() => console.log(SkillsCommand.list(options.cli)));
+    skills.action(() => console.log(SkillsCommand.list(options.cli)));
   }
 
-  static list(): string {
+  static list(cli = getCliName()): string {
     const skills = SkillsCommand.bundled();
-    const cli = getCliName();
     if (!skills.length) return 'This package bundles no skills.';
 
     const width = skills.reduce((max, skill) => Math.max(max, skill.name.length), 0);
@@ -122,6 +121,11 @@ interface Skill {
   name: string;
   description: string;
   dir: string;
+}
+
+interface RegisterOptions {
+  defaults?: string[];
+  cli?: string;
 }
 
 interface InstallOptions {
