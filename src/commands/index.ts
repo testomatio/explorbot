@@ -29,6 +29,7 @@ import { PlanReloadCommand } from './plan-reload-command.js';
 import { PlanSaveCommand } from './plan-save-command.js';
 import { PlansCommand } from './plans-command.js';
 import { RecommendedModelsCommand } from './recommended-models-command.js';
+import { SkillsCommand } from './skills-command.js';
 import { RerunCommand } from './rerun-command.js';
 import { ResearchCommand } from './research-command.js';
 import { RunsCommand } from './runs-command.js';
@@ -74,6 +75,7 @@ const commandClasses: CommandClass[] = [
   StatusCommand,
   ConfigCommand,
   RecommendedModelsCommand,
+  SkillsCommand,
   DebugCommand,
   ExitCommand,
 ];

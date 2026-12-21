@@ -20,6 +20,12 @@
   prima skills install explorbot-setup    # another bundled skill
   ```
 
+### New TUI Commands
+- **`/skills`** — Print the skills this version ships.
+  ```
+  /skills
+  ```
+
 ### Changes
 - [Prima] The `prima` skill is now one file shipped with the package, in place of the two versions that had drifted apart. `prima skill` and `prima skill --install [local|global]` keep working as aliases of `prima skills install`.
 
