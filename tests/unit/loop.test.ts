@@ -1,10 +1,32 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigParser } from '../../src/config.js';
+import { executionController } from '../../src/execution-controller.js';
 import { loop } from '../../src/utils/loop.js';
 
 describe('loop', () => {
   beforeEach(() => {
     ConfigParser.setupTestConfig();
+  });
+
+  it('continues the paused iteration on an empty answer and stops on stop', async () => {
+    const answers = ['', 'stop'];
+    executionController.setInputCallback(async () => answers.shift() || null);
+    executionController.startExecution();
+    let runs = 0;
+    await loop(
+      async () => {
+        runs++;
+        if (runs <= 2) {
+          setTimeout(() => executionController.interrupt(), 5);
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+      },
+      { maxAttempts: 5 }
+    );
+    executionController.clearInputCallback();
+    executionController.reset();
+    expect(runs).toBe(2);
+    expect(answers).toEqual([]);
   });
 
   it('should succeed on first attempt', async () => {

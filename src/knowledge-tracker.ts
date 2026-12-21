@@ -16,6 +16,8 @@ import { extractStatePath, matchesUrl } from './utils/url-matcher.js';
 const debugLog = createDebug('explorbot:knowledge-tracker');
 
 const sessionEntries: string[] = [];
+const TEMPLATE_VAR = /\$\{([^}]+)\}/g;
+const ENV_PREFIX = 'env.';
 
 export class KnowledgeTracker {
   private knowledgeDir: string;
@@ -26,6 +28,15 @@ export class KnowledgeTracker {
 
   static appendSessionKnowledge(text: string): void {
     sessionEntries.push(text);
+  }
+
+  static hasSessionKnowledge(): boolean {
+    return sessionEntries.length > 0;
+  }
+
+  static envVars(text: string): string[] {
+    const names = [...text.matchAll(TEMPLATE_VAR)].map((match) => match[1]).filter((expr) => expr.startsWith(ENV_PREFIX));
+    return [...new Set(names.map((expr) => expr.slice(ENV_PREFIX.length)))].filter(Boolean);
   }
 
   static resetSessionKnowledge(): void {
@@ -163,7 +174,7 @@ export class KnowledgeTracker {
   }
 
   private interpolateVars(content: string): string {
-    return content.replace(/\$\{([^}]+)\}/g, (match, expr: string) => {
+    return content.replace(TEMPLATE_VAR, (match, expr: string) => {
       const dotIndex = expr.indexOf('.');
       if (dotIndex === -1) return match;
 

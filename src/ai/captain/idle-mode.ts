@@ -1,5 +1,5 @@
 import { tool } from 'ai';
-import { createBashTool } from 'bash-tool';
+import { createSandboxedBashTool } from '../bash-sandbox.ts';
 import dedent from 'dedent';
 import { z } from 'zod';
 import { ConfigParser } from '../../config.ts';
@@ -9,7 +9,7 @@ import { getStyles } from '../planner/styles.ts';
 import { listRecentArtifacts, readCaptainFile } from './file-tools.ts';
 import { type Constructor, type ModeContext, resolveProjectRoot } from './mixin.ts';
 
-let cachedBashTool: Awaited<ReturnType<typeof createBashTool>> | null = null;
+let cachedBashTool: Awaited<ReturnType<typeof createSandboxedBashTool>> | null = null;
 
 export function WithIdleMode<T extends Constructor>(Base: T) {
   return class extends Base {
@@ -22,7 +22,7 @@ export function WithIdleMode<T extends Constructor>(Base: T) {
       const readableDirs = [outputDir, knowledgeDir, experienceDir];
 
       if (!cachedBashTool && projectRoot) {
-        cachedBashTool = await createBashTool({
+        cachedBashTool = await createSandboxedBashTool({
           destination: projectRoot,
           onBeforeBashCall: ({ command }) => {
             if (/\b(sudo|chmod|chown)\b/.test(command)) {

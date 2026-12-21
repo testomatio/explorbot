@@ -1,3 +1,4 @@
+import { executionController } from '../execution-controller.js';
 import { Stats } from '../stats.js';
 import { Plan, Test } from '../test-plan.js';
 import { BlockedError } from '../utils/error-page.ts';
@@ -76,6 +77,10 @@ export class TestCommand extends BaseCommand {
     tag('info').log(`Launching ${toExecute.length} test scenario(s).`);
     const tester = this.explorBot.agentTester();
     for (const [index, test] of toExecute.entries()) {
+      if (executionController.isStopRequested()) {
+        tag('warning').log('Test run stopped by user');
+        break;
+      }
       tag('info').log(`Starting test ${index + 1}/${toExecute.length}: ${test.scenario}`);
       await tester.test(test).catch((err) => {
         if (!(err instanceof BlockedError)) throw err;

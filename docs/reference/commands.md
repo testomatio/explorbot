@@ -952,6 +952,16 @@ The CLI counterpart is `npx explorbot context <url>` — see [below](#npx-explor
 
 ## Session Commands (TUI)
 
+### `/model [provider | provider/model-id]`
+
+Switch the AI models for the rest of the session. A provider name takes its recommended models from `models.json`; `provider/model-id` uses that one model for every role. Without an argument it lists the current models and every provider, marking the ones whose API key is set. The new models are checked with one call before they replace the old ones, and models set per agent in the config keep precedence. `Ctrl+O` opens the same choice as a picker.
+
+```
+/model
+/model anthropic
+/model openrouter/anthropic/claude-haiku-5.5
+```
+
 ### `/clean [target]`
 
 Delete generated files from disk — same targets as the CLI `clean` command below.
@@ -1110,6 +1120,19 @@ All [CodeceptJS Playwright helpers](https://codecept.io/helpers/Playwright/) are
 
 | Key | Action |
 |-----|--------|
-| `ESC` | Enable input / cancel current action |
-| `Ctrl+T` | Toggle session timer display |
-| `Ctrl+C` | Exit application |
+| `Enter` | Run a command, a CodeceptJS step, or ask Captain. While something runs, queue it instead |
+| `Esc` | Interrupt the running agent. While it asks for input, stop the current test |
+| `Ctrl+S` | Skip the current test and continue the run |
+| `Ctrl+C` | Stop the run. When idle, clear the prompt, and press twice to exit |
+| `Tab` | Complete a command or its argument |
+| `↑` / `↓` | Move through suggestions or input history. On an empty prompt, `↑` first takes back the last queued instruction |
+| `Ctrl+P` | Command palette |
+| `Ctrl+E` | Current plan: review, enable or disable, run tests |
+| `Ctrl+R` | Artifacts: plans, generated tests, reports, research, knowledge, experience |
+| `Ctrl+O` | Switch provider or model |
+| `Ctrl+B` | Toggle the sidebar |
+| `Ctrl+L` | Clear the log |
+| `PgUp` / `PgDn` | Scroll the log |
+| `F1` | Help |
+
+Selecting text with the mouse copies it to the clipboard. `npx explorbot start --classic` opens the previous inline TUI, whose keys are `Esc` to cancel and `Ctrl+C` to exit.

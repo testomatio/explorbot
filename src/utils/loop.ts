@@ -104,11 +104,13 @@ export async function loop<T>(handler: (context: LoopContext) => Promise<T>, opt
           debugLog(`Loop interrupted at iteration ${iteration + 1}`);
           const userInput = await executionController.handleInterrupt(interruptPrompt);
 
-          if (userInput === null || userInput.toLowerCase() === 'stop' || userInput.toLowerCase() === 'exit') {
+          if (executionController.isStopRequested() || ['stop', 'exit'].includes(userInput?.trim().toLowerCase() || '')) {
             debugLog('User requested stop');
             shouldStop = true;
             return result;
           }
+
+          if (!userInput?.trim()) continue;
 
           if (onInterrupt) {
             await onInterrupt(userInput, context);

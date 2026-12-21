@@ -1,3 +1,4 @@
+import { formatElapsed } from './utils/strings.ts';
 import { uniqExplorationName } from './utils/unique-names.ts';
 
 interface TokenUsage {
@@ -31,18 +32,7 @@ export class Stats {
   }
 
   static getElapsedTime(): string {
-    const elapsed = Date.now() - Stats.startTime;
-    const seconds = Math.floor(elapsed / 1000) % 60;
-    const minutes = Math.floor(elapsed / 60000) % 60;
-    const hours = Math.floor(elapsed / 3600000);
-
-    if (hours > 0) {
-      return `${hours}h ${minutes}m ${seconds}s`;
-    }
-    if (minutes > 0) {
-      return `${minutes}m ${seconds}s`;
-    }
-    return `${seconds}s`;
+    return formatElapsed(Date.now() - Stats.startTime);
   }
 
   static humanizeTokens(num: number): string {

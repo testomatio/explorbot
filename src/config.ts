@@ -6,7 +6,7 @@ import { parseEnv } from 'node:util';
 import dedent from 'dedent';
 import matter from 'gray-matter';
 import micromatch from 'micromatch';
-import { EXPLORBOT_CONFIG_PATHS, type SiteRecord, findGlobalConfig, globalEnvPath, isGlobalConfigPath, loadSiteConfig, registerSite, resolveSiteTarget } from './global-config.js';
+import { EXPLORBOT_CONFIG_PATHS, type SiteRecord, UrlMissingError, findGlobalConfig, globalEnvPath, isGlobalConfigPath, loadSiteConfig, registerSite, resolveSiteTarget } from './global-config.js';
 import { getCliName } from './utils/cli-name.js';
 import { log, tag } from './utils/logger.js';
 import { deepMerge } from './utils/merge.js';
@@ -472,7 +472,7 @@ export class ConfigParser {
       if (options?.path && originalCwd !== process.cwd()) {
         process.chdir(originalCwd);
       }
-      if (error instanceof ConfigMissingError) throw error;
+      if (error instanceof ConfigMissingError || error instanceof UrlMissingError) throw error;
       throw new Error(`Failed to load configuration: ${error}`);
     }
   }
@@ -676,7 +676,7 @@ export class ConfigParser {
 
     const url = process.env.EXPLORBOT_URL || baseUrl;
     if (!url) {
-      throw new Error('No URL to explore. Set EXPLORBOT_URL or pass a URL to the command');
+      throw new UrlMissingError('No URL to explore. Set EXPLORBOT_URL or pass a URL to the command');
     }
 
     materializeKnowledge(outputRoot);
@@ -856,6 +856,27 @@ export class ConfigMissingError extends Error {}
 
 export function providerWithKey(): string | undefined {
   return Object.keys(ConfigParser.recommendedModels()).find((provider) => process.env[PROVIDERS[provider]?.envKey]);
+}
+
+export function providerChoices(): ProviderChoice[] {
+  return Object.entries(ConfigParser.recommendedModels()).map(([provider, models]) => {
+    const info = PROVIDERS[provider];
+    return { provider, envKey: info?.envKey, keyUrl: info?.keyUrl, hasKey: !!(info && process.env[info.envKey]), bundled: !!info, models };
+  });
+}
+
+export async function recommendedAIConfig(spec: string): Promise<AIConfig> {
+  const separator = spec.indexOf('/');
+  if (separator > 0) {
+    const model = await resolveModel(spec);
+    const provider = spec.slice(0, separator);
+    const visionModel = ConfigParser.recommendedModels()[provider]?.visionModel;
+    if (!visionModel) return { model, agenticModel: model, visionModel: model };
+    return { model, agenticModel: model, visionModel: await resolveModel(provider, 'visionModel') };
+  }
+  const ai: AIConfig = { model: null, recommendedModels: spec };
+  await fillRecommendedModels(ai);
+  return ai;
 }
 
 export function providerKeyHelp(): string[] {
@@ -1108,6 +1129,15 @@ interface RunBase {
 interface ConfiguredModel {
   name: string;
   provider: string;
+}
+
+export interface ProviderChoice {
+  provider: string;
+  envKey?: string;
+  keyUrl?: string;
+  hasKey: boolean;
+  bundled: boolean;
+  models: Record<string, string>;
 }
 
 interface ProviderInfo {

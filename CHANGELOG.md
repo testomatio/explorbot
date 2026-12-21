@@ -1,5 +1,31 @@
 # Changelog
 
+## 2026-12-21
+
+### New CLI Options
+- **`start --classic`** — Opens the previous inline terminal UI instead of the new full-screen one. It is also used automatically when the full-screen UI can't start.
+  ```bash
+  explorbot start --classic
+  ```
+
+### New TUI Commands
+- **`/model [provider | provider/model-id]`** — Switches the AI models for the rest of the session. A provider name takes its recommended models, `provider/model-id` uses one model. Without an argument it lists the current models and the providers that have a key set. `Ctrl+O` opens the same choice as a picker.
+  ```
+  /model
+  /model anthropic
+  /model openrouter/anthropic/claude-haiku-5.5
+  ```
+
+### Changes
+- [TUI] `explorbot start` opens a full-screen terminal UI with a log, a prompt and a sidebar showing the tests of the current plan, produced files, session usage and connected services. Click a test or a file to read it without stopping the run.
+- [TUI] The plan (`Ctrl+E`), artifacts of earlier sessions (`Ctrl+R`) and all commands (`Ctrl+P`) open on top of the log. `F1` lists every key.
+- [TUI] `explorbot start` works with nothing configured: it asks for an AI provider and key, the site, and how to sign in. Secrets written as `${env.NAME}` are asked for separately and stored in `~/.explorbot/.env`; the login text can be saved as knowledge for later runs.
+- [TUI] Expected outcomes are printed when a test starts and checked off as they pass or fail.
+- [TUI] `Esc` pauses every agent until you answer: `Enter` continues, text becomes an instruction, `Esc` again stops. Before, AI calls after an interrupt failed one after another and tests were marked as failed. `Ctrl+S` skips the current test, `Ctrl+C` stops the run, and text entered while something runs is queued.
+- [TUI] Each session writes a trace to `~/.explorbot/tui-traces/` for reporting screen problems, with keys and login details masked.
+- [Navigator] When it asks for help, it accepts an answer in your own words, not only CodeceptJS commands.
+- [Tester] Interrupting a test no longer turns off screenshot analysis for the rest of the session.
+
 ## 2026-12-10
 
 ### Changes

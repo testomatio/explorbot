@@ -11,6 +11,8 @@ export class LearnCommand extends BaseCommand {
   async execute(args: string): Promise<void> {
     const note = args.trim();
 
+    if (!note && process.env.OPENTUI_RUNNING) throw new Error('Usage: /learn <fact about this page>');
+
     if (!note) {
       const AddKnowledge = (await import('../components/AddKnowledge.js')).default;
       const state = this.explorBot.stateManager().getCurrentState();

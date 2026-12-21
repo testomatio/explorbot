@@ -2,8 +2,12 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import { dirname, extname, join, resolve } from 'node:path';
 import chalk from 'chalk';
 import figureSet from 'figures';
-import { ConfigParser, type ModelRole, PROVIDERS, missingModelRoles } from '../config.ts';
-import { findGlobalConfig, globalConfigPath, globalDir, globalEnvPath } from '../global-config.ts';
+import { ConfigMissingError, ConfigParser, type ModelRole, PROVIDERS, missingModelRoles, modelProvider } from '../config.ts';
+import { UrlMissingError, findGlobalConfig, globalConfigPath, globalDir, globalEnvPath, isGlobalConfigPath } from '../global-config.ts';
+import type { ExplorBot } from '../explorbot.ts';
+import { registerSecret } from '../utils/secrets.ts';
+import { compactErrorMessage } from '../utils/strings.ts';
+import { AuthOption } from './options/auth-option.ts';
 import { getCliName } from '../utils/cli-name.ts';
 import { log, tag } from '../utils/logger.js';
 import { type NextStepCommand, type NextStepSection, printNextSteps, relativeToCwd } from '../utils/next-steps.ts';
@@ -82,12 +86,7 @@ export async function runInit(options: InitCommandOptions): Promise<void> {
 }
 
 export function writeGlobalConfig(provider: string, apiKey?: string): void {
-  if (!PROVIDERS[provider]) {
-    throw new Error(`Unknown AI provider "${provider}". Supported providers: ${Object.keys(PROVIDERS).join(', ')}`);
-  }
-
-  mkdirSync(globalDir(), { recursive: true });
-  writeFileSync(globalConfigPath(), globalConfigTemplate(provider), 'utf8');
+  saveGlobalConfig(provider);
   tag('success').log(`${figureSet.tick} Created global config: ${globalConfigPath()}`);
 
   const envKey = PROVIDERS[provider].envKey;
@@ -110,6 +109,54 @@ export function writeGlobalConfig(provider: string, apiKey?: string): void {
       { label: 'Saved sites', command: `${getCliName()} sites` },
     ],
   });
+}
+
+export function saveGlobalConfig(provider: string): void {
+  if (!PROVIDERS[provider]) {
+    throw new Error(`Unknown AI provider "${provider}". Supported providers: ${Object.keys(PROVIDERS).join(', ')}`);
+  }
+  mkdirSync(globalDir(), { recursive: true });
+  writeFileSync(globalConfigPath(), globalConfigTemplate(provider), 'utf8');
+}
+
+export function saveProviderKey(provider: string, apiKey: string): void {
+  saveEnvValue(PROVIDERS[provider].envKey, apiKey);
+}
+
+export function saveEnvValue(name: string, value: string): void {
+  mkdirSync(globalDir(), { recursive: true });
+  writeEnvKey(name, value);
+  process.env[name] = value;
+  registerSecret(value);
+}
+
+export function saveLoginKnowledge(explorBot: ExplorBot, text: string): void {
+  const saved = explorBot.knowledgeTracker().addKnowledge('*', text);
+  tag('success').log(`Login details saved to ${saved.filePath}`);
+}
+
+export function setupStepFor(error: unknown): SetupStep {
+  if (error instanceof UrlMissingError) return { stage: 'url' };
+  if (error instanceof ConfigMissingError) return { stage: 'provider' };
+  return { stage: 'provider', error: compactErrorMessage(error) };
+}
+
+export function applySetup(choice: SetupChoice): void {
+  const parser = ConfigParser.getInstance();
+  const configPath = parser.getConfigPath();
+  let currentProvider = '';
+  if (configPath) currentProvider = modelProvider(parser.getConfig().ai.model);
+  ConfigParser.resetForTesting();
+  for (const [name, value] of Object.entries(choice.vars || {})) saveEnvValue(name, value);
+  if (choice.auth && !choice.saveAuth) AuthOption.use(choice.auth);
+  if (!choice.provider) return;
+  if (choice.apiKey) saveProviderKey(choice.provider, choice.apiKey);
+  if (!configPath) {
+    saveGlobalConfig(choice.provider);
+    return;
+  }
+  if (!isGlobalConfigPath(configPath) || currentProvider === choice.provider) return;
+  saveGlobalConfig(choice.provider);
 }
 
 export function runInitCommand(options: InitCommandOptions): void {
@@ -380,6 +427,20 @@ type LocalSetup = {
   url: string;
 };
 
+export interface SetupStep {
+  stage: 'provider' | 'url';
+  error?: string;
+}
+
+export interface SetupChoice {
+  provider?: string;
+  apiKey?: string;
+  url?: string;
+  auth?: string;
+  saveAuth?: boolean;
+  vars?: Record<string, string>;
+}
+
 type InitCommandOptions = {
   configPath?: string;
   force?: boolean;
@@ -388,4 +449,5 @@ type InitCommandOptions = {
   provider?: string;
   apiKey?: string;
   url?: string;
+  auth?: string;
 };

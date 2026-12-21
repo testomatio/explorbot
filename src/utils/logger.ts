@@ -212,8 +212,6 @@ class FileDestination implements LogDestination {
   private ensureInitialized(): void {
     if (this.initialized) return;
 
-    this.initialized = true;
-
     try {
       const outputDir = ConfigParser.getInstance().getOutputDir();
 
@@ -223,6 +221,7 @@ class FileDestination implements LogDestination {
       this.logFilePath = path.join(outputDir, 'explorbot.log');
       const timestamp = new Date().toISOString();
       fs.appendFileSync(this.logFilePath, `\n\n=== ExplorBot Session Started at ${timestamp} ===\n\n`);
+      this.initialized = true;
     } catch {
       this.logFilePath = null;
     }
@@ -409,6 +408,10 @@ class Logger {
   addDestination(destination: LogDestination): void {
     if (this.extra.includes(destination)) return;
     this.extra.push(destination);
+  }
+
+  removeDestination(destination: LogDestination): void {
+    this.extra = this.extra.filter((candidate) => candidate !== destination);
   }
 
   registerLogPane(addLog: (entry: LogEntry) => void): void {
@@ -603,6 +606,7 @@ export const setDebugMode = (enabled: boolean) => logger.setDebugMode(enabled);
 export const isDebugMode = () => logger.isDebugMode();
 
 export const addDestination = (destination: LogDestination) => logger.addDestination(destination);
+export const removeDestination = (destination: LogDestination) => logger.removeDestination(destination);
 export const registerLogPane = (addLog: (entry: LogEntry) => void) => logger.registerLogPane(addLog);
 export const unregisterLogPane = (addLog: (entry: LogEntry) => void) => logger.unregisterLogPane(addLog);
 export const addTruncateTag = (tagName: string) => logger.addTruncateTag(tagName);

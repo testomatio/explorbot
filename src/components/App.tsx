@@ -198,6 +198,10 @@ export function App({ explorBot, initialShowInput = false }: AppProps) {
 
   useInput((input, key) => {
     if (key.escape) {
+      if (interruptResolveRef.current && executionController.isAskingAfterInterrupt()) {
+        interruptResolveRef.current('stop');
+        return;
+      }
       if (!showInput) {
         executionController.interrupt();
       }
@@ -262,7 +266,9 @@ export function App({ explorBot, initialShowInput = false }: AppProps) {
 
       if (isCommand) {
         if (interruptResolveRef.current) {
-          interruptResolveRef.current(null);
+          let answer: string | null = null;
+          if (executionController.isAskingAfterInterrupt()) answer = 'stop';
+          interruptResolveRef.current(answer);
         }
         setShowInput(false);
         executionController.startExecution();

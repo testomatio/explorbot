@@ -420,28 +420,32 @@ export class Tester extends TaskAgent implements Agent {
         },
         {
           maxAttempts: this.MAX_ITERATIONS,
-          interruptPrompt: 'Test interrupted. Enter new instruction (or "stop" to cancel):',
-          onInterrupt: this.supervisor
-            ? async (userInput, context) => {
-                if (!userInput) return;
-                const result = await this.supervisor!(userInput, task);
-                tag('info').log(`🧑‍✈️ Supervisor: ${result.action} — ${result.message}`);
+          interruptPrompt: 'Test paused. Enter continues · type an instruction · esc stops this test',
+          onInterrupt: async (userInput, context) => {
+            if (!userInput) return;
+            const controlResult = TERMINAL_RESULTS[userInput.trim().toLowerCase()];
+            if (controlResult) {
+              task.addNote(`Marked as ${controlResult} by user`, controlResult);
+              task.finish(controlResult);
+              context.stop();
+              return;
+            }
+            if (!this.supervisor) {
+              context.setUserInput(userInput);
+              return;
+            }
+            const result = await this.supervisor(userInput, task);
+            tag('info').log(`🧑‍✈️ Supervisor: ${result.action} — ${result.message}`);
 
-                const terminalResults: Record<string, (typeof TestResult)[keyof typeof TestResult]> = {
-                  stop: TestResult.FAILED,
-                  pass: TestResult.PASSED,
-                  skip: TestResult.SKIPPED,
-                };
-                const terminalResult = terminalResults[result.action];
-                if (terminalResult) {
-                  task.addNote(result.message, terminalResult);
-                  task.finish(terminalResult);
-                  context.stop();
-                  return;
-                }
-                context.setUserInput(result.message);
-              }
-            : undefined,
+            const terminalResult = TERMINAL_RESULTS[result.action];
+            if (terminalResult) {
+              task.addNote(result.message, terminalResult);
+              task.finish(terminalResult);
+              context.stop();
+              return;
+            }
+            context.setUserInput(result.message);
+          },
           catch: async ({ error, stop }) => {
             const result = await this.handleLoopError(task, error);
             if (result === 'stop') stop();
@@ -1222,6 +1226,12 @@ export class Tester extends TaskAgent implements Agent {
     });
   }
 }
+
+const TERMINAL_RESULTS: Record<string, TestResultType> = {
+  stop: TestResult.FAILED,
+  pass: TestResult.PASSED,
+  skip: TestResult.SKIPPED,
+};
 
 interface TestSessionHandlers {
   offFailedRequest?: () => void;

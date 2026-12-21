@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { tool } from 'ai';
-import { createBashTool } from 'bash-tool';
+import { createSandboxedBashTool } from './bash-sandbox.ts';
 import chalk from 'chalk';
 import { highlight } from 'cli-highlight';
 import * as codeceptjs from 'codeceptjs';
@@ -300,7 +300,7 @@ export class Rerunner extends TaskAgent implements Agent {
     console.log(chalk.yellow(`    ${figureSet.arrowRight} Healing: ${failedCode}`));
 
     return async () => {
-      const bashTool = await createBashTool({
+      const bashTool = await createSandboxedBashTool({
         destination: this.traceDir,
         onBeforeBashCall: ({ command }) => {
           if (/>[^>]|>>|\btee\b|\brm\b/.test(command)) {

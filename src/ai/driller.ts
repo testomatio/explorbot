@@ -337,7 +337,7 @@ export class Driller extends TaskAgent implements Agent {
       },
       {
         maxAttempts: this.MAX_COMPONENT_ITERATIONS,
-        interruptPrompt: `Drill interrupted while testing "${component.name}". Enter instruction (or "stop" to end):`,
+        interruptPrompt: `Drill paused on "${component.name}". Enter continues · type an instruction · esc stops`,
         observability: { agent: 'driller', sessionId: `${test.id}_${component.eidx}` },
         catch: async ({ error, stop }) => {
           tag('error').log(`Drill error for ${component.name}: ${error}`);
