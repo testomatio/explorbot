@@ -14,6 +14,7 @@ import { HelpJsonCommand } from '../src/commands/help-json-command.js';
 import { authOption, decisionModelOption, knowledgeOption, reporterOption, wsOption } from '../src/commands/options/index.js';
 import { PlanCommand } from '../src/commands/plan-command.js';
 import { RecommendedModelsCommand } from '../src/commands/recommended-models-command.js';
+import { SkillsCommand } from '../src/commands/skills-command.js';
 import { App } from '../src/components/App.js';
 import { StatusPane } from '../src/components/StatusPane.js';
 import { ConfigParser, EXPLORBOT_ENV_VARS, PROVIDERS, outputPath } from '../src/config.js';
@@ -822,6 +823,7 @@ program
   });
 
 RecommendedModelsCommand.register(program);
+SkillsCommand.register(program);
 
 program
   .command('sites')

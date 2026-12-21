@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-12-21
+
+### New CLI Options
+- **`explorbot skills install [name...]`** — Installs the skills that teach a coding agent (Claude Code, Codex, OpenCode) to use Explorbot: `explorbot-fundamentals`, `explorbot-plan`, `explorbot-setup` and `prima`. The skills ship inside the package, so an installed skill always matches the installed Explorbot version. Each one is written as `<name>/SKILL.md` into `.claude/skills` and `.agents/skills`; running it again overwrites the skill files and leaves everything else in those folders alone. Name one skill to install only that one.
+  ```bash
+  explorbot skills                        # print the bundled skills
+  explorbot skills install                # all of them into this project
+  explorbot skills install explorbot-plan # one of them
+  ```
+- **`explorbot skills install --global`** — Installs the skills into the home directory instead of the project, for every project on the machine.
+  ```bash
+  explorbot skills install --global
+  ```
+- **`prima skills install [name...]`** — The same command for the prima CLI: installs the `prima` skill by default, or any other bundled skill by name, with the same `--global`.
+  ```bash
+  prima skills install                    # the prima skill into this project
+  prima skills install --global           # into the home directory
+  prima skills install explorbot-setup    # another bundled skill
+  ```
+
+### Changes
+- [Prima] The `prima` skill is now one file shipped with the package, in place of the two versions that had drifted apart. `prima skill` and `prima skill --install [local|global]` keep working as aliases of `prima skills install`.
+
 ## 2026-12-10
 
 ### Changes

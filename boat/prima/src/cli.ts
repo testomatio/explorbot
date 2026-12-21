@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { Command } from 'commander';
 import { RecommendedModelsCommand } from '../../../src/commands/recommended-models-command.ts';
+import { SkillsCommand } from '../../../src/commands/skills-command.ts';
 import { providerWithKey } from '../../../src/config.ts';
 import { Observability } from '../../../src/observability.ts';
 import { browserErrorMessage } from '../../../src/utils/browser-errors.ts';
@@ -10,7 +11,6 @@ import { clearActivityLine, trackActivityLine } from './activity-line.ts';
 import { type EnvelopeData, renderEnvelope } from './envelope.ts';
 import { PrimaHelp, npxHint } from './help.ts';
 import type { Prima, PrimaOptions } from './prima.ts';
-import { PrimaSkill } from './skill.ts';
 
 export const { version } = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'));
 
@@ -222,21 +222,23 @@ export function createPrimaCommands(name = 'prima'): Command {
 
   RecommendedModelsCommand.register(cmd);
 
+  SkillsCommand.register(cmd, ['prima']);
+
   cmd
     .command('skill')
-    .description('Print the skill that teaches a coding agent to use prima, or install it')
+    .description('Alias of "skills install prima": print the skill that teaches a coding agent to use prima, or install it')
     .option('--install [scope]', 'Install for Claude Code, Codex and OpenCode: local (this project) or global (home directory)')
     .action((options) => {
       if (!options.install) {
-        console.log(PrimaSkill.render());
+        console.log(SkillsCommand.render('prima'));
         console.error(help.install());
         if (!providerWithKey()) console.error('\nNo provider API key is set: see "Getting an API key" in the skill.');
         return;
       }
-      let scope = 'local';
+      let scope: 'local' | 'global' = 'local';
       if (options.install !== true) scope = options.install;
-      if (!PrimaSkill.scopes().includes(scope)) cmd.error(`error: unknown install scope '${scope}', use ${PrimaSkill.scopes().join(' or ')}`);
-      for (const file of PrimaSkill.install(scope)) console.log(`installed ${file}`);
+      if (!['local', 'global'].includes(scope)) cmd.error(`error: unknown install scope '${scope}', use local or global`);
+      for (const file of SkillsCommand.install({ names: ['prima'], scope })) console.log(`installed ${file}`);
     });
 
   return cmd;

@@ -53,6 +53,7 @@ Inside the TUI, use the matching slash command: `/explore`, `/research`, `/plan`
 | List registered sites | `npx explorbot sites` | — | Sites stored in the global installation |
 | Show resolved configuration | `npx explorbot config [url] [--json]` | `/config` | Models, config file, paths and `EXPLORBOT_*` in effect |
 | Show recommended models | `npx explorbot recommended-models [--json]` | `/recommended-models` | Models this version recommends per provider |
+| Install skills for a coding agent | `npx explorbot skills [name...] [--global]` | — | The skills this version ships, into `.claude/skills` and `.agents/skills` |
 | Describe commands | `npx explorbot help-json [command...]` | — | The command tree as JSON: arguments, options, defaults |
 | Clean generated files | `npx explorbot clean [target]` | `/clean [target]` | Same targets both ways |
 
@@ -723,7 +724,8 @@ Run it as `npx explorbot prima <command>` or through the standalone `prima` bin.
 | `prima status --purpose <text>` | Show the current page and every command run with that purpose, with its verdict |
 | `prima report` | Turn every command of a session into one html and markdown report |
 | `prima config` | Show the AI models prima runs on and the config file they come from |
-| `prima skill` | Print the skill that teaches a coding agent to use prima; `--install [local\|global]` writes it for Claude Code, Codex and OpenCode |
+| `prima skills [name...]` | Install the bundled skills for Claude Code, Codex and OpenCode — the `prima` skill by default; `--global` writes them into the home directory |
+| `prima skill` | Print the `prima` skill; `--install [local|global]` installs it. Alias of `prima skills install` |
 | `prima browser {start [url]\|stop\|clear}` | Open or close the playwright-cli session prima drives; both run `playwright-cli`. `start` reports the session when one is already open and keeps one profile per directory; `clear` removes it |
 
 ### Choosing a command
@@ -1025,6 +1027,21 @@ Registered sites (2):
   other.example.com  https://other.example.com  last run 2026-09-01 10:00
                      inherits global config
 ```
+
+### `npx explorbot skills [name...]`
+
+Install the skills that teach a coding agent — Claude Code, Codex, OpenCode — to use this CLI. The skills ship inside the package, so an installed skill always describes the version that is installed. Without arguments, or with `skills list`, print the bundled skills.
+
+```bash
+npx explorbot skills                       # print the bundled skills
+npx explorbot skills install                # all of them into this project
+npx explorbot skills install explorbot-plan # one of them
+npx explorbot skills install --global       # into the home directory
+```
+
+Each skill lands twice: as `<name>/SKILL.md` under `.claude/skills` and under `.agents/skills`. Re-running the install overwrites the skill files and leaves anything else in those folders alone. An unknown name, or a package that bundles no skills, exits `1`.
+
+`npx explorbot prima skills install` does the same for the `prima` skill only; `npx explorbot prima skills install explorbot-fundamentals` installs any other bundled skill.
 
 ### `npx explorbot clean [target]`
 

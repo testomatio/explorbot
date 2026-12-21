@@ -168,12 +168,12 @@ Without a model `pw` still works, since it runs Playwright directly.
 Prima is built to be called by a coding agent: one call takes a whole job, and the reply is a compact report rather than a browser transcript. Prima ships its own skill, which teaches an agent to describe behaviour instead of scripting clicks:
 
 ```bash
-prima-cli skill                    # print the skill
-prima-cli skill --install          # install into this project
-prima-cli skill --install global   # install into your home directory
+prima-cli skills                   # print the bundled skills
+prima-cli skills install           # install the prima skill into this project
+prima-cli skills install --global  # into your home directory
 ```
 
-`--install` writes `prima/SKILL.md` into `.claude/skills` and `.agents/skills`, which Claude Code, Codex and OpenCode read.
+The skills ship inside the package, so an installed skill always matches the installed CLI. `skills install` writes `prima/SKILL.md` into `.claude/skills` and `.agents/skills`, which Claude Code, Codex and OpenCode read; name another bundled skill, such as `skills install explorbot-plan`, to install it too. `prima-cli skill` and `prima-cli skill --install [local|global]` are kept as aliases.
 
 ## License
 
