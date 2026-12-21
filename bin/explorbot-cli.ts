@@ -26,6 +26,7 @@ import { isVerboseMode, log, setPreserveConsoleLogs, setQuietMode, tag } from '.
 import { jsonToTable } from '../src/utils/markdown-parser.js';
 import { parseMarkdownToTerminal } from '../src/utils/markdown-terminal.js';
 import { readCliSitemap } from '../src/utils/sitemap.ts';
+import { compactErrorMessage } from '../src/utils/strings.ts';
 import { UrlFilter } from '../src/utils/url-filter.ts';
 
 const program = new Command();
@@ -196,9 +197,20 @@ async function showStatsAndExit(code: number): Promise<never> {
 
 program.commandsGroup(GROUPS.explore);
 
-addCommonOptions(program.command('start [path]').description('Open the interactive TUI and explore with commands')).action(async (startPath, options) => {
+addCommonOptions(program.command('start [path]').description('Open the interactive TUI and explore with commands').option('--classic', 'Use the classic Ink TUI instead of the full-screen one')).action(async (startPath, options) => {
   setPreserveConsoleLogs(false);
-  const explorBot = new ExplorBot(buildExplorBotOptions(startPath, options));
+  const build = (path?: string) => new ExplorBot(buildExplorBotOptions(path, options));
+  if (!options.classic && process.stdin.isTTY) {
+    const launched = await import('../src/tui/index.tsx')
+      .then(({ launchTui }) => launchTui(build, startPath))
+      .then(() => true)
+      .catch((error) => {
+        console.error(`Falling back to the classic TUI: ${compactErrorMessage(error)}`);
+        return false;
+      });
+    if (launched) return;
+  }
+  const explorBot = build(startPath);
   await explorBot.start();
   await startTUI(explorBot);
 });

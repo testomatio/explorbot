@@ -507,7 +507,7 @@ export class Captain extends CaptainBase implements Agent {
       },
       {
         maxAttempts: MAX_STEPS,
-        interruptPrompt: 'Captain interrupted. Enter new instruction (or "stop" to cancel):',
+        interruptPrompt: 'Captain paused. Enter continues · type an instruction · esc stops',
         observability: {
           agent: 'captain',
         },

@@ -44,6 +44,7 @@ class Navigator implements Agent {
 
   private MAX_ATTEMPTS = Number.parseInt(process.env.MAX_ATTEMPTS || '5');
   lastFailureReason: string | null = null;
+  private userAnswer = '';
   executedSteps: ExecutedStep[] = [];
 
   private systemPrompt = dedent`
@@ -431,6 +432,8 @@ class Navigator implements Agent {
       let cause = 'the AI proposed no working solution for this page';
       if (lastFailure) cause = `${totalAttempts} ${pluralize(totalAttempts, 'attempt')} failed, last: ${lastFailure}`;
       if (stopReason) cause = stopReason;
+      if (this.userAnswer) cause = `${cause}. The user answered: ${this.userAnswer}`;
+      this.userAnswer = '';
       this.lastFailureReason = this.failureReason(cause, knowledge, actionResult.url || '');
     }
 
@@ -626,8 +629,12 @@ class Navigator implements Agent {
     let stopLine = '';
     if (stopReason) stopLine = `Navigator stopped: ${stopReason}\n`;
 
-    const userInput = await pause(`${stopLine}Navigator failed to resolve. Current: ${action.stateManager.getCurrentState()?.url}\nTarget: ${expectedUrl ?? '(none)'}\nEnter CodeceptJS commands (or press Enter to skip):`);
+    const userInput = await pause(`${stopLine}Navigator failed to resolve. Current: ${action.stateManager.getCurrentState()?.url}\nTarget: ${expectedUrl ?? '(none)'}\nEnter CodeceptJS commands, or tell in your own words how to get past it, e.g. login details (press Enter to skip):`);
     if (!userInput?.trim()) return false;
+    if (!userInput.trim().startsWith('I.')) {
+      this.userAnswer = userInput.trim();
+      return false;
+    }
 
     const resolved = await action.attempt(userInput, message);
     if (!resolved) return false;

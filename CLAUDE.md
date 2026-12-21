@@ -527,25 +527,24 @@ Each tool returns:
 
 ## TUI
 
-Application is built via React Ink with interactive TUI
+`explorbot start` opens a full-screen TUI built with OpenTUI (`@opentui/react`) in `src/tui/`. The classic React Ink TUI in `src/components/` stays behind `start --classic` and is the fallback when OpenTUI can't load.
 
 ```
-[
-  <LogPane>
-  (everything what is done by explorbot logs here)
-]
-[
-  <ActivityPane> / <InputPane><AutocompletePane>
-
-  when application performs action => ActivityPane is shown describing current actions
-  when no action is performing, user input is shown
-  provides auto completion when / or I is typed
-]
-[
-  <StateTransitionPane>
-  [prints which page we on right now]
-]
+[ Header: session name, spinner, current URL                          ]
+[ LogView (scrollbox, sticky bottom)          | Sidebar: page, running  ]
+[ Prompt: ask banner, input, autocomplete     | operation, plan tests,  ]
+[                                             | session, models, output ]
+[ StatusBar: phase, key hints, model                                    ]
+[ Overlays: palette, plan, artifacts, model picker, help, session       ]
 ```
+
+- `SessionBridge` (`src/tui/bridge.ts`) is the only place the TUI touches the session. It is a `LogDestination` like `Remote`: log entries arrive through `registerLogPane`, `tag('data')` payloads (state, plan, test, research, report) update the store. It installs the execution controller's input callback to answer agent questions, and owns submit, queue, interrupt, stop and skip.
+- `TuiStore` (`src/tui/store.ts`) is plain state read through `useTui(store, selector)`. Components render it and call the bridge; they hold no business logic.
+- Listing artifacts goes through `ArtifactIndex` (`src/artifact-index.ts`), a data-tier module. Model switching goes through `/model`, which calls `Provider.useModels()`.
+- Commands that render their own Ink UI (`/plans`, `/learn` without arguments, `/status`, `/plan:edit`) are intercepted by the bridge and open an overlay instead.
+- OpenTUI host elements are lowercase (`box`, `text`, `scrollbox`, `input`, `markdown`, `code`). Its `truncate` prop cuts in the middle; clip text with `truncate()` from `src/utils/strings.ts` instead.
+
+Before adding or changing any screen, dialog, field or on-screen text, load the `tui-design` skill: Nielsen heuristics, short copy, field and key conventions, and the OpenTUI pitfalls already hit.
 
 DO NEVER REMOVE FROM COMPONENTS:
 

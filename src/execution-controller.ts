@@ -2,6 +2,9 @@ import { EventEmitter } from 'node:events';
 import * as readline from 'node:readline';
 import { clearActivity } from './activity.ts';
 
+const PAUSE_PROMPT = 'Paused. Enter continues · type an instruction · esc stops';
+const STOP_WORDS = ['stop', 'exit'];
+
 export type InputCallback = (prompt: string) => Promise<string | null>;
 
 export class ExecutionController extends EventEmitter {
@@ -11,6 +14,9 @@ export class ExecutionController extends EventEmitter {
   private interruptResolvers: Array<() => void> = [];
   private abortController: AbortController | null = null;
   private awaitingInput = false;
+  private cannedReply: string | null = null;
+  private stopRequested = false;
+  private question: { reply: Promise<string | null>; heardByLoop: boolean } | null = null;
 
   private constructor() {
     super();
@@ -37,6 +43,8 @@ export class ExecutionController extends EventEmitter {
 
   startExecution(): void {
     this.interrupted = false;
+    this.stopRequested = false;
+    this.cannedReply = null;
     this.abortController = new AbortController();
   }
 
@@ -44,8 +52,9 @@ export class ExecutionController extends EventEmitter {
     return this.abortController?.signal;
   }
 
-  interrupt(): void {
+  interrupt(reply?: string): void {
     clearActivity();
+    if (reply) this.cannedReply = reply;
     if (this.interrupted) return;
     this.interrupted = true;
     this.abortController?.abort();
@@ -57,8 +66,21 @@ export class ExecutionController extends EventEmitter {
     this.emit('idle');
   }
 
+  requestStop(): void {
+    this.stopRequested = true;
+    this.interrupt('stop');
+  }
+
+  isStopRequested(): boolean {
+    return this.stopRequested;
+  }
+
   isAwaitingInput(): boolean {
     return this.awaitingInput;
+  }
+
+  isAskingAfterInterrupt(): boolean {
+    return !!this.question;
   }
 
   isInterrupted(): boolean {
@@ -74,18 +96,37 @@ export class ExecutionController extends EventEmitter {
     });
   }
 
+  async waitIfPaused(): Promise<void> {
+    if (this.stopRequested) throw stoppedError();
+    if (!this.interrupted) return;
+    if (this.cannedReply) {
+      this.renewSignal();
+      return;
+    }
+    const { reply, heardByLoop } = await this.askOnce(PAUSE_PROMPT, false);
+    this.resume();
+    if (this.stopRequested) throw stoppedError();
+    const instruction = reply?.trim();
+    if (!instruction) return;
+    if (STOP_WORDS.includes(instruction.toLowerCase())) {
+      this.requestStop();
+      throw stoppedError();
+    }
+    if (heardByLoop) return;
+    this.interrupted = true;
+    this.cannedReply = instruction;
+  }
+
   async checkInterrupt(): Promise<string | null> {
     if (!this.interrupted) return null;
-
-    const userInput = await this.requestInput('Execution interrupted. What should we do instead?');
-    this.interrupted = false;
-    return userInput;
+    return this.handleInterrupt('Execution interrupted. What should we do instead?');
   }
 
   async handleInterrupt(prompt?: string): Promise<string | null> {
-    const message = prompt || 'Execution interrupted. Enter new instruction (or "stop"/"exit" to cancel):';
-    const userInput = await this.requestInput(message);
-    this.interrupted = false;
+    const message = prompt || PAUSE_PROMPT;
+    let userInput = this.cannedReply;
+    if (!userInput) userInput = (await this.askOnce(message, true)).reply;
+    this.resume();
     return userInput;
   }
 
@@ -102,6 +143,40 @@ export class ExecutionController extends EventEmitter {
     }
   }
 
+  reset(): void {
+    this.interrupted = false;
+    this.interruptResolvers = [];
+    this.abortController = null;
+    this.awaitingInput = false;
+    this.cannedReply = null;
+    this.stopRequested = false;
+    this.question = null;
+  }
+
+  private resume(): void {
+    this.interrupted = false;
+    this.cannedReply = null;
+    this.renewSignal();
+  }
+
+  private renewSignal(): void {
+    if (this.stopRequested) return;
+    if (this.abortController?.signal.aborted) this.abortController = new AbortController();
+  }
+
+  private askOnce(prompt: string, fromLoop: boolean): Promise<{ reply: string | null; heardByLoop: boolean }> {
+    if (!this.question) {
+      const question = { reply: this.requestInput(prompt), heardByLoop: false };
+      question.reply.finally(() => {
+        if (this.question === question) this.question = null;
+      });
+      this.question = question;
+    }
+    const question = this.question;
+    if (fromLoop) question.heardByLoop = true;
+    return question.reply.then((reply) => ({ reply, heardByLoop: question.heardByLoop }));
+  }
+
   private async readlineInput(prompt: string): Promise<string | null> {
     const rl = readline.createInterface({
       input: process.stdin,
@@ -116,13 +191,12 @@ export class ExecutionController extends EventEmitter {
       });
     });
   }
-
-  reset(): void {
-    this.interrupted = false;
-    this.interruptResolvers = [];
-    this.abortController = null;
-    this.awaitingInput = false;
-  }
 }
 
 export const executionController = ExecutionController.getInstance();
+
+function stoppedError(): Error {
+  const error = new Error('Stopped by user');
+  error.name = 'AbortError';
+  return error;
+}

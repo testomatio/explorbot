@@ -3,6 +3,7 @@ import type { Planner } from '../ai/planner.js';
 import { getStyles } from '../ai/planner/styles.js';
 import { type PageLink, type SubPageCandidate, plannedPagePatterns } from '../ai/planner/subpages.js';
 import { outputPath } from '../config.js';
+import { executionController } from '../execution-controller.js';
 import { normalizeUrl } from '../state-manager.js';
 import { Stats } from '../stats.js';
 import { PRIORITY_ORDER, type Plan, type Test, TestResult } from '../test-plan.js';
@@ -730,6 +731,7 @@ export class ExploreCommand extends BaseCommand {
   }
 
   private isLimitReached(): boolean {
+    if (executionController.isStopRequested()) return true;
     if (this.maxTests != null && this.testsRun >= this.maxTests) return true;
     if (this.explorBot.stateManager().getBlockedPages().length >= MAX_BLOCKED_PAGES) return true;
     return this.isDeadlineReached();

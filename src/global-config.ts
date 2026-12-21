@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { isIP } from 'node:net';
 import os from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -9,6 +10,8 @@ const SITE_DIRS = ['knowledge', 'experience', 'output'];
 const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 
 export const EXPLORBOT_CONFIG_PATHS = ['explorbot.config.js', 'explorbot.config.mjs', 'explorbot.config.ts'];
+
+export class UrlMissingError extends Error {}
 
 export function globalDir(): string {
   return join(os.homedir(), '.explorbot');
@@ -122,10 +125,20 @@ export function registerSite(baseUrl: string): SiteRecord {
   return { folder, dir, ...meta };
 }
 
+export function siteUrlFromInput(input: string): string {
+  const text = input.trim();
+  if (text.includes('://') || text.startsWith('/')) return text;
+  const host = URL.parse(`http://${text}`)?.hostname;
+  if (!host) return text;
+  if (LOOPBACK_HOSTS.includes(host) || isIP(host)) return `http://${text}`;
+  if (host.includes('.')) return `https://${text}`;
+  return text;
+}
+
 export function resolveSiteTarget(target?: string, defaultBaseUrl?: string): SiteTarget {
   const raw = (target || process.env.EXPLORBOT_URL || defaultBaseUrl || '').trim();
   if (!raw) {
-    throw new Error(withSites('No site to explore. Pass a URL to the command or set EXPLORBOT_URL.'));
+    throw new UrlMissingError(withSites('No site to explore. Pass a URL to the command or set EXPLORBOT_URL.'));
   }
 
   if (raw.startsWith('http://') || raw.startsWith('https://')) {

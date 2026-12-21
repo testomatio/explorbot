@@ -2,7 +2,10 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import chalk from 'chalk';
 import { type AIConfig, ConfigParser, EXPLORBOT_ENV_VARS, type ReporterConfig, configuredModels } from '../config.js';
+import type { ExplorBot } from '../explorbot.js';
 import { listSites } from '../global-config.js';
+import { KnowledgeTracker } from '../knowledge-tracker.js';
+import { remote } from '../remote.js';
 import { Reporter } from '../reporter.js';
 import { getCliName } from '../utils/cli-name.js';
 import { renderSection } from '../utils/cli-section.js';
@@ -29,6 +32,33 @@ export class ConfigCommand extends BaseCommand {
     });
 
     return ConfigCommand.render(config, { configPath: parser.getConfigPath(), siteConfigPath: parser.getSiteConfigPath(), root: parser.getProjectRoot(), json: options.json });
+  }
+
+  static connections(explorBot: ExplorBot): Connection[] {
+    const parser = ConfigParser.getInstance();
+    const config = explorBot.getConfig();
+    const data = ConfigCommand.data(config, { configPath: parser.getConfigPath(), siteConfigPath: parser.getSiteConfigPath() });
+    const knowledge = explorBot.knowledgeTracker().listAllKnowledge().length;
+    const experience = explorBot.experienceTracker().getAllExperience().length;
+    const list: Connection[] = [];
+    const add = (name: string, on: boolean, detail: string) => list.push({ name, on, detail });
+
+    add('AI', true, `connected · ${[data.providers.model, data.models.model].filter(Boolean).join(' ')}`);
+    let window = 'visible';
+    if (data.headless) window = 'headless';
+    add('Browser', !!data.browser, `${data.browser} · ${window}`);
+    add('Langfuse', data.integrations.langfuse, ConfigCommand.describe(data.integrations.langfuse, 'traces sent', 'off · set LANGFUSE_* keys'));
+    add('Testomat.io', !!process.env.TESTOMATIO, ConfigCommand.describe(!!process.env.TESTOMATIO, 'runs reported', 'off · set TESTOMATIO to report runs'));
+    add('HTML report', !!config.reporter?.html, ConfigCommand.describe(!!config.reporter?.html, 'saved after each run', 'off'));
+    add('MD report', !!config.reporter?.markdown, ConfigCommand.describe(!!config.reporter?.markdown, 'saved after each run', 'off'));
+    let knowledgeDetail = `${knowledge} entries`;
+    if (KnowledgeTracker.hasSessionKnowledge()) knowledgeDetail += ' · login details for this run';
+    add('Knowledge', knowledge > 0, knowledgeDetail);
+    add('Experience', experience > 0, `${experience} pages remembered`);
+    add('Scout docs', !!config.ai?.agents?.scout?.enabled, ConfigCommand.describe(!!config.ai?.agents?.scout?.enabled, 'searched while planning', 'off'));
+    add('Remote UI', remote.isAttached(), ConfigCommand.describe(remote.isAttached(), 'streaming over --ws', 'off'));
+    add('Config', true, data.config || 'EXPLORBOT_* environment variables');
+    return list;
   }
 
   static data(config: SummarizedConfig, options: ConfigSummaryOptions = {}): ConfigData {
@@ -119,6 +149,17 @@ export class ConfigCommand extends BaseCommand {
     lines.push(chalk.dim(`Every EXPLORBOT_* variable: ${getCliName()} --help`));
     return lines.join('\n');
   }
+
+  private static describe(on: boolean, active: string, inactive: string): string {
+    if (on) return active;
+    return inactive;
+  }
+}
+
+export interface Connection {
+  name: string;
+  on: boolean;
+  detail: string;
 }
 
 interface ConfigSummaryOptions {

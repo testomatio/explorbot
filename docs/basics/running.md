@@ -13,13 +13,13 @@ Persistent browser is an optimization for local TUI or CLI work, while CI uses C
 
 ## TUI mode
 
-`npx explorbot start` opens the interactive terminal UI. Pass a path to start on a specific page:
+`npx explorbot start` opens the interactive terminal UI. On a first run it sets Explorbot up on the spot: it asks for an AI provider and its API key, saved to `~/.explorbot`, and for the address of the app to test, offering the sites you tested before. It then asks how to sign in, in your own words. Write secret values as `${env.NAME}` placeholders: the next step asks for each value and stores it in `~/.explorbot/.env`, hidden in logs. With "Remember for next runs" ticked (the default), the login text, placeholders and all, is saved as site-wide knowledge (`url: *`) so later runs sign in without asking. Unticked, it is used for this run only. Pass an address or a path to skip that question:
 
 ```bash
 npx explorbot start /admin/projects
 ```
 
-The screen splits into a log pane, where everything Explorbot does is printed as it happens, and an input line at the bottom. Type slash-commands to drive it:
+The screen has a log of everything Explorbot does, a prompt at the bottom, and a sidebar with the current page, the running operation and its elapsed time, the current plan with a status for every test, token usage, models, and the research and reports produced in this session. Type slash-commands to drive it:
 
 ```
 /explore     # full loop: research, plan, test, repeat
@@ -28,7 +28,22 @@ The screen splits into a log pane, where everything Explorbot does is printed as
 /test        # run the next test
 ```
 
-You can also type raw CodeceptJS commands — `I.click('Save')`, `I.amOnPage('/login')` — and they execute in the browser immediately. In interactive mode the bot asks you for help when it gets stuck, instead of giving up.
+You can also type raw CodeceptJS commands — `I.click('Save')`, `I.amOnPage('/login')` — and they execute in the browser immediately. Anything else you type goes to Captain, which picks the commands for you. In interactive mode the bot asks you for help when it gets stuck, instead of giving up.
+
+You stay in control while an agent works:
+
+- **Esc** pauses everything: no agent makes another AI request until you answer. **Enter** continues, typed text becomes an instruction for the agent, and **Esc** again stops the current test, or the run when no test is active.
+- **Ctrl+S** skips the current test, **Ctrl+C** stops the whole run after the running step.
+- **Enter while running** queues what you typed; it runs when the current operation ends.
+
+Overlays open on top of the log:
+
+- **Ctrl+E** is the current plan: read each test's steps and expectations, enable or disable tests, run one or all.
+- **Ctrl+R** browses what earlier sessions produced: plans, generated tests, reports, research, knowledge and experience, with a preview. Load a plan or rerun a test from there.
+- **Ctrl+O** switches the provider or model for the rest of the session, from the providers in `models.json` that have a key set.
+- **Ctrl+P** lists every action and command. **F1** shows all keys.
+
+`npx explorbot start --classic` opens the previous, inline TUI. It is also used when the full-screen one can't start, for example under a Node.js version it doesn't support.
 
 Use the TUI for:
 
@@ -37,6 +52,10 @@ Use the TUI for:
 - **Debugging a failing scenario.** Replay it step by step with slash-commands and raw `I.*` commands.
 
 The TUI needs a modern terminal — iTerm2, WARP, Kitty, Ghostty, or Windows Terminal with WSL; see [Prerequisites](./prerequisites.md) for the compatibility notes.
+
+### When the screen misbehaves
+
+Every TUI session writes a trace to `~/.explorbot/tui-traces/<time>.log` (the last 20 are kept): the keys pressed, the agent's questions and answers, every log line, and a text snapshot of the screen each time it changes. API keys and login details are masked. If the screen goes blank or stops reacting, the TUI redraws itself and shows the trace path in the status bar; the path is also printed when the TUI exits. Attach that file when you report a problem.
 
 ## CLI mode
 

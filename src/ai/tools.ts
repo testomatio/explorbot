@@ -3,6 +3,7 @@ import dedent from 'dedent';
 import { z } from 'zod';
 import { ActionResult, type PageDiff } from '../action-result.ts';
 import type { ExecutedStep } from '../action.ts';
+import { executionController } from '../execution-controller.ts';
 import { type ExperienceTracker, renderExperienceRecipes } from '../experience-tracker.ts';
 import { Stats } from '../stats.ts';
 import { type Task, TestResult } from '../test-plan.js';
@@ -653,7 +654,7 @@ export function createAgentTools({ explorer, stateManager, ai, judge, researcher
         } catch (error) {
           throwIfFatalBrowserError(error);
           const errorMessage = errorText(error);
-          disableVision();
+          disableVision(error);
           return failedToolResult('see', `See tool failed: ${errorMessage}`, {
             suggestion: 'Vision is now disabled. Use context() to get fresh ARIA snapshot and analyze page state from ARIA data.',
           });
@@ -965,7 +966,7 @@ export function createAgentTools({ explorer, stateManager, ai, judge, researcher
         } catch (error) {
           throwIfFatalBrowserError(error);
           const errorMessage = errorText(error);
-          disableVision();
+          disableVision(error);
           return failedToolResult('visualClick', `visualClick tool failed: ${errorMessage}`, {
             suggestion: 'Vision is now disabled. Use xpathCheck() to find the element, then click() with the discovered locator.',
           });
@@ -1115,7 +1116,8 @@ export function createAgentTools({ explorer, stateManager, ai, judge, researcher
     }),
   };
 
-  const disableVision = (): void => {
+  const disableVision = (error: unknown): void => {
+    if ((error as Error)?.name === 'AbortError' || executionController.getAbortSignal()?.aborted) return;
     Stats.visionDisabled = true;
     withdrawVisionTools(tools);
     tag('warning').log('⚠️ Vision model is not available. Visual tools are disabled for this session.');

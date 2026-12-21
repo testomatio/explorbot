@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { tool } from 'ai';
-import { createBashTool } from 'bash-tool';
+import { createSandboxedBashTool } from '../bash-sandbox.ts';
 import dedent from 'dedent';
 import { z } from 'zod';
 import { ConfigParser } from '../../config.ts';
@@ -67,7 +67,7 @@ export async function createScoutTools(corpus: ScoutCorpus) {
     readableFiles.add(resolve(file.path));
   }
 
-  const toolkit = await createBashTool({
+  const toolkit = await createSandboxedBashTool({
     destination: '/',
     files,
     maxOutputLength: 20000,

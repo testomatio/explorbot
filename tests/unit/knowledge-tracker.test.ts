@@ -136,6 +136,13 @@ describe('KnowledgeTracker', () => {
     });
   });
 
+  describe('envVars', () => {
+    it('lists each env placeholder once and ignores other variables', () => {
+      expect(KnowledgeTracker.envVars('login ${env.APP_EMAIL} password ${env.APP_PASSWORD} again ${env.APP_EMAIL} on ${config.url}')).toEqual(['APP_EMAIL', 'APP_PASSWORD']);
+      expect(KnowledgeTracker.envVars('no placeholders')).toEqual([]);
+    });
+  });
+
   describe('interpolateVars', () => {
     it('should replace ${env.VAR} with environment variable value', () => {
       process.env.TEST_LOGIN = 'admin@example.com';

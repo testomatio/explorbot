@@ -17,6 +17,8 @@ export class AddRuleCommand extends BaseCommand {
     const ruleName = parts[1] || '';
     const ruleContent = parts.slice(2).join(' ');
 
+    if ((!agentName || !ruleName) && process.env.OPENTUI_RUNNING) throw new Error('Usage: /add-rule <agent> <rule-name> <rule text>');
+
     if (!agentName || !ruleName) {
       const AddRule = (await import('../components/AddRule.js')).default;
 

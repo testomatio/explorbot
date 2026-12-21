@@ -124,6 +124,15 @@ export class Provider {
     }
   }
 
+  async useModels(ai: AIConfig): Promise<void> {
+    const previous = this.config;
+    this.config = { ...previous, model: ai.model, agenticModel: ai.agenticModel, visionModel: ai.visionModel, toolChoice: ai.toolChoice };
+    await this.validateConnection().catch((error) => {
+      this.config = previous;
+      throw error;
+    });
+  }
+
   async stop(): Promise<void> {
     await flushTelemetry();
   }
@@ -212,6 +221,7 @@ export class Provider {
   }
 
   private async withModelRequestSlot<T>(fn: () => Promise<T>): Promise<T> {
+    await executionController.waitIfPaused();
     if (modelSlotContext.getStore()) return fn();
     const limit = Math.max(1, this.config.maxParallelRequests ?? DEFAULT_PARALLEL_REQUESTS);
     if (this.activeModelCalls >= limit || this.modelCallWaiters.length > 0) {
@@ -410,13 +420,13 @@ export class Provider {
     setActivity(`🤖 Asking ${modelName}`, 'ai');
     promptLog(`Using model: ${modelName}`);
 
-    const config = this.buildGenerateConfig({ maxOutputTokens: 16384 }, { model, abortSignal: executionController.getAbortSignal() }, options);
+    const config = this.buildGenerateConfig({ maxOutputTokens: 16384 }, { model }, options);
 
     promptLog(messages[messages.length - 1].content);
     try {
       const response = await this.withModelRequestSlot(() =>
         withRetry(async () => {
-          const result = await generateText({ messages, ...config });
+          const result = await generateText({ messages, ...config, abortSignal: executionController.getAbortSignal() });
           this.recordUsage(options.agentName || 'unknown', modelName, result.usage);
           if (!result.text) {
             debugLog(result);
@@ -732,7 +742,6 @@ export class Provider {
       maxOutputTokens: 16384,
       ...(this.config.config || {}),
       model: this.config.visionModel,
-      abortSignal: executionController.getAbortSignal(),
     };
     if (telemetry) config.telemetry = telemetry;
 
@@ -743,6 +752,7 @@ export class Provider {
           return await generateText({
             messages,
             ...config,
+            abortSignal: executionController.getAbortSignal(),
           });
         }, this.getRetryOptions())
       );

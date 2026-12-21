@@ -19,6 +19,7 @@ import { FreesailCommand } from './freesail-command.js';
 import { HelpCommand } from './help-command.js';
 import { KnowsCommand } from './knows-command.js';
 import { LearnCommand } from './learn-command.js';
+import { ModelCommand } from './model-command.js';
 import { NavigateCommand } from './navigate-command.js';
 import { PathCommand } from './path-command.js';
 import { PlanClearCommand } from './plan-clear-command.js';
@@ -74,6 +75,7 @@ const commandClasses: CommandClass[] = [
   StatusCommand,
   ConfigCommand,
   RecommendedModelsCommand,
+  ModelCommand,
   DebugCommand,
   ExitCommand,
 ];
