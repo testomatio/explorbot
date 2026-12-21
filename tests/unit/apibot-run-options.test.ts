@@ -54,7 +54,7 @@ describe('Chief test limit', () => {
 
   it('asks for at most as many scenarios as the limit says', () => {
     const prompt = (chief() as any)
-      .buildConversation('/tests', 'normal', '', 2)
+      .buildConversation('/tests', 'normal', '', {}, 2)
       .messages.map((message: any) => message.content)
       .join('\n');
 

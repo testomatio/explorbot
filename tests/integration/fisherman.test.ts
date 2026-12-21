@@ -78,7 +78,7 @@ describe('Fisherman with aimock', () => {
     const openai = createOpenAI({ baseURL: `${mock.url}/v1`, apiKey: 'test-key', compatibility: 'compatible' });
     ConfigParser.resetForTesting();
     ConfigParser.setupTestConfig();
-    provider = new Provider({ model: openai.chat('test-model'), config: {} });
+    provider = new Provider({ model: openai.chat('test-model'), config: {}, retryDelay: 1 });
   });
 
   beforeEach(() => {
