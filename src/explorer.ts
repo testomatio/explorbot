@@ -11,14 +11,14 @@ import { ActionResult } from './action-result.ts';
 import Action from './action.js';
 import type { RequestStore } from './api/request-store.ts';
 import { XhrCapture } from './api/xhr-capture.ts';
-import { createBrowserEngine, type BrowserEngine } from './browser-engines/browser-engine.ts';
+import { type BrowserEngine, createBrowserEngine } from './browser-engines/browser-engine.ts';
+import type { PlaywrightRecorder } from './browser-engines/playwright-recorder.ts';
 import type { ExplorbotConfig } from './config.js';
 import { ConfigParser } from './config.js';
 import type { KnowledgeTracker } from './knowledge-tracker.js';
-import type { PlaywrightRecorder } from './playwright-recorder.ts';
 import type { Reporter } from './reporter.ts';
-import { Stats } from './stats.js';
 import type { StateManager } from './state-manager.js';
+import { Stats } from './stats.js';
 import { Test } from './test-plan.ts';
 import { BrowserRecoveryError, browserErrorMessage, isFatalBrowserError, isNavigationTransitionError } from './utils/browser-errors.ts';
 import { createDebug, log, tag } from './utils/logger.js';
@@ -85,6 +85,10 @@ class Explorer {
     const page = this.playwrightHelper?.page;
     if (!page || page.isClosed?.()) return null;
     return page;
+  }
+
+  get isPlaywright(): boolean {
+    return this.engine.name === 'playwright';
   }
 
   get activeTest(): Test | null {
@@ -289,7 +293,7 @@ class Explorer {
 
     let debugInfo = '';
 
-    if (!this.engine.cdp && !playwrightConfig.show && !process.env.CI) {
+    if (this.isPlaywright && !playwrightConfig.show && !process.env.CI) {
       if (config.playwright.browser === 'chromium') {
         const debugPort = 9222;
         playwrightConfig.chromium ||= {};
@@ -305,7 +309,7 @@ class Explorer {
     }
 
     let engineNote = '';
-    if (this.engine.name !== 'playwright') engineNote = ` through the ${this.engine.name} engine`;
+    if (!this.isPlaywright) engineNote = ` through the ${this.engine.name} engine`;
     log(`${playwrightConfig.browser} starting in ${playwrightConfig.show ? 'headed' : 'headless'} mode${engineNote}`);
     if (debugInfo) {
       tag('substep').log(debugInfo);

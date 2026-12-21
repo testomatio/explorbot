@@ -1,7 +1,6 @@
-import type { EngineCapabilities } from './capabilities.ts';
 import type { BrowserEngine, EngineConfig, EngineName } from './browser-engine.ts';
+import { type EngineCapabilities, LIGHTPANDA_CAPABILITIES, MOLI_CAPABILITIES } from './capabilities.ts';
 import { EngineProcess, engineAlive, freePort } from './engine-process.ts';
-import type { CdpEngineSpec } from './cdp-engines.ts';
 
 export class CdpEngine implements BrowserEngine {
   readonly name: EngineName;
@@ -41,4 +40,38 @@ export class CdpEngine implements BrowserEngine {
     const command = [binary, 'serve', ...(this.config.args || this.spec.defaultArgs), '--host', '127.0.0.1', '--port', String(port)];
     return new EngineProcess(command, `http://127.0.0.1:${port}`, this.spec.env);
   }
+}
+
+const MOLI: CdpEngineSpec = {
+  name: 'moli',
+  capabilities: MOLI_CAPABILITIES,
+  binaryEnv: 'MOLI_PATH',
+  defaultArgs: ['--lazy'],
+  startHint: 'moli serve --lazy',
+};
+
+const LIGHTPANDA: CdpEngineSpec = {
+  name: 'lightpanda',
+  capabilities: LIGHTPANDA_CAPABILITIES,
+  binaryEnv: 'LIGHTPANDA_PATH',
+  defaultArgs: [],
+  startHint: 'lightpanda serve',
+  env: { LIGHTPANDA_DISABLE_TELEMETRY: 'true' },
+};
+
+const CDP_ENGINES: Partial<Record<EngineName, CdpEngineSpec>> = { moli: MOLI, lightpanda: LIGHTPANDA };
+
+export function createCdpEngine(name: EngineName, config: EngineConfig): CdpEngine {
+  const spec = CDP_ENGINES[name];
+  if (!spec) throw new Error(`Unknown engine "${name}". Available: playwright, moli, lightpanda`);
+  return new CdpEngine(spec, config);
+}
+
+interface CdpEngineSpec {
+  name: EngineName;
+  capabilities: EngineCapabilities;
+  binaryEnv: string;
+  defaultArgs: string[];
+  startHint: string;
+  env?: Record<string, string>;
 }

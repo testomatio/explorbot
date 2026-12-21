@@ -1,6 +1,7 @@
 import type { ExplorbotConfig } from '../config.ts';
 import { ALL_CAPABILITIES, type EngineCapabilities } from './capabilities.ts';
-import { createCdpEngine } from './cdp-engines.ts';
+import { createCdpEngine } from './cdp-engine.ts';
+import { PlaywrightEngine } from './playwright-engine.ts';
 
 export { ALL_CAPABILITIES };
 export type { EngineCapabilities };
@@ -25,22 +26,6 @@ export function createBrowserEngine(config: ExplorbotConfig, instance?: string):
     throw new Error(`The ${name} engine drives Chromium only, but playwright.browser is "${browser}". Remove playwright.browser or set it to "chromium".`);
   }
   return createCdpEngine(name, { ...config.engine, name, endpoint });
-}
-
-export class PlaywrightEngine implements BrowserEngine {
-  readonly name: EngineName = 'playwright';
-  readonly cdp = false;
-  readonly owned = false;
-  readonly capabilities = ALL_CAPABILITIES;
-
-  constructor(private instance?: string) {}
-
-  async resolveEndpoint(): Promise<string | null> {
-    const { getAliveEndpoint } = await import('../browser-server.js');
-    return getAliveEndpoint(this.instance);
-  }
-
-  async stop(): Promise<void> {}
 }
 
 export interface BrowserEngine {

@@ -95,5 +95,5 @@ Runs are therefore judged on the DOM and the accessibility tree only. Linux and 
 ## Limitations
 
 - **No browser window.** Moli and Lightpanda are headless only: `--show` and `playwright.show: true` have no effect.
-- **Moli rendering is not pixel-perfect.** Screenshots are painted on demand by a software renderer, without Canvas, WebGL or media playback. The vision tools work, but on pages that rely on those the picture differs from Chrome. Lightpanda has no rendering at all: see below.
+- **Moli rendering is not pixel-perfect.** Screenshots are painted on demand by a software renderer: basic Canvas 2D drawing is supported, while complex Canvas content, WebGL and media playback may differ from Chrome. The vision tools work, but on pages that rely on those the picture is not pixel-identical. Lightpanda has no rendering at all: see below.
 - **`explorbot browser start`** (the persistent Chromium server) is Chromium-only; it is not used when another engine is selected.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { PlaywrightEngine } from '../../src/browser-engines/browser-engine.ts';
+import { PlaywrightEngine } from '../../src/browser-engines/playwright-engine.ts';
 import Explorer from '../../src/explorer.ts';
 
 function fakePage(url: string, events: string[]) {

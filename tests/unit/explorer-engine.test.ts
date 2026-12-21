@@ -60,7 +60,7 @@ describe('Explorer browser engine', () => {
     const ciKey = 'CI';
     delete process.env[ciKey];
     try {
-      const launched = buildExplorer({ cdp: false });
+      const launched = buildExplorer({ name: 'playwright', cdp: false });
       (launched.explorer as any).options = { headless: true };
       const cdp = buildExplorer({ cdp: true });
       (cdp.explorer as any).options = { headless: true };

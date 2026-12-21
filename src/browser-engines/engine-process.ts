@@ -1,4 +1,7 @@
 import { createServer } from 'node:net';
+import type { Readable } from 'node:stream';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { type ChildProcess, spawn } from 'cross-spawn';
 import { createDebug } from '../utils/logger.ts';
 
 const debugLog = (...args: any[]) => createDebug('explorbot:engine')(...args);
@@ -6,7 +9,7 @@ const POLL_MS = 150;
 const START_TIMEOUT_MS = 20_000;
 
 export class EngineProcess {
-  private child: ReturnType<typeof Bun.spawn> | null = null;
+  private child: ChildProcess | null = null;
 
   constructor(
     private command: string[],
@@ -15,20 +18,23 @@ export class EngineProcess {
   ) {}
 
   async endpoint(): Promise<string> {
-    if (!this.child || this.child.exitCode !== null) await this.spawn();
+    if (!this.child || this.hasExited(this.child)) this.spawn();
     await this.waitForStart();
     return this.httpEndpoint;
   }
 
   async stop(): Promise<void> {
-    if (!this.child) return;
-    this.child.kill();
-    await this.child.exited;
+    const child = this.child;
     this.child = null;
+    if (!child || this.hasExited(child)) return;
+    const exited = new Promise((resolve) => child.once('exit', resolve));
+    child.kill();
+    await exited;
   }
 
-  private async spawn(): Promise<void> {
-    const child = Bun.spawn(this.command, { stdin: 'ignore', stdout: 'ignore', stderr: 'pipe', env: { ...Bun.env, ...this.env } });
+  private spawn(): void {
+    const [binary, ...args] = this.command;
+    const child = spawn(binary, args, { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, ...this.env } });
     this.child = child;
     process.once('exit', () => child.kill());
     pumpStderr(child.stderr).catch(() => {});
@@ -39,12 +45,18 @@ export class EngineProcess {
     const deadline = Date.now() + START_TIMEOUT_MS;
     while (Date.now() < deadline) {
       if (await engineAlive(this.httpEndpoint)) return;
-      const exitCode = this.child?.exitCode;
-      if (exitCode !== null) throw new Error(`Engine process exited with code ${exitCode} before serving ${this.httpEndpoint}`);
-      await Bun.sleep(POLL_MS);
+      const child = this.child;
+      if (child && this.hasExited(child)) {
+        throw new Error(`Engine process exited with code ${child.exitCode} before serving ${this.httpEndpoint}`);
+      }
+      await sleep(POLL_MS);
     }
     await this.stop();
     throw new Error(`Engine did not start at ${this.httpEndpoint} within ${START_TIMEOUT_MS / 1000} seconds`);
+  }
+
+  private hasExited(child: ChildProcess): boolean {
+    return child.exitCode !== null || child.signalCode !== null;
   }
 }
 
@@ -67,13 +79,10 @@ export async function freePort(): Promise<number> {
   return address.port;
 }
 
-async function pumpStderr(stream: ReadableStream<Uint8Array>): Promise<void> {
-  const reader = stream.getReader();
-  const decoder = new TextDecoder();
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) return;
-    const text = decoder.decode(value).trim();
+async function pumpStderr(stream: Readable | null): Promise<void> {
+  if (!stream) return;
+  for await (const chunk of stream) {
+    const text = String(chunk).trim();
     if (text) debugLog(text);
   }
 }

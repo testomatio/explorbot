@@ -2,10 +2,10 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 // @ts-ignore
 import * as codeceptjs from 'codeceptjs';
+import type { PlaywrightRecorder } from '../../browser-engines/playwright-recorder.ts';
 import { outputPath } from '../../config.ts';
 import type { ExplorbotConfig } from '../../config.ts';
 import type Explorer from '../../explorer.ts';
-import type { PlaywrightRecorder } from '../../playwright-recorder.ts';
 import { Stats } from '../../stats.ts';
 import { tag } from '../../utils/logger.ts';
 import { relativeToCwd } from '../../utils/next-steps.ts';
