@@ -316,14 +316,16 @@ playwright: {
 
 ### Browser engine
 
-`engine` decides where the Playwright browser comes from, independently of the settings above. The default `playwright` engine launches the selected browser itself; `moli` starts a Moli server (or attaches to `endpoint`) and connects to it over CDP. Environment twin: `EXPLORBOT_ENGINE`. The `moli` engine drives Chromium only. See [Browser engines](../web-testing/engines.md).
+`engine` holds the settings of each browser engine, and `defaultEngine` picks the one a run uses: `playwright` (the default, launches the selected browser itself) or `moli` or `lightpanda`, which start their own server — or attach to `endpoint` — and are driven over CDP. `--engine <name>` and its environment twin `EXPLORBOT_ENGINE` override the default for one run and read that engine's settings here. The `playwright` section keeps configuring the helper for every engine. The other engines drive Chromium only. See [Browser engines](../web-testing/engines.md).
 
 ```javascript
+defaultEngine: 'moli',             // 'playwright' (default) | 'moli' | 'lightpanda'
 engine: {
-  name: 'moli',                      // 'playwright' (default) | 'moli'
-  // endpoint: 'http://127.0.0.1:9222', // attach to a running server; omit to start one
-  // binary: 'moli',                    // or the MOLI_PATH / LIGHTPANDA_PATH environment variable
-  // args: ['--lazy'],                  // arguments of "moli serve" or "lightpanda serve"
+  moli: {
+    // endpoint: 'http://127.0.0.1:9222', // attach to a running server; omit to start one
+    // binary: 'moli',                    // or the MOLI_PATH / LIGHTPANDA_PATH environment variable
+    // args: ['--lazy'],                  // arguments of "moli serve" or "lightpanda serve"
+  },
 },
 ```
 
@@ -565,12 +567,14 @@ export default {
     webkit: { args: [] },          // WebKit-specific args
   },
 
-  // Browser engine: where the Playwright browser comes from (optional)
+  // Browser engines: settings per engine, and the one a run uses (optional)
+  // defaultEngine: 'moli',        // 'playwright' (default) | 'moli' | 'lightpanda'; see web-testing/engines.md
   engine: {
-    name: 'playwright',            // 'playwright' (default) | 'moli' | 'lightpanda'; see web-testing/engines.md
-    // endpoint: 'http://127.0.0.1:9222', // attach to a running engine server instead of starting one
-    // binary: 'moli',                    // engine binary, or the MOLI_PATH environment variable
-    // args: ['--lazy'],                  // engine server arguments
+    // moli: {
+    //   endpoint: 'http://127.0.0.1:9222', // attach to a running engine server instead of starting one
+    //   binary: 'moli',                    // engine binary, or the MOLI_PATH environment variable
+    //   args: ['--lazy'],                  // engine server arguments
+    // },
   },
 
   // AI provider settings

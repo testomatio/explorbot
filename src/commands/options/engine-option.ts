@@ -3,7 +3,7 @@ import { BaseOption } from './base-option.js';
 
 export class EngineOption extends BaseOption {
   flags = '--engine <name>';
-  description = `Browser engine to drive: ${ENGINE_NAMES.join(', ')}. Defaults to playwright`;
+  description = `Browser engine to drive: ${ENGINE_NAMES.join(', ')}. Defaults to defaultEngine from the config, or playwright`;
 
   protected apply(options: Record<string, any>): void {
     if (!options.engine) return;

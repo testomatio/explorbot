@@ -3,7 +3,7 @@
 ## 2026-12-16
 
 ### New CLI Options
-- **`--engine <name>`** — Browser engine to drive: `playwright` (default), `moli` or `lightpanda`, lighter browsers that Explorbot starts and drives over the Chrome DevTools Protocol. Environment twin: `EXPLORBOT_ENGINE`; also settable as the `engine` block of a config file.
+- **`--engine <name>`** — Browser engine to drive: `playwright` (default), `moli` or `lightpanda`, lighter browsers that Explorbot starts and drives over the Chrome DevTools Protocol. Environment twin: `EXPLORBOT_ENGINE`, or `defaultEngine` in a config file.
   ```bash
   explorbot explore /login --engine moli
   ```
@@ -11,6 +11,10 @@
   ```bash
   explorbot explore /login --engine moli --engine-endpoint http://127.0.0.1:9222
   ```
+
+### Configuration
+- **`defaultEngine`** — Engine a run uses when neither `--engine` nor `EXPLORBOT_ENGINE` is set. Default: `playwright`.
+- **`engine.<name>`** — Settings of one engine — `endpoint`, `binary`, `args` — read when a run drives it. Default: none.
 
 ### Changes
 - [Explorer] The browser comes from an engine. `playwright` behaves exactly as before, including the persistent browser server; `moli` starts a Moli server, drives it over the DevTools Protocol and leaves the rest of a run unchanged. An engine switches off what it cannot do — on Moli nothing is switched off; see [Browser engines](docs/web-testing/engines.md).

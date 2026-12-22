@@ -66,7 +66,7 @@ export class ConfigCommand extends BaseCommand {
       siteConfig: siteConfigPath,
       url: config.playwright?.url || config.web?.url || config.api?.baseEndpoint || '',
       browser: config.playwright?.browser || '',
-      engine: config.engine?.name || 'playwright',
+      engine: config.defaultEngine || 'playwright',
       headless: !config.playwright?.show,
       dirs,
       models,

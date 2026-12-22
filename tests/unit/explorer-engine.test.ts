@@ -193,6 +193,7 @@ function buildExplorer(engine: Partial<EngineFixture>) {
     stop: async () => {
       events.push('engine.stop');
     },
+    watchPopups: () => {},
   };
 
   const explorer = Object.assign(Object.create(Explorer.prototype), {

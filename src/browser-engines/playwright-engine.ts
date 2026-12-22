@@ -1,4 +1,6 @@
-import type { BrowserEngine, EngineName } from './browser-engine.ts';
+import type { BrowserContext, Page } from 'playwright';
+import type { BrowserEngine, EngineName, TabListener } from './browser-engine.ts';
+import { watchPopups } from './popups.ts';
 import { ALL_CAPABILITIES } from './capabilities.ts';
 
 export class PlaywrightEngine implements BrowserEngine {
@@ -15,4 +17,8 @@ export class PlaywrightEngine implements BrowserEngine {
   }
 
   async stop(): Promise<void> {}
+
+  watchPopups(context: BrowserContext, page: Page, onTab: TabListener): void {
+    watchPopups(this.capabilities, context, page, onTab);
+  }
 }

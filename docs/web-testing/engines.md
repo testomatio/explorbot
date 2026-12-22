@@ -16,11 +16,13 @@ Or in the config file:
 
 ```javascript
 export default {
+  defaultEngine: 'moli', // or set per run with --engine / EXPLORBOT_ENGINE
   engine: {
-    name: 'moli',
-    // endpoint: 'http://127.0.0.1:9222', // attach to a running server; omit to start one
-    // binary: 'moli', // or the MOLI_PATH environment variable
-    // args: ['--lazy'],
+    moli: {
+      // endpoint: 'http://127.0.0.1:9222', // attach to a running server; omit to start one
+      // binary: 'moli', // or the MOLI_PATH environment variable
+      // args: ['--lazy'],
+    },
   },
   // ...
 };
@@ -30,13 +32,13 @@ Precedence is flag, then `EXPLORBOT_ENGINE`, then the config file, then `playwri
 
 ## Installing an engine
 
-Download the Moli binary for Linux, macOS or Windows from the [Moli releases](https://github.com/lexmount/moli/releases) and put it on your `PATH` as `moli`, or point `MOLI_PATH` (or `engine.binary`) at it; Explorbot was verified with Moli 1.1.32. Lightpanda (Linux and macOS only) comes from the [Lightpanda releases](https://github.com/lightpanda-io/browser/releases) the same way, as `lightpanda` or `LIGHTPANDA_PATH`; verified with 1.0.9. On Linux and macOS both need Bun 1.4 or newer: the HTTP client of older Bun releases never completes the DevTools websocket handshake, and the run hangs on connecting.
+Download the Moli binary for Linux, macOS or Windows from the [Moli releases](https://github.com/lexmount/moli/releases) and put it on your `PATH` as `moli`, or point `MOLI_PATH` (or `engine.moli.binary`) at it; Explorbot was verified with Moli 1.1.32. Lightpanda (Linux and macOS only) comes from the [Lightpanda releases](https://github.com/lightpanda-io/browser/releases) the same way, as `lightpanda` or `LIGHTPANDA_PATH`; verified with 1.0.9. On Linux and macOS both need Bun 1.4 or newer: the HTTP client of older Bun releases never completes the DevTools websocket handshake, and the run hangs on connecting.
 
 ## Start or attach
 
 Without an endpoint, Explorbot starts `moli serve --lazy --host 127.0.0.1 --port <free port>` for the run, streams its stderr into the debug log, and stops it when the session ends. A browser restart reconnects to the same server; if the server died, a new one is started.
 
-With `--engine-endpoint <url>` (or `engine.endpoint`), Explorbot attaches to a server you started yourself and leaves it running:
+With `--engine-endpoint <url>` (or the engine's `endpoint`), Explorbot attaches to a server you started yourself and leaves it running:
 
 ```bash
 moli serve --lazy --host 127.0.0.1 --port 9222 &

@@ -284,7 +284,7 @@ async function finish(fixture: { stop: () => void }, served: Served): Promise<vo
 async function serve(engine: string, endpoint: string | undefined, engineArgs: string | undefined, binary: string | undefined): Promise<Served | undefined> {
   let args: string[] | undefined;
   if (engineArgs) args = engineArgs.split(' ').filter(Boolean);
-  const config = { engine: { name: engine as EngineName, endpoint, binary, args } } as ExplorbotConfig;
+  const config = { defaultEngine: engine as EngineName, engine: { [engine]: { endpoint, binary, args } } } as ExplorbotConfig;
   const browserEngine = createBrowserEngine(config);
 
   const started = performance.now();

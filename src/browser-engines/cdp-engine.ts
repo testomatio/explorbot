@@ -1,6 +1,8 @@
 import { createRequire } from 'node:module';
 import { type EngineCapabilities, LIGHTPANDA_CAPABILITIES, MOLI_CAPABILITIES } from './capabilities.ts';
-import type { BrowserEngine, EngineConfig, EngineName } from './browser-engine.ts';
+import type { BrowserContext, Page } from 'playwright';
+import { type BrowserEngine, type EngineName, type EngineOptions, type TabListener } from './browser-engine.ts';
+import { watchPopups } from './popups.ts';
 
 const START_TIMEOUT_MS = 20_000;
 const nodeRequire = createRequire(import.meta.url);
@@ -14,28 +16,32 @@ export class CdpEngine implements BrowserEngine {
 
   constructor(
     private spec: CdpEngineSpec,
-    private config: EngineConfig
+    private options: EngineOptions
   ) {
     this.name = spec.name;
     this.capabilities = spec.capabilities;
-    this.owned = !config.endpoint;
+    this.owned = !this.options.endpoint;
   }
 
   async resolveEndpoint(): Promise<string | null> {
-    if (this.config.endpoint) {
-      if (!(await engineAlive(this.config.endpoint))) {
-        throw new Error(`No ${this.spec.name} server answers at ${this.config.endpoint}. Start it with "${this.spec.startHint}" or drop the endpoint to let Explorbot start one.`);
+    if (this.options.endpoint) {
+      if (!(await engineAlive(this.options.endpoint))) {
+        throw new Error(`No ${this.spec.name} server answers at ${this.options.endpoint}. Start it with "${this.spec.startHint}" or drop the endpoint to let Explorbot start one.`);
       }
-      return this.config.endpoint;
+      return this.options.endpoint;
     }
 
-    this.server ||= new CdpServer(this.spec, this.config);
+    this.server ||= new CdpServer(this.spec, this.options);
     return this.server.endpoint();
   }
 
   async stop(): Promise<void> {
     await this.server?.stop();
     this.server = null;
+  }
+
+  watchPopups(context: BrowserContext, page: Page, onTab: TabListener): void {
+    watchPopups(this.capabilities, context, page, onTab);
   }
 }
 
@@ -59,10 +65,10 @@ const LIGHTPANDA: CdpEngineSpec = {
 
 const CDP_ENGINES: Partial<Record<EngineName, CdpEngineSpec>> = { moli: MOLI, lightpanda: LIGHTPANDA };
 
-export function createCdpEngine(name: EngineName, config: EngineConfig): CdpEngine {
+export function createCdpEngine(name: EngineName, options: EngineOptions): CdpEngine {
   const spec = CDP_ENGINES[name];
   if (!spec) throw new Error(`Unknown engine "${name}". Available: playwright, moli, lightpanda`);
-  return new CdpEngine(spec, config);
+  return new CdpEngine(spec, options);
 }
 
 class CdpServer {
@@ -70,7 +76,7 @@ class CdpServer {
 
   constructor(
     private spec: CdpEngineSpec,
-    private config: EngineConfig
+    private options: EngineOptions
   ) {}
 
   async endpoint(): Promise<string> {
@@ -87,12 +93,12 @@ class CdpServer {
 
   private async start(): Promise<void> {
     const Helper = nodeRequire(`codeceptjs/lib/helper/${this.spec.helper}`).default;
-    const helper = new Helper({ binaryPath: this.config.binary, serverStartTimeout: START_TIMEOUT_MS });
+    const helper = new Helper({ binaryPath: this.options.binary, serverStartTimeout: START_TIMEOUT_MS });
     if (!helper._resolveBinary()) {
       throw new Error(`No ${this.spec.name} binary found. Set ${this.spec.binaryEnv} or engine.binary, or start it yourself with "${this.spec.startHint}" and pass --engine-endpoint.`);
     }
 
-    const args = this.config.args || this.spec.defaultArgs;
+    const args = this.options.args || this.spec.defaultArgs;
     helper.server = { ...helper.server, args: (port: number) => ['serve', ...args, '--host', '127.0.0.1', '--port', String(port)] };
     this.helper = helper;
     await helper._resolveSelfManaged().catch(async (error: Error) => {

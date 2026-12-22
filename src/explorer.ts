@@ -687,6 +687,18 @@ class Explorer {
     return true;
   }
 
+  private trackNewTab(tab: { url: string; title: string }, error?: Error): void {
+    this.stateManager.otherTabs.push(tab);
+    if (error) {
+      debugLog('Failed to get new tab info:', error);
+      return;
+    }
+    if (tab.url !== 'about:blank') {
+      tag('info').log(`New browser tab opened: ${tab.url}`);
+    }
+    debugLog(`New tab detected: ${tab.url} - ${tab.title}`);
+  }
+
   private listenToStateChanged(): void {
     const page = this.playwrightHelper?.page;
     if (!page) {
@@ -694,31 +706,7 @@ class Explorer {
       return;
     }
     const initialPage = page;
-    const context = page.context();
-
-    if (this.engine.capabilities.popups) {
-      context.on('page', async (newPage: any) => {
-        if (newPage === initialPage) return;
-
-        try {
-          if (newPage.url() === 'about:blank') {
-            await newPage.waitForURL(/^(?!about:blank$)/, { timeout: 5000 }).catch(() => {});
-          }
-          await newPage.waitForLoadState('domcontentloaded', { timeout: 5000 });
-          const url = await newPage.url();
-          const title = await newPage.title().catch(() => 'Unknown');
-
-          this.stateManager.otherTabs.push({ url, title });
-          if (url !== 'about:blank') {
-            tag('info').log(`New browser tab opened: ${url}`);
-          }
-          debugLog(`New tab detected: ${url} - ${title}`);
-        } catch (error) {
-          debugLog('Failed to get new tab info:', error);
-          this.stateManager.otherTabs.push({ url: 'unknown', title: 'unknown' });
-        }
-      });
-    }
+    this.engine.watchPopups(page.context(), initialPage, (tab, error) => this.trackNewTab(tab, error));
 
     this.bindFrameNavigated(page);
 

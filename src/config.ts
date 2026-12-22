@@ -6,7 +6,7 @@ import { parseEnv } from 'node:util';
 import dedent from 'dedent';
 import matter from 'gray-matter';
 import micromatch from 'micromatch';
-import { ENGINE_NAMES, type EngineConfig, type EngineName } from './browser-engines/browser-engine.js';
+import { ENGINE_NAMES, type EngineConfig, type EngineName, validateEngineConfig } from './browser-engines/browser-engine.js';
 import { EXPLORBOT_CONFIG_PATHS, type SiteRecord, findGlobalConfig, globalEnvPath, isGlobalConfigPath, loadSiteConfig, registerSite, resolveSiteTarget } from './global-config.js';
 import { getCliName } from './utils/cli-name.js';
 import { log, tag } from './utils/logger.js';
@@ -258,6 +258,7 @@ interface ExplorbotConfig {
   web?: WebConfig;
   playwright: PlaywrightConfig;
   engine?: EngineConfig;
+  defaultEngine?: EngineName;
   ai: AIConfig;
   html?: HtmlConfig;
   action?: ActionConfig;
@@ -461,6 +462,7 @@ export class ConfigParser {
       this.applyEnvSpec(config);
       this.applyEnvDecisionModel(config);
       this.applyEnvEngine(config);
+      validateEngineConfig(config);
       this.config = config;
       this.runtimeTarget = target;
       this.configPath = sourcePath;
@@ -671,7 +673,7 @@ export class ConfigParser {
     const name = process.env.EXPLORBOT_ENGINE;
     if (!name) return;
     if (!ENGINE_NAMES.includes(name as EngineName)) throw new Error(`Unknown EXPLORBOT_ENGINE "${name}". Available: ${ENGINE_NAMES.join(', ')}`);
-    config.engine = { ...config.engine, name: name as EngineName };
+    config.defaultEngine = name as EngineName;
   }
 
   private async buildEnvConfig(baseUrl: string | undefined, outputRoot: string): Promise<ExplorbotConfig> {
@@ -780,6 +782,7 @@ export class ConfigParser {
   }
 
   public validateConfig(config: ExplorbotConfig): void {
+    validateEngineConfig(config);
     if (!config.ai?.model) {
       throw new Error('Missing required configuration field: ai.model');
     }
@@ -798,9 +801,6 @@ export class ConfigParser {
 
   public mergeWithDefaults(config: Partial<ExplorbotConfig>): ExplorbotConfig {
     const defaults = {
-      engine: {
-        name: 'playwright',
-      },
       playwright: {
         browser: 'chromium',
         show: false, // we need headless

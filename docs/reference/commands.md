@@ -119,7 +119,7 @@ It works on every command of `explorbot` and `api`, and can go anywhere on the l
 
 ### `--engine`
 
-Chooses the browser engine for the run: `playwright` (the default, launches Chromium) or `moli` or `lightpanda` (lighter browsers driven over the Chrome DevTools Protocol; see [Browser engines](../web-testing/engines.md)). `EXPLORBOT_ENGINE` does the same from the environment; the flag wins when both are set. `--engine-endpoint` attaches to an engine server you started yourself instead of starting one. See [Browser engines](../web-testing/engines.md).
+Chooses the browser engine for the run: `playwright` (the default, launches Chromium) or `moli` or `lightpanda` (lighter browsers driven over the Chrome DevTools Protocol; see [Browser engines](../web-testing/engines.md)). `EXPLORBOT_ENGINE` does the same from the environment, and `defaultEngine` in the config is the default; the flag wins over both. Each engine reads its own settings from the `engine` block. `--engine-endpoint` attaches to an engine server you started yourself instead of starting one. See [Browser engines](../web-testing/engines.md).
 
 ```bash
 npx explorbot explore /login --engine moli
