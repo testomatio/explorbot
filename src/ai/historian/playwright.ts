@@ -1,9 +1,9 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ActionResult } from '../../action-result.ts';
+import { type PlaywrightRecorder, type TraceCall, renderAssertion, renderCall } from '../../browser-engines/playwright-recorder.ts';
 import { ConfigParser } from '../../config.ts';
 import type Explorer from '../../explorer.ts';
-import { type PlaywrightRecorder, type TraceCall, renderAssertion, renderCall } from '../../playwright-recorder.ts';
 import type { StateManager } from '../../state-manager.ts';
 import type { Plan } from '../../test-plan.ts';
 import { tag } from '../../utils/logger.ts';

@@ -26,7 +26,8 @@
         { "title": "Automated tests", "file": "web-testing/automated-tests.md", "description": "The runnable test files you keep" },
         { "title": "Rerun", "file": "web-testing/rerun.md", "description": "Re-run generated tests with AI healing" },
         { "title": "Agents", "file": "web-testing/agents.md", "description": "What each agent does under the hood" },
-        { "title": "Hooks", "file": "web-testing/hooks.md", "description": "Run your own code before or after an agent" }
+        { "title": "Hooks", "file": "web-testing/hooks.md", "description": "Run your own code before or after an agent" },
+        { "title": "Browser engines", "file": "web-testing/engines.md", "description": "Drive Chromium through Playwright or a lighter engine such as Moli" }
       ]
     },
     {
