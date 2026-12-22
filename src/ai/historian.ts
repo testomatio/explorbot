@@ -1,10 +1,11 @@
 import { readFileSync, writeFileSync } from 'node:fs';
+import type { PlaywrightRecorder } from '../browser-engines/playwright-recorder.ts';
 import type { ExplorbotConfig } from '../config.ts';
 import type { ExperienceTracker } from '../experience-tracker.ts';
 import type Explorer from '../explorer.ts';
-import type { PlaywrightRecorder } from '../playwright-recorder.ts';
 import type { Reporter } from '../reporter.ts';
 import type { StateManager } from '../state-manager.ts';
+import { Stats } from '../stats.ts';
 import type { Plan } from '../test-plan.ts';
 import { tag } from '../utils/logger.ts';
 import { relativeToCwd } from '../utils/next-steps.ts';
@@ -36,11 +37,14 @@ export class Historian extends HistorianBase {
     this.config = config;
     this.playwright = playwright;
     this.savedFiles = new Set();
+    if (this.config?.ai?.agents?.historian?.framework === 'playwright' && !Stats.capabilities.tracing) {
+      tag('warning').log('This engine cannot record traces: tests are saved as CodeceptJS files instead of Playwright ones');
+    }
     this.attachScreencast();
   }
 
   isPlaywrightFramework(): boolean {
-    return this.config?.ai?.agents?.historian?.framework === 'playwright';
+    return this.config?.ai?.agents?.historian?.framework === 'playwright' && Stats.capabilities.tracing;
   }
 
   getSavedFiles(): string[] {
