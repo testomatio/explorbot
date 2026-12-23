@@ -3,7 +3,7 @@ Container CSS must be a SINGLE semantic selector — one class, one id, one attr
 
 - INVALID: generic tags (`div`, `span`, `body`), combinators (`div > .content`, `.a .b`), layout/utility classes (flex-, col-, mt-, p-, bg-, text-, items-, rounded-)
 - VALID: semantic class names that describe what the section IS (`.product-list`, `.sidebar-menu`, `.user-profile`, `.search-results`), semantic roles (`[role="dialog"]`), semantic ids (`#main-content`)
-- VALID when the section has none of these: its semantic tag (`main`, `header`, `nav`, `aside`, `footer`, `form`)
+- VALID when the section has none of these: its semantic tag (`main`, `header`, `nav`, `aside`, `footer`)
 
 The container must uniquely identify a semantic wrapper, not a path through the DOM.
 

@@ -6,7 +6,7 @@ The Planner agent turns Researcher findings into test scenarios. Each scenario h
 
 When you run `/plan` or `/explore`, the Planner:
 
-1. Checks whether the page is blocked: it asks for sign-in or another required step instead of showing its content. A blocked page is handed to the [Captain](./agents.md) without research. This check is skipped when you set a focus.
+1. Checks whether the page is blocked: it shows what prevents access instead of the content its URL is for. A blocked page is handed to the [Captain](./agents.md) without research. This check is skipped when you set a focus.
 2. Receives the Researcher's UI map of the current page.
 3. Applies a planning style.
 4. Generates 3 to 12 scenarios with steps and expected outcomes.

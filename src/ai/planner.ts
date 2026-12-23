@@ -33,7 +33,7 @@ import { type Scout, ScoutQuery } from './scout.ts';
 const debugLog = createDebug('explorbot:planner');
 
 const MAX_FORMAT_ATTEMPTS = 3;
-const BLOCKED_PAGE_STATEMENT = 'The page asks to sign in, or to complete another required step, instead of showing the content its URL is for. A page whose URL is itself for signing in or registering does not count, and neither does a page that shows its content and only offers a sign-in link.';
+const BLOCKED_PAGE_STATEMENT = 'The page is blocked: instead of the content its URL is for, it shows what prevents access to that content.';
 
 const PlannerBase = WithSessionDedup(WithSubPages(Object as unknown as new (...args: any[]) => object));
 
@@ -199,7 +199,7 @@ export class Planner extends PlannerBase implements Agent {
       const actionResult = ActionResult.fromState(state);
       if (!feature && !this.currentPlan) {
         const blocked = await this.provider.oracle(BLOCKED_PAGE_STATEMENT, pageEvidence(actionResult), { agentName: 'planner', telemetry: { functionId: 'planner.blockedPage' } });
-        if (blocked) throw new PlanningBlockedError(state.url, 'it asks for sign-in or another required step before showing its content', feature, style);
+        if (blocked) throw new PlanningBlockedError(state.url, `it shows "${actionResult.h1 || actionResult.title}" instead of its content`, feature, style);
       }
       const conversation = await this.buildConversation(actionResult, style, parentPlan, feature);
 
