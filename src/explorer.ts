@@ -25,6 +25,7 @@ import { createDebug, log, tag } from './utils/logger.js';
 import { sleep, waitForPageReadiness } from './utils/page-readiness.ts';
 import { installResizeGuard } from './utils/screenshot.ts';
 import { isInternalStep } from './utils/step-analyzer.ts';
+import { watchTouches } from './utils/touches.ts';
 
 declare global {
   namespace NodeJS {
@@ -370,7 +371,7 @@ class Explorer {
     if (!attached && caps.newContext) {
       await this.playwrightHelper._createContextPage(this.createBrowserContextOptions());
       await this.pinBaseQuery();
-      if (caps.initScripts) await installResizeGuard(this.playwrightHelper.browserContext);
+      if (caps.initScripts) await this.installPageScripts(this.playwrightHelper.browserContext);
       return;
     }
 
@@ -383,7 +384,12 @@ class Explorer {
     if (attached) debugLog(`Adopted attached browser page: ${page.url()}`);
     if (!attached && this.config.playwright.viewport) await page.setViewportSize(this.config.playwright.viewport);
     await this.pinBaseQuery();
-    if (caps.initScripts) await installResizeGuard(context);
+    if (caps.initScripts) await this.installPageScripts(context);
+  }
+
+  private async installPageScripts(context: any): Promise<void> {
+    await installResizeGuard(context);
+    if (this.config.action?.liveFrames) await watchTouches(context);
   }
 
   private applyCapabilities(): void {

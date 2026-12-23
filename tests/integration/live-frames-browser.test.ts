@@ -1,0 +1,60 @@
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { type Browser, type BrowserContext, type Page, chromium } from 'playwright';
+import { viewportScreenshot } from '../../src/utils/screenshot.ts';
+import { watchTouches, withTargets } from '../../src/utils/touches.ts';
+
+const PAGE = `<body style="margin:0;height:3000px">
+  <input id="email" style="position:absolute;left:100px;top:50px;width:200px;height:20px">
+  <a id="next" href="#next" style="position:absolute;left:400px;top:2000px;width:100px;height:40px;display:block">Next</a>
+</body>`;
+
+let browser: Browser;
+let context: BrowserContext;
+let page: Page;
+
+beforeAll(async () => {
+  browser = await chromium.launch();
+  context = await browser.newContext({ viewport: { width: 1000, height: 600 } });
+  await watchTouches(context);
+  await context.route('http://live.test/', (route) => route.fulfill({ contentType: 'text/html', body: PAGE }));
+  page = await context.newPage();
+  await page.goto('http://live.test/');
+});
+
+afterAll(async () => {
+  await browser?.close();
+});
+
+async function step(run: () => Promise<unknown>): Promise<{ command: string; endedAt: number }> {
+  await run();
+  await page.waitForTimeout(5);
+  return { command: 'I.act()', endedAt: performance.now() };
+}
+
+describe('live frames', () => {
+  it('gives each step the element it touched, in page coordinates', async () => {
+    const steps = [await step(() => page.fill('#email', 'a@b.c')), await step(async () => {}), await step(() => page.click('#next'))];
+
+    await page.waitForTimeout(100);
+
+    const [filled, waited, clicked] = withTargets(context, steps);
+
+    expect(filled.target).toMatchObject({ left: 100, top: 50 });
+    expect(waited).not.toHaveProperty('target');
+    expect(clicked.target).toMatchObject({ x: 450, y: 2020, left: 400, top: 2000, width: 100, height: 40 });
+    expect(steps[0]).not.toHaveProperty('target');
+  });
+
+  it('forgets touches once they are given out', () => {
+    expect(withTargets(context, [{ endedAt: performance.now() }])).toEqual([{ endedAt: expect.any(Number) }]);
+  });
+
+  it('names the part of the page a viewport picture shows', async () => {
+    await page.evaluate(() => scrollTo(0, 700));
+    const area = await viewportScreenshot(page, join(mkdtempSync(join(tmpdir(), 'live-')), 'live.jpg'), { type: 'jpeg' });
+    expect(area).toEqual({ url: page.url(), x: 0, y: 700, width: 1000, height: 600 });
+  });
+});
