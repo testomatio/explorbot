@@ -22,7 +22,7 @@ const USAGE_COMMENT = /^(added|used):/;
 export const RECENT_WINDOW_DAYS = 30;
 
 /**
- * Stores and reads per-page experience files (`./experience/<stateHash>.md`).
+ * Stores and reads per-page experience files (`<output>/experience/<stateHash>.md`).
  *
  * Two writers, two contracts:
  *
@@ -49,41 +49,25 @@ export class ExperienceTracker {
     this.disabled = options.disabled ?? config.experience?.disabled ?? false;
     this.knowledgeTracker = knowledgeTracker;
 
-    // Resolve experience directory relative to the config file location (project root)
-    this.experienceDir = configParser.resolveProjectDir(config.dirs?.experience || 'experience');
+    this.experienceDir = configParser.getExperienceDir();
 
     if (!this.disabled) {
       this.ensureDirectory(this.experienceDir);
     }
   }
 
+  /** The folder itself, then experience folders next to the working directory, for a config that lives in a parent directory. */
   private getExperienceDirectories(): string[] {
+    const output = ConfigParser.getInstance().getConfig().dirs?.output || 'output';
     const directories = [this.experienceDir];
 
-    // Also check for experience directory in current working directory
-    const cwdExperienceDir = join(process.cwd(), 'experience');
-    debugLog('Checking for experience directory in CWD:', cwdExperienceDir);
-    debugLog('CWD experience dir exists:', existsSync(cwdExperienceDir));
-    debugLog('CWD experience dir different from main:', cwdExperienceDir !== this.experienceDir);
-
-    if (existsSync(cwdExperienceDir) && cwdExperienceDir !== this.experienceDir) {
-      directories.push(cwdExperienceDir);
-      debugLog('Added CWD experience directory:', cwdExperienceDir);
+    for (const root of [process.cwd(), process.env.INITIAL_CWD || process.cwd()]) {
+      for (const candidate of [join(root, 'experience'), join(root, output, 'experience')]) {
+        if (!existsSync(candidate) || directories.includes(candidate)) continue;
+        directories.push(candidate);
+      }
     }
 
-    // Also check for experience directory in the directory where the script was run from
-    // This is useful when running from subdirectories like 'example'
-    const scriptCwd = process.env.INITIAL_CWD || process.cwd();
-    const scriptExperienceDir = join(scriptCwd, 'experience');
-    debugLog('Checking for experience directory in script CWD:', scriptExperienceDir);
-    debugLog('Script CWD experience dir exists:', existsSync(scriptExperienceDir));
-
-    if (existsSync(scriptExperienceDir) && scriptExperienceDir !== this.experienceDir && !directories.includes(scriptExperienceDir)) {
-      directories.push(scriptExperienceDir);
-      debugLog('Added script CWD experience directory:', scriptExperienceDir);
-    }
-
-    debugLog('Final experience directories:', directories);
     return directories;
   }
 

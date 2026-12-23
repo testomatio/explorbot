@@ -381,9 +381,19 @@ describe('ConfigParser environment mode', () => {
     const config = await parser.loadConfig();
 
     expect(config.dirs?.output).toBe('.');
+    expect(parser.getExperienceDir()).toBe(join(scratchDir, 'experience'));
     expect(config.experience?.disabled).toBe(false);
     expect(config.ai.agents?.historian?.enabled).toBe(false);
     expect(parser.getOutputDir()).toBe(scratchDir);
+  });
+
+  it('puts experience inside the output folder of the site', async () => {
+    process.env.EXPLORBOT_AI_MODEL = 'openrouter/openai/gpt-oss-120b';
+    process.env.EXPLORBOT_URL = 'https://app.example.com';
+
+    await parser.loadConfig();
+
+    expect(parser.getExperienceDir()).toBe(join(scratchDir, '.explorbot', 'sites', 'app.example.com', 'output', 'experience'));
   });
 
   it('keeps absolute project directories unchanged', async () => {

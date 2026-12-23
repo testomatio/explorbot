@@ -104,9 +104,10 @@ describe('site registration', () => {
     const site = registerSite('https://app.example.com');
 
     expect(site.dir).toBe(siteDir('app.example.com'));
-    for (const subDir of ['knowledge', 'experience', 'output']) {
+    for (const subDir of ['knowledge', 'output']) {
       expect(existsSync(join(site.dir, subDir))).toBe(true);
     }
+    expect(existsSync(join(site.dir, 'experience'))).toBe(false);
     expect(JSON.parse(readFileSync(join(site.dir, 'site.json'), 'utf8')).url).toBe('https://app.example.com');
   });
 
@@ -272,8 +273,18 @@ describe('global mode', () => {
     expect(parser.getProjectRoot()).toBe(siteDir('app.example.com'));
     expect(parser.getOutputDir()).toBe(join(siteDir('app.example.com'), 'output'));
     expect(parser.resolveProjectDir(config.dirs!.knowledge)).toBe(join(siteDir('app.example.com'), 'knowledge'));
-    expect(parser.resolveProjectDir(config.dirs!.experience)).toBe(join(siteDir('app.example.com'), 'experience'));
+    expect(parser.getExperienceDir()).toBe(join(siteDir('app.example.com'), 'output', 'experience'));
     expect(config.playwright.url).toBe('https://app.example.com');
+  });
+
+  it('keeps experience where an earlier version put it', async () => {
+    const parser = ConfigParser.getInstance();
+    writeGlobalConfig();
+    mkdirSync(join(siteDir('app.example.com'), 'experience'), { recursive: true });
+
+    await parser.loadConfig({ path: workDir, from: 'https://app.example.com' });
+
+    expect(parser.getExperienceDir()).toBe(join(siteDir('app.example.com'), 'experience'));
   });
 
   it('registers the site and updates lastRunAt on every run', async () => {
@@ -299,7 +310,7 @@ describe('global mode', () => {
 
     const config = await parser.loadConfig({ path: workDir, from: 'https://app.example.com' });
 
-    expect(config.dirs).toEqual({ knowledge: 'knowledge', experience: 'experience', output: 'output' });
+    expect(config.dirs).toEqual({ knowledge: 'knowledge', experience: join('output', 'experience'), output: 'output' });
     expect(parser.getOutputDir()).toBe(join(siteDir('app.example.com'), 'output'));
   });
 
@@ -442,7 +453,7 @@ describe('per-site config', () => {
 
     const config = await ConfigParser.getInstance().loadConfig({ path: workDir, from: 'https://app.example.com' });
 
-    expect(config.dirs).toEqual({ knowledge: 'knowledge', experience: 'experience', output: 'output' });
+    expect(config.dirs).toEqual({ knowledge: 'knowledge', experience: join('output', 'experience'), output: 'output' });
     expect(config.playwright.url).toBe('https://app.example.com');
   });
 
@@ -649,6 +660,15 @@ describe('explorbot init', () => {
     expect(env).toContain('ANTHROPIC_API_KEY=');
     expect(env).toContain('# OPENROUTER_API_KEY=');
     expect(existsSync(join(home, '.explorbot', 'config.js'))).toBe(false);
+    expect(existsSync(join(workDir, '.gitignore'))).toBe(false);
+  });
+
+  it('adds output/ to the .gitignore of the project it initializes', async () => {
+    mkdirSync(join(workDir, '.git'));
+
+    await runInit({ path: workDir, provider: 'anthropic' });
+
+    expect(readFileSync(join(workDir, '.gitignore'), 'utf8')).toContain('output/');
   });
 
   it('keeps an explicit provider global when no project path is given', async () => {
