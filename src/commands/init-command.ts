@@ -1,11 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, resolve } from 'node:path';
-import chalk from 'chalk';
 import figureSet from 'figures';
 import { ConfigMissingError, ConfigParser, type ModelRole, PROVIDERS, missingModelRoles, modelProvider } from '../config.ts';
 import { UrlMissingError, findGlobalConfig, globalConfigPath, globalDir, globalEnvPath, isGlobalConfigPath } from '../global-config.ts';
 import type { ExplorBot } from '../explorbot.ts';
-import { registerSecret } from '../utils/secrets.ts';
+import { ensureGitignored } from '../utils/gitignore.ts';
+import { isSecretName, registerSecret } from '../utils/secrets.ts';
 import { compactErrorMessage } from '../utils/strings.ts';
 import { AuthOption } from './options/auth-option.ts';
 import { getCliName } from '../utils/cli-name.ts';
@@ -65,24 +65,30 @@ TESTOMATIO=`;
 }
 
 export async function runInit(options: InitCommandOptions): Promise<void> {
-  const localRequested = !!(options.configPath || options.path);
-  if (options.global || (options.provider && !localRequested)) {
-    await runGlobalInit(options);
-    return;
-  }
-
-  if (options.configPath || options.path || !process.stdin.isTTY) {
+  if (!options.global) {
     runInitCommand(options);
     return;
   }
 
-  const choice = await renderInitWizard('choose');
-  if (choice !== 'local') return;
+  const cli = getCliName();
+  if (!options.provider) {
+    if (process.stdin.isTTY) {
+      log(`Guided setup in a terminal: run ${cli}`);
+      log(`Or name the provider and key: ${cli} init --global --provider ${Object.keys(PROVIDERS)[0]} --api-key <key>`);
+      return;
+    }
+    log('Cannot choose a provider outside an interactive terminal');
+    log(`Pass it instead: ${cli} init --global --provider ${Object.keys(PROVIDERS)[0]}`);
+    process.exit(1);
+  }
 
-  const setup = await renderLocalSetupWizard();
-  if (!setup) return;
-
-  runInitCommand({ ...options, ...setup });
+  const existing = findGlobalConfig();
+  if (existing && !options.force) {
+    log(`Global config already exists: ${existing}`);
+    log('Use --force to overwrite existing file');
+    process.exit(1);
+  }
+  writeGlobalConfig(options.provider, options.apiKey);
 }
 
 export function writeGlobalConfig(provider: string, apiKey?: string): void {
@@ -150,13 +156,56 @@ export function applySetup(choice: SetupChoice): void {
   for (const [name, value] of Object.entries(choice.vars || {})) saveEnvValue(name, value);
   if (choice.auth && !choice.saveAuth) AuthOption.use(choice.auth);
   if (!choice.provider) return;
-  if (choice.apiKey) saveProviderKey(choice.provider, choice.apiKey);
+  if (choice.apiKey) {
+    saveProviderKey(choice.provider, choice.apiKey);
+    tag('success').log(`${figureSet.tick} ${PROVIDERS[choice.provider].envKey} stored in ${globalEnvPath()}`);
+  }
   if (!configPath) {
     saveGlobalConfig(choice.provider);
+    tag('success').log(`${figureSet.tick} Global config written to ${globalConfigPath()}`);
     return;
   }
   if (!isGlobalConfigPath(configPath) || currentProvider === choice.provider) return;
   saveGlobalConfig(choice.provider);
+}
+
+/** The words of a login line whose value is a secret, in the forms the --auth option documents: `password: x` and `password x`. */
+const SECRET_WORDS = ['password', 'passwd', 'pwd', 'secret', 'token', 'apikey', 'api_key', 'pin', 'otp'];
+
+/**
+ * Moves the secret values of a login line into `${env.NAME}` placeholders so the line can be saved to knowledge:
+ * `login admin password secret` becomes `login admin password ${env.APP_PASSWORD}`. The names are the placeholders
+ * it added; the secrets are the values it moved, to register before anything else.
+ */
+export function protectLoginSecrets(text: string): { text: string; names: string[]; secrets: string[] } {
+  const tokens = text.split(' ').filter(Boolean);
+  const out: string[] = [];
+  const names: string[] = [];
+  const secrets: string[] = [];
+
+  for (let index = 0; index < tokens.length; index++) {
+    const token = tokens[index];
+    const named = token.endsWith(':');
+    let key = token;
+    if (named) key = token.slice(0, -1);
+    let isKey = SECRET_WORDS.includes(key.toLowerCase());
+    if (named) isKey = isSecretName(key);
+    const value = tokens[index + 1];
+    if (!isKey || !value || value.includes('${env.') || value.endsWith(':')) {
+      out.push(token);
+      continue;
+    }
+
+    const base = `APP_${key.toUpperCase().split('-').join('_')}`;
+    let name = base;
+    for (let copy = 2; names.includes(name); copy++) name = `${base}_${copy}`;
+    out.push(`${token} \${env.${name}}`);
+    names.push(name);
+    secrets.push(value);
+    index++;
+  }
+
+  return { text: out.join(' '), names, secrets };
 }
 
 export function runInitCommand(options: InitCommandOptions): void {
@@ -201,21 +250,24 @@ export function runInitCommand(options: InitCommandOptions): void {
     writeFileSync(outPath, defaultConfigTemplate(provider, options.url), 'utf8');
     tag('success').log(`${figureSet.tick} Created config file: ${relativeToCwd(outPath)}`);
 
-    const envPath = resolve(process.cwd(), '.env');
-    if (!existsSync(envPath)) {
-      writeFileSync(envPath, `${envTemplate(provider)}\n`, 'utf8');
-      tag('success').log(`${figureSet.tick} Created env file: ${relativeToCwd(envPath)}`);
-    } else {
-      log(`Env file already exists: ${relativeToCwd(envPath)}`);
-    }
-
     const envKey = PROVIDERS[provider].envKey;
+    const envPath = resolve(process.cwd(), '.env');
+    let keyFile = globalEnvPath();
+    if (options.env) keyFile = relativeToCwd(envPath);
+    if (options.env) {
+      if (!existsSync(envPath)) {
+        writeFileSync(envPath, `${envTemplate(provider)}\n`, 'utf8');
+        tag('success').log(`${figureSet.tick} Created env file: ${relativeToCwd(envPath)}`);
+      }
+      if (ensureGitignored('.', ['.env']).length) tag('success').log(`${figureSet.tick} Added to .gitignore: .env`);
+      if (options.apiKey) writeEnvKey(envKey, options.apiKey, envPath);
+    }
     if (options.apiKey) {
-      writeEnvKey(envKey, options.apiKey, envPath);
-      tag('success').log(`${figureSet.tick} Stored ${envKey} in ${relativeToCwd(envPath)}`);
+      if (!options.env) saveProviderKey(provider, options.apiKey);
+      tag('success').log(`${figureSet.tick} Stored ${envKey} in ${keyFile}`);
     }
     if (!options.apiKey && !process.env[envKey]) {
-      printApiKeySteps(provider, relativeToCwd(envPath));
+      printApiKeySteps(provider, keyFile);
     }
     if (!options.url) {
       tag('warning').log(`Set your application URL in web.url: ${relativeToCwd(outPath)}`);
@@ -230,6 +282,8 @@ export function runInitCommand(options: InitCommandOptions): void {
       mkdirSync('./output', { recursive: true });
       tag('success').log(`${figureSet.tick} Created directory: output`);
     }
+    if (ensureGitignored('.', ['output/']).length) tag('success').log(`${figureSet.tick} Added to .gitignore: output/`);
+    tag('substep').log(`output/ holds everything explorbot generates; knowledge/ appears with the first ${getCliName()} learn and is meant to be committed`);
 
     log('');
     log(`${figureSet.star} What's next:`);
@@ -242,72 +296,6 @@ export function runInitCommand(options: InitCommandOptions): void {
       process.chdir(originalCwd);
     }
   }
-}
-
-async function runGlobalInit(options: InitCommandOptions): Promise<void> {
-  const existing = findGlobalConfig();
-  if (existing && !options.force) {
-    log(`Global config already exists: ${existing}`);
-    log('Use --force to overwrite existing file');
-    process.exit(1);
-  }
-
-  if (options.provider) {
-    writeGlobalConfig(options.provider, options.apiKey);
-    return;
-  }
-
-  if (!process.stdin.isTTY) {
-    log('Cannot run the setup wizard outside an interactive terminal');
-    log(`Pass a provider instead: ${getCliName()} init --global --provider ${Object.keys(PROVIDERS)[0]}`);
-    process.exit(1);
-  }
-
-  await renderInitWizard('global');
-}
-
-async function renderInitWizard(mode: 'choose' | 'global'): Promise<'local' | 'global' | null> {
-  const [{ render }, React, InitWizard] = await Promise.all([import('ink'), import('react'), import('../components/InitWizard.js').then((m) => m.default)]);
-
-  return new Promise((resolve) => {
-    const finish = (choice: 'local' | 'global' | null) => {
-      unmount();
-      resolve(choice);
-    };
-
-    const { unmount } = render(
-      React.createElement(InitWizard, {
-        mode,
-        globalConfigExists: !!findGlobalConfig(),
-        onLocal: () => finish('local'),
-        onComplete: () => finish('global'),
-        onCancel: () => finish(null),
-      }),
-      { exitOnCtrlC: false, patchConsole: false }
-    );
-  });
-}
-
-async function renderLocalSetupWizard(): Promise<LocalSetup | null> {
-  const [{ render }, React, InitWizard] = await Promise.all([import('ink'), import('react'), import('../components/InitWizard.js').then((m) => m.default)]);
-
-  return new Promise((resolve) => {
-    const finish = (setup: LocalSetup | null) => {
-      unmount();
-      resolve(setup);
-    };
-    const { unmount } = render(
-      React.createElement(InitWizard, {
-        mode: 'local',
-        globalConfigExists: !!findGlobalConfig(),
-        onLocal: () => finish(null),
-        onComplete: () => finish(null),
-        onCancel: () => finish(null),
-        onLocalSetup: (setup) => finish(setup),
-      }),
-      { exitOnCtrlC: false, patchConsole: false }
-    );
-  });
 }
 
 export function modelLines(provider: string, only?: ModelRole[]): string {
@@ -412,6 +400,7 @@ function writeEnvKey(key: string, value: string, envPath = globalEnvPath()): voi
   if (index >= 0 && value) lines[index] = `${key}=${value}`;
 
   writeFileSync(envPath, `${lines.join('\n').trimEnd()}\n`, 'utf8');
+  chmodSync(envPath, 0o600);
 }
 
 function printApiKeySteps(provider: string, envPath: string): void {
@@ -420,12 +409,6 @@ function printApiKeySteps(provider: string, envPath: string): void {
   tag('substep').log(`1. Create a key at ${keyUrl}`);
   tag('substep').log(`2. Paste it into ${envPath}: ${envKey}=<your-key>`);
 }
-
-type LocalSetup = {
-  provider: string;
-  apiKey: string;
-  url: string;
-};
 
 export interface SetupStep {
   stage: 'provider' | 'url';
@@ -450,4 +433,5 @@ type InitCommandOptions = {
   apiKey?: string;
   url?: string;
   auth?: string;
+  env?: boolean;
 };

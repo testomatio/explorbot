@@ -723,6 +723,7 @@ Run it as `npx explorbot prima <command>` or through the standalone `prima` bin.
 | `prima status --purpose <text>` | Show the current page and every command run with that purpose, with its verdict |
 | `prima report` | Turn every command of a session into one html and markdown report |
 | `prima config` | Show the AI models prima runs on and the config file they come from |
+| `prima setup` | Choose an AI provider and store its key in `~/.explorbot/.env`, once per machine; `--provider` and `--api-key` do it unattended |
 | `prima skill` | Print the skill that teaches a coding agent to use prima; `--install [local\|global]` writes it for Claude Code, Codex and OpenCode |
 | `prima browser {start [url]\|stop\|clear}` | Open or close the playwright-cli session prima drives; both run `playwright-cli`. `start` reports the session when one is already open and keeps one profile per directory; `clear` removes it |
 
@@ -986,24 +987,23 @@ Exit the application gracefully.
 
 ### `npx explorbot init`
 
-Initialize configuration. In an interactive terminal, plain `init` first asks where it should go: **Local** writes `explorbot.config.js` in the current directory, **Global** sets up `~/.explorbot` so explorbot runs from anywhere. The Global option is disabled once a global config exists — reinstall with `--global --force`.
+Create the project files, unattended. `init` writes `explorbot.config.js` and an `output/` folder (added to `.gitignore`) in the current directory, or in `--path`. The API key goes to `~/.explorbot/.env`, never into the project; the URL goes into `web.url`; the models come from `ai.recommendedModels: '<provider>'`. The guided way is `npx explorbot start`, which asks for the provider, key, site and sign-in on its first run.
 
 ```bash
-npx explorbot init
+npx explorbot init                                                   # openrouter, URL left as a placeholder
+npx explorbot init --provider anthropic --api-key sk-... --url http://localhost:3000
+npx explorbot init --env            # also .env in the project with the key, added to .gitignore
 npx explorbot init --config-path ./explorbot.config.js
 npx explorbot init --force
 ```
 
-The local wizard picks the provider, takes the API key (optionally checked with one test AI call), and asks for your app's URL — then writes everything: the key goes into `.env`, the URL into `web.url`, and the models come from `ai.recommendedModels: '<provider>'`. Nothing is left to edit by hand.
+Init prints the paths of the files it wrote, the key file still to fill in when no key was given, a demo command to try Explorbot on a sample app (`npx explorbot explore https://todomvc.com/examples/react/dist/`), and links to the [VS Code extension](https://testomat.ai/explorbot) and the [docs](https://testomat.ai/docs/explorbot).
 
-Passing `--config-path` or `--path` means local, and so does running outside a terminal (agents, CI): the chooser is skipped and the project config is written with placeholder values instead. Init then prints the exact paths of the files that still need attention, a demo command to try Explorbot on a sample app (`npx explorbot explore https://todomvc.com/examples/react/dist/`), and links to the [VS Code extension](https://testomat.ai/explorbot) and the [docs](https://testomat.ai/docs/explorbot).
-
-`--global` runs the global wizard instead — pick a provider, paste the API key, optionally check it with one test AI call. The wizard writes `~/.explorbot/config.js` with the recommended model ids of this Explorbot version and stores the key in `~/.explorbot/.env`.
+`--global` configures the machine instead of a project: `~/.explorbot/config.js` with the recommended model ids of this Explorbot version and the key in `~/.explorbot/.env`. It needs `--provider`; `--api-key` is optional when the key is already in the environment.
 
 ```bash
-npx explorbot init --global
-npx explorbot init --global --provider openrouter --api-key sk-...   # no wizard
-npx explorbot init --global --force                                  # reinstall
+npx explorbot init --global --provider openrouter --api-key sk-...
+npx explorbot init --global --provider groq --force                  # reinstall
 ```
 
 The global config holds models and keys, never a site: every command names the site it runs against.
@@ -1014,8 +1014,9 @@ The global config holds models and keys, never a site: every command names the s
 | `-f, --force` | Overwrite an existing config file |
 | `-p, --path <path>` | Working directory for initialization |
 | `-g, --global` | Configure `~/.explorbot` to run from anywhere |
-| `--provider <name>` | AI provider for the global config, skips the wizard |
-| `--api-key <key>` | API key stored in `~/.explorbot/.env` (local init: written to the project `.env`) |
+| `--provider <name>` | AI provider whose recommended models the config uses; default openrouter, required with `--global` |
+| `--api-key <key>` | API key stored in `~/.explorbot/.env`; with `--env` also in the project `.env` |
+| `--env` | Also create `.env` in the project with the key in it, and add `.env` to `.gitignore` |
 | `--url <url>` | Web application URL written to `web.url` in the local config |
 
 See [Configuration](configuration.md#running-from-anywhere-the-global-installation) for the directory layout and how a site is resolved.

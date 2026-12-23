@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { applySetup, setupStepFor } from '../../src/commands/init-command.ts';
+import { applySetup, protectLoginSecrets, setupStepFor } from '../../src/commands/init-command.ts';
 import { KnowledgeTracker } from '../../src/knowledge-tracker.ts';
 import { redactSecrets } from '../../src/utils/secrets.ts';
 import { ConfigMissingError, ConfigParser } from '../../src/config.ts';
@@ -27,6 +27,28 @@ describe('setupStepFor', () => {
     expect(setupStepFor(new UrlMissingError('no url'))).toEqual({ stage: 'url' });
     expect(setupStepFor(new ConfigMissingError('no config'))).toEqual({ stage: 'provider' });
     expect(setupStepFor(new Error('AI connection failed: invalid key'))).toEqual({ stage: 'provider', error: 'Error: AI connection failed: invalid key' });
+  });
+});
+
+describe('protectLoginSecrets', () => {
+  it('moves secret values of both documented forms into env placeholders and leaves the rest of the line', () => {
+    expect(protectLoginSecrets('login admin password secret')).toEqual({ text: 'login admin password ${env.APP_PASSWORD}', names: ['APP_PASSWORD'], secrets: ['secret'] });
+    expect(protectLoginSecrets('login: admin@example.com password: hunter2 Bearer: tok-1')).toEqual({
+      text: 'login: admin@example.com password: ${env.APP_PASSWORD} Bearer: ${env.APP_BEARER}',
+      names: ['APP_PASSWORD', 'APP_BEARER'],
+      secrets: ['hunter2', 'tok-1'],
+    });
+  });
+
+  it('keeps a value that is already a placeholder, a missing value, a second word for the same key, and a line with no secret word', () => {
+    expect(protectLoginSecrets('password ${env.APP_PASSWORD}')).toEqual({ text: 'password ${env.APP_PASSWORD}', names: [], secrets: [] });
+    expect(protectLoginSecrets('password:')).toEqual({ text: 'password:', names: [], secrets: [] });
+    expect(protectLoginSecrets('password hunter2 password hunter3')).toEqual({ text: 'password ${env.APP_PASSWORD} password ${env.APP_PASSWORD_2}', names: ['APP_PASSWORD', 'APP_PASSWORD_2'], secrets: ['hunter2', 'hunter3'] });
+    expect(protectLoginSecrets('click Continue as guest')).toEqual({ text: 'click Continue as guest', names: [], secrets: [] });
+  });
+
+  it('does not take an ordinary word after "auth" for a secret', () => {
+    expect(protectLoginSecrets('click auth button')).toEqual({ text: 'click auth button', names: [], secrets: [] });
   });
 });
 

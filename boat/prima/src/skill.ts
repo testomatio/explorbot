@@ -113,6 +113,7 @@ const SKILL = dedent(`
   ## Setup
 
   - A provider API key in the environment is enough; prima picks that provider's recommended models
+  - \`prima-cli setup --provider <name> --api-key <key>\` stores both in ~/.explorbot/.env once per machine; nothing is written into the project
   - No key set: see "Getting an API key" below
   - \`prima-cli recommended-models\` lists providers, their models and which keys are set
   - \`PRIMA_CLI_AI_PROVIDER\` chooses between several keys; \`PRIMA_CLI_AI_MODEL\` pins a model as provider/model-id
@@ -123,5 +124,5 @@ const SKILL = dedent(`
 const KEY_SECTION = dedent(`
   ## Getting an API key
 
-  When a command reports that no AI model is usable, ask the user which provider they use and give them its line. One key is enough.
+  When a command reports that no AI model is usable, ask the user which provider they use and give them its line, or have them run \`prima-cli setup\`. One key is enough.
 `);

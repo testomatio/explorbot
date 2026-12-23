@@ -30,6 +30,7 @@ import { mdq } from '../../../src/utils/markdown-query.ts';
 import { Screencast } from '../../../src/utils/screencast.ts';
 import { safeFilename, truncate } from '../../../src/utils/strings.ts';
 import { type ArtifactPaths, type EnvelopeData, type HistoryEntry, type InstanceInfo, STATUS_FILE, STEP_FILES, VIDEO_FILE, readArtifacts, writeArtifacts } from './envelope.ts';
+import { PrimaHelp } from './help.ts';
 import { isFunctionExpression, takePwValue, toCodeceptWrapper } from './pw-parser.ts';
 import { type PwServerDescriptor, readDescriptors, selectDescriptor } from './pw-registry.ts';
 import { type SessionRun, commandNumber, latestSessionFile, purposeFile, readSession, recordCommand, sessionFile, sessionsDir } from './session-log.ts';
@@ -851,7 +852,7 @@ export class Prima {
     const state = this.bot.getCurrentState();
     const instance = await this.instanceInfo().catch(() => ({ name: this.instanceName(), tabs: 0, others: [] }));
     const failure: EnvelopeData['failure'] = { error: `tool: ${browserErrorMessage(error)}` };
-    if (error instanceof ConfigMissingError) failure.error = browserErrorMessage(error);
+    if (error instanceof ConfigMissingError) failure.error = new PrimaHelp().notConfigured();
     if (state?.ariaSnapshot) failure.compactAria = compactAriaSnapshot(state.ariaSnapshot, true);
 
     return {

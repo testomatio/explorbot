@@ -3,6 +3,7 @@ import { type Root, createRoot } from '@opentui/react';
 import { inspect } from 'node:util';
 import React from 'react';
 import { type SetupChoice, type SetupStep, applySetup, saveLoginKnowledge, setupStepFor } from '../commands/init-command.ts';
+import { ConfigParser } from '../config.ts';
 import { executionController } from '../execution-controller.ts';
 import type { ExplorBot } from '../explorbot.ts';
 import { siteUrlFromInput } from '../global-config.ts';
@@ -125,7 +126,10 @@ async function prepare(root: Root, trace: TuiTrace, build: (startPath?: string) 
       (failure: unknown) => failure
     );
     if (!error && login) saveLoginKnowledge(explorBot, login);
-    if (!error) return explorBot;
+    if (!error) {
+      tag('info').log(`Files go to ${ConfigParser.getInstance().getOutputDir()} (knowledge, experience, reports, states)`);
+      return explorBot;
+    }
 
     const step = setupStepFor(error);
     trace.event('setup-step', step);

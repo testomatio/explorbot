@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { testRender } from '@opentui/react/test-utils';
 import React from 'react';
 import type { SetupChoice } from '../../../src/commands/init-command.ts';
+import { redactSecrets } from '../../../src/utils/secrets.ts';
 import { Setup } from '../../../src/tui/Setup.tsx';
 
 const cleanups: (() => void)[] = [];
@@ -31,10 +32,29 @@ describe('Setup screen', () => {
     await frame();
     mockInput.pressEnter();
     expect(await frame()).toContain('How does Explorbot sign in to nothing-saved-like-this.example.com?');
-    await mockInput.typeText('login admin password secret');
+    await mockInput.typeText('click Continue as guest');
     mockInput.pressEnter();
     await frame();
-    expect(chosen).toEqual([{ url: 'nothing-saved-like-this.example.com', auth: 'login admin password secret', saveAuth: true, vars: {} }]);
+    expect(chosen).toEqual([{ url: 'nothing-saved-like-this.example.com', auth: 'click Continue as guest', saveAuth: true, vars: {} }]);
+  });
+
+  it('moves a password typed in clear text into an env placeholder before it is remembered', async () => {
+    const { frame, mockInput, chosen } = await mount('url');
+    await mockInput.typeText('nothing-saved-like-this.example.com');
+    await frame();
+    mockInput.pressEnter();
+    await frame();
+    await mockInput.typeText('login admin password: s3cret-value');
+    expect(await frame()).toContain('Next: set APP_PASSWORD');
+    mockInput.pressEnter();
+    const ask = await frame();
+    expect(ask).toContain('Secret 1 of 1');
+    expect(ask).toContain('APP_PASSWORD');
+    await mockInput.typeText('s3cret-value');
+    mockInput.pressEnter();
+    await frame();
+    expect(chosen).toEqual([{ url: 'nothing-saved-like-this.example.com', auth: 'login admin password: ${env.APP_PASSWORD}', saveAuth: true, vars: { APP_PASSWORD: 's3cret-value' } }]);
+    expect(redactSecrets('typed s3cret-value')).toBe('typed ***REDACTED***');
   });
 
   it('keeps the login for this run only when saving is unticked', async () => {

@@ -16,7 +16,8 @@ import { PlanCommand } from '../src/commands/plan-command.js';
 import { RecommendedModelsCommand } from '../src/commands/recommended-models-command.js';
 import { App } from '../src/components/App.js';
 import { StatusPane } from '../src/components/StatusPane.js';
-import { ConfigParser, EXPLORBOT_ENV_VARS, PROVIDERS, outputPath } from '../src/config.js';
+import { ConfigParser, EXPLORBOT_ENV_VARS, PROVIDERS, missingConfigMessage, outputPath } from '../src/config.js';
+import { EXPLORBOT_CONFIG_PATHS, findGlobalConfig } from '../src/global-config.js';
 import { ExplorBot, type ExplorBotOptions } from '../src/explorbot.js';
 import { remote } from '../src/remote.js';
 import { Stats } from '../src/stats.js';
@@ -790,14 +791,15 @@ program.commandsGroup(GROUPS.setup);
 
 program
   .command('init')
-  .description('Initialize configuration for a project or for this machine')
+  .description('Create explorbot.config.js and output/ in this project; with --global, configure ~/.explorbot for every directory')
   .option('-c, --config-path <path>', 'Path for the config file')
   .option('-f, --force', 'Overwrite existing config file')
   .option('-p, --path <path>', 'Working directory for initialization')
   .option('-g, --global', 'Configure explorbot in ~/.explorbot to run from anywhere')
-  .option('--provider <name>', `AI provider for the global config: ${Object.keys(PROVIDERS).join(', ')}`)
+  .option('--provider <name>', `AI provider whose recommended models the config uses: ${Object.keys(PROVIDERS).join(', ')} (default openrouter)`)
   .option('--api-key <key>', 'API key stored in ~/.explorbot/.env')
-  .option('--url <url>', 'Web application URL written to web.url in the local config')
+  .option('--env', 'Also create .env in the project with the key in it, and add .env to .gitignore')
+  .option('--url <url>', 'Web application URL written to web.url in the config')
   .action(async (options) => {
     try {
       const { runInit } = await import('../src/commands/init-command.js');
@@ -809,6 +811,7 @@ program
         provider: options.provider,
         apiKey: options.apiKey,
         url: options.url,
+        env: options.env,
       });
     } catch (error) {
       console.error('Failed:', error instanceof Error ? error.message : 'Unknown error');
@@ -1034,7 +1037,14 @@ ${chalk.dim(`Environment variables: ${cli} help env · JSON definitions for agen
 );
 
 program.commandsGroup(GROUPS.help);
+program.addHelpText('before', () => (isConfigured() ? '' : `${chalk.yellow(missingConfigMessage())}\n`));
 program.helpCommand(true);
 HelpJsonCommand.register(program);
 
 program.parse();
+
+function isConfigured(): boolean {
+  if (process.env.EXPLORBOT_AI_PROVIDER || process.env.EXPLORBOT_AI_MODEL) return true;
+  if (findGlobalConfig()) return true;
+  return EXPLORBOT_CONFIG_PATHS.some((file) => fs.existsSync(path.resolve(file)));
+}

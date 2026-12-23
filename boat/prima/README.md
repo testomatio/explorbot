@@ -13,9 +13,10 @@ npx prima-cli check "a workflow can be created and appears in the list" --expect
 ```bash
 npm install -g prima-cli      # install it
 npx prima-cli --help          # or run without installing
+prima-cli setup               # once per machine: provider and key in ~/.explorbot/.env
 ```
 
-Install it when an agent drives it: `npx` adds about 5 seconds to every call.
+Install it when an agent drives it: `npx` adds about 5 seconds to every call. Without a key every command says so and names `setup`; `prima-cli setup --provider <name> --api-key <key>` does the same unattended.
 
 Prima also ships inside [explorbot](https://www.npmjs.com/package/explorbot), so `npx explorbot prima <command>` runs the same tool if you already have it.
 
@@ -56,6 +57,7 @@ prima-cli browser stop
 | `browser stop` | Close the playwright-cli session |
 | `browser clear` | Close the session and remove the profile kept for this directory |
 | `config` | Show models, config file and paths used by this run |
+| `setup` | Choose an AI provider and store its key in `~/.explorbot/.env`, once per machine |
 | `skill` | Print the skill that teaches a coding agent to use prima, or install it with `--install` |
 
 `check` takes an outcome rather than a click path. It runs on the page you are already on and never reloads it, so an open dialog survives the check. Each `--expected` outcome comes back as PASSED, FAILED, CONTRADICTION or not verified — settled against a screenshot of the whole page, because what a user can see is the proof.
@@ -110,10 +112,11 @@ A step is cut from its start until the next step starts, at most 1.5 seconds pas
 
 ## AI model
 
-Prima needs a model, and one API key is all the setup there is. Export the key of the provider you use and prima picks that provider's recommended models for every role, from the list bundled with the package. There is no `init` to run and nothing is written for you.
+Prima needs a model, and one API key is all the setup there is. `prima-cli setup` stores a provider and its key in `~/.explorbot/.env` for every directory on the machine; an exported key works the same. Either way prima picks that provider's recommended models for every role, from the list bundled with the package. Nothing is written into your project.
 
 ```bash
-OPENROUTER_API_KEY=your-key
+prima-cli setup --provider openrouter --api-key your-key
+OPENROUTER_API_KEY=your-key      # or just for this shell
 ```
 
 `prima-cli recommended-models` prints every supported provider, the key each one reads, the models it gets per role, and which keys are already set. Prefer it to any model name written down elsewhere: the recommendations change between versions.
