@@ -150,6 +150,7 @@ function syncProviderDocs(check) {
       .map(([role, id]) => {
         if (role === 'decisionModel') return `    decisionModel: { provider: '${provider}', model: '${id}' },`;
         if (role === 'toolChoice') return `    toolChoice: '${id}',`;
+        if (role === 'reasoning') return `    reasoning: { ${Object.entries(id).map(([slot, effort]) => `${slot}: '${effort}'`).join(', ')} },`;
         return `    ${role}: ${provider}('${id}'),`;
       })
       .join('\n');

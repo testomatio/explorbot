@@ -97,7 +97,7 @@ interface AgentConfig extends HooksConfig {
   systemPrompt?: string;
   rules?: RuleEntry[];
   providerOptions?: Record<string, any>;
-  reasoning?: 'provider-default' | 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
+  reasoning?: ReasoningEffort;
   toolChoice?: ToolChoice;
 }
 
@@ -209,6 +209,7 @@ interface AIConfig {
   retryDelay?: number;
   maxParallelRequests?: number;
   toolChoice?: ToolChoice;
+  reasoning?: RoleReasoning;
   agents?: AgentsConfig;
 }
 
@@ -344,7 +345,7 @@ export type {
 
 export class ConfigParser {
   private static instance: ConfigParser;
-  private static recommended: Record<string, Record<string, string>> | null = null;
+  private static recommended: Record<string, RecommendedModels> | null = null;
   private config: ExplorbotConfig | null = null;
   private configPath: string | null = null;
   private runtimeTarget: string | null = null;
@@ -371,7 +372,7 @@ export class ConfigParser {
     }
   }
 
-  public static recommendedModels(): Record<string, Record<string, string>> {
+  public static recommendedModels(): Record<string, RecommendedModels> {
     ConfigParser.recommended ||= JSON.parse(readFileSync(new URL('../models.json', import.meta.url), 'utf8'));
     return ConfigParser.recommended!;
   }
@@ -705,7 +706,7 @@ export class ConfigParser {
       agents: { historian: screencast ? { enabled: true, screencast } : { enabled: false } },
     };
 
-    let recommended: Record<string, string> = {};
+    let recommended: RecommendedModels = {};
     if (provider) recommended = ConfigParser.recommendedModels()[provider] || {};
 
     const visionSpec = process.env.EXPLORBOT_VISION_MODEL;
@@ -718,6 +719,10 @@ export class ConfigParser {
 
     if (recommended.decisionModel) ai.decisionModel = { provider: provider!, model: recommended.decisionModel };
     ai.toolChoice = recommended.toolChoice as ToolChoice;
+
+    applyRecommendedReasoning(ai, modelSpec || provider!, 'model');
+    applyRecommendedReasoning(ai, visionSpec || provider!, 'visionModel');
+    applyRecommendedReasoning(ai, agenticSpec || provider!, 'agenticModel');
 
     const dirs = { knowledge: 'knowledge', experience: 'experience', output: 'output' };
     if (process.env.EXPLORBOT_OUTPUT) dirs.output = '.';
@@ -861,6 +866,11 @@ export async function resolveModel(spec: string, role: ModelRole = 'model'): Pro
   return createModel(spec, modelId);
 }
 
+export function applyRecommendedReasoning(ai: AIConfig, spec: string, role: ModelRole): void {
+  const effort = ConfigParser.recommendedModels()[spec]?.reasoning?.[role];
+  if (effort) ai.reasoning = { [role]: effort, ...ai.reasoning };
+}
+
 export function missingModelRoles(provider: string): ModelRole[] {
   const recommended = ConfigParser.recommendedModels()[provider] || {};
   return MODEL_ROLES.filter((role) => !recommended[role]);
@@ -932,7 +942,9 @@ export async function resolveConfigModels(ai?: AIConfig): Promise<void> {
   if (!ai) return;
 
   for (const role of MODEL_ROLES) {
-    if (typeof ai[role] === 'string') ai[role] = await resolveModel(ai[role], role);
+    if (typeof ai[role] !== 'string') continue;
+    applyRecommendedReasoning(ai, ai[role], role);
+    ai[role] = await resolveModel(ai[role], role);
   }
 
   await fillRecommendedModels(ai);
@@ -954,6 +966,7 @@ async function fillRecommendedModels(ai: AIConfig): Promise<void> {
   for (const role of MODEL_ROLES) {
     if (ai[role]) continue;
     if (!recommended[role]) continue;
+    applyRecommendedReasoning(ai, provider, role);
     ai[role] = await resolveModel(provider, role);
   }
 
@@ -1112,6 +1125,12 @@ function parseTelemetry(raw: string | undefined, siteUrl?: string) {
 type ModelRole = 'model' | 'visionModel' | 'agenticModel';
 
 type ToolChoice = 'auto' | 'required' | 'none';
+
+type ReasoningEffort = 'provider-default' | 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
+
+type RoleReasoning = Partial<Record<ModelRole, ReasoningEffort>>;
+
+type RecommendedModels = Partial<Record<ModelRole | 'decisionModel' | 'toolChoice', string>> & { reasoning?: RoleReasoning };
 
 interface RunBase {
   origin: string;
