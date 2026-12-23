@@ -1,11 +1,11 @@
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Decision } from '../../../src/ai/judge.ts';
 import { Navigator } from '../../../src/ai/navigator.ts';
 import { getEndpointFilePath } from '../../../src/browser-server.ts';
-import { ConfigParser } from '../../../src/config.ts';
+import { ConfigParser, outputPath } from '../../../src/config.ts';
 import { ExplorBot } from '../../../src/explorbot.ts';
 import { SettledExpectation, TestResult } from '../../../src/test-plan.ts';
 import { renderEnvelope } from '../src/envelope.ts';
@@ -1467,6 +1467,42 @@ describe('Prima AI availability', () => {
     const envelope = await prima.do(['click the login link']);
     expect(envelope.ok).toBe(false);
     expect(envelope.failure?.error).toContain('playwright-cli');
+  });
+});
+
+describe('Prima.pruneOutput', () => {
+  function outputFile(days: number, ...segments: string[]): string {
+    const file = outputPath(...segments);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, 'recorded', 'utf-8');
+    const time = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    utimesSync(file, time, time);
+    utimesSync(path.dirname(file), time, time);
+    return file;
+  }
+
+  test('removes states, requests, commands and session logs older than a week', async () => {
+    const stale = [outputFile(8, 'states', 'old.html'), outputFile(8, 'requests', 'xhr_001.request.yaml'), outputFile(8, 'prima', 'aaa111', 'aria.yml'), outputFile(8, 'prima', 'sessions', 'old.jsonl')];
+    const recent = [outputFile(6, 'states', 'new.html'), outputFile(6, 'requests', 'xhr_002.request.yaml'), outputFile(6, 'prima', 'bbb222', 'aria.yml'), outputFile(6, 'prima', 'sessions', 'new.jsonl')];
+
+    await fakePrima().prima.pruneOutput();
+
+    expect(stale.filter((file) => existsSync(file))).toEqual([]);
+    expect(existsSync(outputPath('prima', 'aaa111'))).toBe(false);
+    expect(recent.filter((file) => !existsSync(file))).toEqual([]);
+  });
+
+  test('keeps joined videos and everything outside its own folders, however old', async () => {
+    const kept = [outputFile(30, 'prima', 'purposes', 'checkout.webm'), outputFile(30, 'prima', 'purposes', 'checkout.jsonl'), outputFile(30, 'plans', 'login.md'), outputFile(30, 'reports', 'run.md'), outputFile(30, 'notes.json')];
+
+    await fakePrima().prima.pruneOutput();
+
+    expect(kept.filter((file) => !existsSync(file))).toEqual([]);
+  });
+
+  test('does nothing when no output was written yet', async () => {
+    rmSync(outputPath(), { recursive: true, force: true });
+    await expect(fakePrima().prima.pruneOutput()).resolves.toBeUndefined();
   });
 });
 

@@ -72,8 +72,8 @@ async function primaFor(options: any): Promise<Prima> {
   return new Prima(buildOptions(options));
 }
 
-async function runPrima(options: any, command: string, run: (prima: Prima) => Promise<EnvelopeData>, opts: { browser?: boolean; record?: boolean } = {}): Promise<void> {
-  const { browser = true, record = true } = opts;
+async function runPrima(options: any, command: string, run: (prima: Prima) => Promise<EnvelopeData>, opts: { browser?: boolean; record?: boolean; prune?: boolean } = {}): Promise<void> {
+  const { browser = true, record = true, prune = false } = opts;
   setQuietMode(!isVerboseMode());
   trackActivityLine();
   const prima = await primaFor(options);
@@ -82,6 +82,7 @@ async function runPrima(options: any, command: string, run: (prima: Prima) => Pr
   let envelope: EnvelopeData;
   try {
     if (browser) await prima.start();
+    if (prune) prima.pruneOutput();
     await prima.startVideo();
     envelope = await Observability.run(command, { tags: ['prima'], sessionId: options.purpose && safeFilename(options.purpose) }, () => run(prima));
   } catch (error) {
@@ -143,14 +144,14 @@ export function createPrimaCommands(name = 'prima'): Command {
   addCommonOptions(cmd.command('do <instructions...>').description('Run instructions, one argument each'))
     .option('--video', 'Record video for prima video; needs --purpose and ffmpeg')
     .action(async (instructions, options) => {
-      await runPrima(options, `do ${instructions.join(' ')}`, (prima) => prima.do(instructions));
+      await runPrima(options, `do ${instructions.join(' ')}`, (prima) => prima.do(instructions), { prune: true });
     });
 
   addCommonOptions(cmd.command('check <scenario>').description('Run a scenario as a test, with verification'))
     .option('--expected <outcome>', 'An outcome the run must reach; repeat the flag for several', (value: string, all: string[]) => [...all, value], [])
     .option('--video', 'Record video for prima video; needs --purpose and ffmpeg')
     .action(async (scenario, options) => {
-      await runPrima(options, `check ${scenario}`, (prima) => prima.check(scenario, options.expected));
+      await runPrima(options, `check ${scenario}`, (prima) => prima.check(scenario, options.expected), { prune: true });
     });
 
   addCommonOptions(cmd.command('ux [focus]').description('Review the area being worked on for UX issues, across breakpoints')).action(async (focus, options) => {

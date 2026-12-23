@@ -75,12 +75,17 @@ export function renderEnvelope(data: EnvelopeData): string {
 
 export function writeArtifacts(dir: string, snapshot: { aria: string | null; html: string | null; screenshot?: Buffer; requests: unknown[] }): ArtifactPaths {
   mkdirSync(dir, { recursive: true });
-  const paths: ArtifactPaths = {
-    aria: path.resolve(dir, ARTIFACT_FILES.aria),
-    html: path.resolve(dir, ARTIFACT_FILES.html),
-  };
-  writeFileSync(paths.aria, snapshot.aria ?? '', 'utf-8');
-  writeFileSync(paths.html, snapshot.html ?? '', 'utf-8');
+  const paths: ArtifactPaths = {};
+
+  if (snapshot.aria) {
+    paths.aria = path.resolve(dir, ARTIFACT_FILES.aria);
+    writeFileSync(paths.aria, snapshot.aria, 'utf-8');
+  }
+
+  if (snapshot.html) {
+    paths.html = path.resolve(dir, ARTIFACT_FILES.html);
+    writeFileSync(paths.html, snapshot.html, 'utf-8');
+  }
 
   if (snapshot.screenshot) {
     paths.screenshot = path.resolve(dir, ARTIFACT_FILES.screenshot);
@@ -95,7 +100,9 @@ export function writeArtifacts(dir: string, snapshot: { aria: string | null; htm
 }
 
 export function readArtifacts(dir: string): ArtifactPaths {
-  const paths: ArtifactPaths = { aria: path.resolve(dir, ARTIFACT_FILES.aria), html: path.resolve(dir, ARTIFACT_FILES.html) };
+  const paths: ArtifactPaths = {};
+  if (existsSync(path.resolve(dir, ARTIFACT_FILES.aria))) paths.aria = path.resolve(dir, ARTIFACT_FILES.aria);
+  if (existsSync(path.resolve(dir, ARTIFACT_FILES.html))) paths.html = path.resolve(dir, ARTIFACT_FILES.html);
   if (existsSync(path.resolve(dir, ARTIFACT_FILES.screenshot))) paths.screenshot = path.resolve(dir, ARTIFACT_FILES.screenshot);
   if (existsSync(path.resolve(dir, ARTIFACT_FILES.network))) paths.network = path.resolve(dir, ARTIFACT_FILES.network);
   if (existsSync(path.resolve(dir, ARTIFACT_FILES.video))) paths.video = path.resolve(dir, ARTIFACT_FILES.video);
@@ -263,11 +270,14 @@ function tabsLabel(tabs: number): string {
 
 export function renderArtifacts(data: EnvelopeData): string | null {
   if (!data.artifacts) return null;
-  const lines = [`aria:       ${data.artifacts.aria}`, `html:       ${data.artifacts.html}`];
+  const lines: string[] = [];
+  if (data.artifacts.aria) lines.push(`aria:       ${data.artifacts.aria}`);
+  if (data.artifacts.html) lines.push(`html:       ${data.artifacts.html}`);
   if (data.artifacts.screenshot) lines.push(`screenshot: ${data.artifacts.screenshot}`);
   if (data.artifacts.network) lines.push(`network:    ${data.artifacts.network}`);
   if (data.artifacts.video) lines.push(`video:      ${data.artifacts.video}`);
   if (data.artifacts.files?.length) lines.push(`also here:  ${data.artifacts.files.join(', ')}`);
+  if (!lines.length) return null;
   return section('Artifacts', lines.join('\n'));
 }
 
@@ -281,8 +291,8 @@ function section(title: string, body: string): string {
 }
 
 export interface ArtifactPaths {
-  aria: string;
-  html: string;
+  aria?: string;
+  html?: string;
   screenshot?: string;
   network?: string;
   video?: string;

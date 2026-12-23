@@ -108,6 +108,10 @@ prima-cli video --purpose "checkout" --steps 0001=2-4 --steps 0003=1,5 --step-ti
 
 A step is cut from its start until the next step starts, at most 1.5 seconds past its end, so the page has time to show the result.
 
+## Automatic cleanup
+
+Each `do` and `check` removes states, requests, recorded commands and session logs older than a week from the output directory it writes to, in the background while the command runs. Recordings go with their commands, so join them within a week; joined videos and purpose histories are kept.
+
 ## AI model
 
 Prima needs a model, and one API key is all the setup there is. Export the key of the provider you use and prima picks that provider's recommended models for every role, from the list bundled with the package. There is no `init` to run and nothing is written for you.

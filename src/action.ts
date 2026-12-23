@@ -131,20 +131,22 @@ class Action {
         await page?.screencast?.showOverlays().catch(() => {});
       }
 
-      // Save HTML to file
-      const htmlFile = safeFilename(`${stateHash}_${timestamp}`, '.html');
-      const htmlPath = join(statesDir, htmlFile);
-      fs.writeFileSync(htmlPath, html, 'utf8');
+      let htmlFile: string | undefined = undefined;
+      if (html) {
+        htmlFile = safeFilename(`${stateHash}_${timestamp}`, '.html');
+        fs.writeFileSync(join(statesDir, htmlFile), html, 'utf8');
+      }
 
       debugLog('Captured page state');
-      // Save logs to file
-      const logFile = safeFilename(`${stateHash}_${timestamp}`, '.log');
-      const logPath = join(statesDir, logFile);
       const formattedLogs = browserLogs.map((log: any) => {
         const logTimestamp = new Date().toISOString();
         return `[${logTimestamp}] ${log.type.toUpperCase()}: ${log.text}`;
       });
-      fs.writeFileSync(logPath, `${formattedLogs.join('\n')}\n`, 'utf8');
+      let logFile: string | undefined = undefined;
+      if (formattedLogs.length) {
+        logFile = safeFilename(`${stateHash}_${timestamp}`, '.log');
+        fs.writeFileSync(join(statesDir, logFile), `${formattedLogs.join('\n')}\n`, 'utf8');
+      }
 
       debugLog('Page:', { url, title, size: html.length, html: html.substring(0, 100) });
 
