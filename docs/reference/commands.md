@@ -738,7 +738,7 @@ Run it as `npx explorbot prima <command>` or through the standalone `prima` bin.
 | `prima config` | Show the AI models prima runs on and the config file they come from |
 | `prima skills [name...]` | Install the bundled skills for Claude Code, Codex and OpenCode — the `prima` skill by default; `--global` writes them into the home directory |
 | `prima skill` | Print the `prima` skill; `--install [local|global]` installs it. Alias of `prima skills install` |
-| `prima browser {start [url]\|stop\|clear}` | Open or close the browser session prima drives, through `playwright-cli` or, with `start --engine moli`, in [Moli](../web-testing/engines.md#prima). `start` reports the session when one is already open and keeps one profile per directory; `clear` removes it |
+| `prima browser {start [url]\|stop\|clear}` | Open or close the playwright-cli session prima drives; both run `playwright-cli`. `start` reports the session when one is already open and keeps one profile per directory; `clear` removes it |
 
 ### Choosing a command
 

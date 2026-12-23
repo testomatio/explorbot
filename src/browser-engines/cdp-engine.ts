@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { type EngineCapabilities, LIGHTPANDA_CAPABILITIES, MOLI_CAPABILITIES } from './capabilities.ts';
 import type { BrowserContext, Page } from 'playwright';
@@ -34,11 +33,6 @@ export class CdpEngine implements BrowserEngine {
 
     this.server ||= new CdpServer(this.spec, this.options);
     return this.server.endpoint();
-  }
-
-  async serveDetached(extraArgs: string[][]): Promise<DetachedServer> {
-    if (this.owned) return new CdpServer(this.spec, this.options).startDetached(extraArgs);
-    return { endpoint: (await this.resolveEndpoint())! };
   }
 
   async stop(): Promise<void> {
@@ -97,39 +91,13 @@ class CdpServer {
     await helper._finishTest();
   }
 
-  async startDetached(extraArgs: string[][]): Promise<DetachedServer> {
-    const helper = this.createHelper();
-    const port = await helper._findFreePort();
-    const args = this.options.args || this.spec.defaultArgs;
-    const added = extraArgs.filter(([flag]) => !args.includes(flag)).flat();
-    helper.binaryPath = helper._resolveBinary();
-    helper.options.port = port;
-
-    const child = spawn(helper.binaryPath, ['serve', ...args, ...added, '--host', '127.0.0.1', '--port', String(port)], { detached: true, stdio: 'ignore' });
-    child.once('error', (error) => {
-      helper.serverError = error;
-    });
-    child.once('exit', (code) => {
-      helper.serverError ||= new Error(`it exited with code ${code}`);
-    });
-    child.unref();
-
-    await helper._waitForServer().catch((error: Error) => {
-      child.kill('SIGKILL');
-      throw error;
-    });
-    return { endpoint: `http://127.0.0.1:${port}`, pid: child.pid };
-  }
-
-  private createHelper(): any {
+  private async start(): Promise<void> {
     const Helper = nodeRequire(`codeceptjs/lib/helper/${this.spec.helper}`).default;
     const helper = new Helper({ binaryPath: this.options.binary, serverStartTimeout: START_TIMEOUT_MS });
-    if (helper._resolveBinary()) return helper;
-    throw new Error(`No ${this.spec.name} binary found. Set ${this.spec.binaryEnv} or engine.binary, or start it yourself with "${this.spec.startHint}" and pass --engine-endpoint.`);
-  }
+    if (!helper._resolveBinary()) {
+      throw new Error(`No ${this.spec.name} binary found. Set ${this.spec.binaryEnv} or engine.binary, or start it yourself with "${this.spec.startHint}" and pass --engine-endpoint.`);
+    }
 
-  private async start(): Promise<void> {
-    const helper = this.createHelper();
     const args = this.options.args || this.spec.defaultArgs;
     helper.server = { ...helper.server, args: (port: number) => ['serve', ...args, '--host', '127.0.0.1', '--port', String(port)] };
     this.helper = helper;
@@ -154,11 +122,6 @@ interface CdpEngineSpec {
   binaryEnv: string;
   defaultArgs: string[];
   startHint: string;
-}
-
-export interface DetachedServer {
-  endpoint: string;
-  pid?: number;
 }
 
 export async function engineAlive(endpoint: string): Promise<boolean> {

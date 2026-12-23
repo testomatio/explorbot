@@ -97,7 +97,6 @@ playwright-cli close           # end
 - With no session open, every prima command fails and prints the `playwright-cli open` command to run. Run it, then retry.
 - `npx prima-cli browser start <url>` opens the page through playwright-cli and hands over to it; prima only attaches. `browser stop` closes it, `browser clear` removes the profile kept for this directory.
 - `npx prima-cli browser start` on an open session reports it.
-- `npx prima-cli browser start <url> --engine moli` opens Moli, a lighter headless browser, when its binary is installed; later commands need no flag. A `note:` line says when Chromium was opened instead. If a page is slow to read on Moli, run `browser stop` and start again without `--engine`.
 - `--pw-session <title>` picks the session when several playwright-cli sessions are open. `--endpoint <ep>` attaches to a browser server directly, skipping discovery.
 - Prima requires Node.js 22+.
 - Every command is logged as it runs; `npx prima-cli report` turns the session into an html and markdown report, browser open or not. `--purpose "<goal>"` groups commands; `report` and `video` build from it.

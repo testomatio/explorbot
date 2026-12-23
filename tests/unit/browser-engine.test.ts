@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'bun:test';
 import { ALL_CAPABILITIES, createBrowserEngine, enableEngineForSession, type EngineOptions, validateEngineConfig } from '../../src/browser-engines/browser-engine.ts';
 import { LIGHTPANDA_CAPABILITIES, MOLI_CAPABILITIES } from '../../src/browser-engines/capabilities.ts';
-import { type CdpEngine, engineAlive } from '../../src/browser-engines/cdp-engine.ts';
+import { engineAlive } from '../../src/browser-engines/cdp-engine.ts';
 import { ConfigParser, type ExplorbotConfig } from '../../src/config.ts';
 import { Stats } from '../../src/stats.ts';
 
@@ -99,30 +99,6 @@ describe('browser engine', () => {
     },
     30_000
   );
-
-  it.skipIf(process.platform === 'win32')(
-    'starts a detached server that outlives the engine, without repeating configured arguments',
-    async () => {
-      const dir = fakeEngineDir();
-      const engine = createBrowserEngine(config('moli', { binary: join(dir, 'engine.sh'), args: ['--realtime', '--resource'] })) as CdpEngine;
-      const server = await engine.serveDetached([['--resource'], ['--profile-dir', '/tmp/profile']]);
-      await engine.stop();
-
-      expect(await engineAlive(server.endpoint)).toBe(true);
-      const argv: string[] = JSON.parse(readFileSync(join(dir, 'argv.json'), 'utf8'));
-      expect(argv.slice(2)).toEqual(['serve', '--realtime', '--resource', '--profile-dir', '/tmp/profile', '--host', '127.0.0.1', '--port', new URL(server.endpoint).port]);
-
-      process.kill(server.pid!, 'SIGKILL');
-      rmSync(dir, { recursive: true, force: true });
-    },
-    30_000
-  );
-
-  it('fails at once when the detached server cannot start', async () => {
-    const engine = createBrowserEngine(config('moli', { binary: '/nonexistent/moli' })) as CdpEngine;
-
-    await expect(engine.serveDetached([])).rejects.toThrow(/Failed to start moli at \/nonexistent\/moli/);
-  });
 
   it('refuses to start an engine whose binary is not installed', async () => {
     const path = process.env.PATH;

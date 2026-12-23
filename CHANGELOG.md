@@ -1,24 +1,5 @@
 # Changelog
 
-## 2026-12-23
-
-### New CLI Options
-- **`prima browser start --engine moli`** — Opens the page in [Moli](docs/web-testing/engines.md#prima), a lighter headless browser, instead of Chromium. It stays open between commands, so `do`, `check` and the rest need no flag, and `browser stop` closes it. Chromium opens instead, with the reason on a `note:` line, when Moli is not installed, does not start, or cannot open or read the page in time. Environment twin: `PRIMA_CLI_ENGINE`.
-  ```bash
-  prima browser start https://app.example.com --engine moli
-  prima check "the settings page saves a changed theme"
-  prima browser stop
-  ```
-- **`prima browser start --engine-endpoint <url>`** — Uses a Moli server you started yourself; `browser stop` leaves it running.
-  ```bash
-  prima browser start https://app.example.com --engine moli --engine-endpoint http://127.0.0.1:9222
-  ```
-
-### Changes
-- [Explorer] Moli now starts with `--realtime` instead of `--lazy`. With `--lazy`, text that changed after a click read as empty and menus opened on hover counted as hidden, so `I.see` failed on text that was on the page. A config that sets `engine.moli.args` to `--lazy` should switch to `--realtime`.
-- [Prima] `browser clear` removes the Moli profile of the directory along with the Chromium one.
-- [Prima] Videos of a browser opened without a fixed viewport are recorded at the size of its window instead of 800×600.
-
 ## 2026-12-21
 
 ### New CLI Options

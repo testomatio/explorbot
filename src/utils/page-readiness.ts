@@ -4,7 +4,7 @@ export async function waitForPageReadiness(page: any, options: PageReadinessOpti
   if (!page) return false;
 
   const timeout = options.timeout ?? 6000;
-  await waitForDomLoaded(page, timeout);
+  await page.waitForLoadState?.('domcontentloaded', { timeout })?.catch(() => {});
 
   await Promise.race([waitForNetworkIdle(page, timeout), waitForDomQuiet(page, timeout), waitForVisibleSpinnersHidden(page, options.spinnerSelectors || [], timeout), sleep(timeout)]).catch(() => {});
   return waitForPageBodyContent(page, timeout);
@@ -62,15 +62,6 @@ function waitForDomQuiet(page: any, timeout: number): Promise<void> {
       { timeout, polling: 100 }
     )
     .catch(() => {});
-}
-
-function waitForDomLoaded(page: any, timeout: number): Promise<void> {
-  const loadEvent = page.waitForLoadState?.('domcontentloaded', { timeout });
-  const loadedDocument = page.waitForFunction?.(() => document.readyState !== 'loading', undefined, { timeout });
-  return Promise.any([loadEvent, loadedDocument].filter(Boolean)).then(
-    () => {},
-    () => {}
-  );
 }
 
 function waitForNetworkIdle(page: any, timeout: number): Promise<void> {

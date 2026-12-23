@@ -119,11 +119,7 @@ export function createPrimaCommands(name = 'prima'): Command {
   rootOptions = () => cmd.opts();
 
   addCommonOptions(
-    cmd
-      .command('browser')
-      .description('Report the browser session prima drives; start opens one through playwright-cli, or in Moli with --engine moli, stop closes it, clear removes the profile kept for this directory')
-      .argument('[action]', 'start, stop or clear', 'start')
-      .argument('[url]', 'Page to open on start')
+    cmd.command('browser').description('Report the playwright-cli session prima drives; start opens one through playwright-cli, stop closes it, clear removes the profile kept for this directory').argument('[action]', 'start, stop or clear', 'start').argument('[url]', 'Page to open on start')
   ).action(async (action, url, options) => {
     if (!['start', 'stop', 'clear'].includes(action)) cmd.error(`error: unknown browser action '${action}', use start, stop or clear`);
     if (url) options.url = url;

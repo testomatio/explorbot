@@ -23,7 +23,7 @@ Requires Node.js 22.13+. Playwright browsers come from `npx playwright install c
 
 ## Session
 
-Prima drives a browser opened by `playwright-cli`, or [Moli](#moli). `browser start` and `browser stop` hand over to `playwright-cli open` and `playwright-cli close`:
+Prima drives a browser opened by `playwright-cli` and never launches one itself. `browser start` and `browser stop` hand over to `playwright-cli open` and `playwright-cli close`:
 
 ```bash
 prima-cli browser start https://app.example.com
@@ -34,18 +34,6 @@ prima-cli browser stop
 `browser start` reports the session when one is already open. `--pw-session <title>` names the session to open or close. A session you opened with `playwright-cli open` yourself works the same way.
 
 `browser start` keeps one browser profile per directory, so a login survives `browser stop` and the next `browser start` in that directory is already signed in. Profiles live in `~/.explorbot/profiles`, one per directory and `--pw-session`. `--incognito` opens a clean profile instead; `browser clear` closes the session and removes the kept one.
-
-### Moli
-
-[Moli](https://github.com/lexmount/moli) is a headless browser that starts faster than Chromium and takes less memory. Put its binary on your `PATH` as `moli`, or point `MOLI_PATH` at it, and name it when the session starts:
-
-```bash
-prima-cli browser start https://app.example.com --engine moli
-```
-
-Every command after that drives the same page, with no flag needed, until `browser stop`. `PRIMA_CLI_ENGINE=moli` makes Moli the default. When Moli is missing, does not start, or cannot open or read the page in time, `browser start` opens Chromium and prints the reason on a `note:` line.
-
-Moli keeps its own profile, so a login made in Chromium is not there. It is slow on very large pages; if a page takes too long, run `browser stop` and start again without `--engine`. `--engine-endpoint <url>` uses a Moli server you started yourself, which `browser stop` leaves running.
 
 ## Commands
 
@@ -64,7 +52,7 @@ Moli keeps its own profile, so a login made in Chromium is not there. It is slow
 | `status --purpose <text>` | Show the current page and every command run with that purpose, with its verdict |
 | `report` | Turn every command of a session into one html and markdown report |
 | `video` | Join and edit the `do` and `check` recordings of a purpose into one video |
-| `browser start [url]` | Open a session for prima to drive, or report the one already open. `--engine moli` opens Moli instead of Chromium |
+| `browser start [url]` | Open a playwright-cli session for prima to drive, or report the one already open |
 | `browser stop` | Close the playwright-cli session |
 | `browser clear` | Close the session and remove the profile kept for this directory |
 | `config` | Show models, config file and paths used by this run |

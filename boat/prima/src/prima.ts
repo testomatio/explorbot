@@ -13,8 +13,6 @@ import { JUDGE_PAGE_CAP, UNDECIDED } from '../../../src/ai/judge.ts';
 import { getPreviousResearch } from '../../../src/ai/researcher/cache.ts';
 import { actionRule, locatorRule } from '../../../src/ai/rules.ts';
 import { createAgentTools, createCodeceptJSTools, createRefTools } from '../../../src/ai/tools.ts';
-import { type BrowserEngine, createBrowserEngine } from '../../../src/browser-engines/browser-engine.ts';
-import { CdpEngine } from '../../../src/browser-engines/cdp-engine.ts';
 import { getAliveEndpoint, listInstances } from '../../../src/browser-server.ts';
 import { ConfigCommand } from '../../../src/commands/config-command.ts';
 import { ConfigMissingError, ConfigParser, EXPLORBOT_ENV_VARS, type ExplorbotConfig, boatEnvName, modelName, modelProvider, outputPath, providerKeyHelp, setBoatEnvPrefix } from '../../../src/config.ts';
@@ -32,8 +30,6 @@ import { mdq } from '../../../src/utils/markdown-query.ts';
 import { Screencast } from '../../../src/utils/screencast.ts';
 import { safeFilename, truncate } from '../../../src/utils/strings.ts';
 import { type ArtifactPaths, type EnvelopeData, type HistoryEntry, type InstanceInfo, STATUS_FILE, STEP_FILES, VIDEO_FILE, readArtifacts, writeArtifacts } from './envelope.ts';
-import { PrimaHelp } from './help.ts';
-import { MoliSession, connectMoli } from './moli-session.ts';
 import { isFunctionExpression, takePwValue, toCodeceptWrapper } from './pw-parser.ts';
 import { type PwServerDescriptor, readDescriptors, selectDescriptor } from './pw-registry.ts';
 import { type SessionRun, commandNumber, latestSessionFile, purposeFile, readSession, recordCommand, sessionFile, sessionsDir } from './session-log.ts';
@@ -50,7 +46,6 @@ const AI_AGENT_NAME = 'prima';
 const CONNECT_TIMEOUT = 3000;
 const HISTORY_TITLE_CAP = 90;
 const HISTORY_DETAIL_CAP = 160;
-const MOLI_PROFILE_SUFFIX = '-moli';
 const requireLib = createRequire(import.meta.url);
 
 const VOLATILE_COLUMNS = ['CSS', 'XPath', 'Coordinates', 'eidx'];
@@ -643,12 +638,9 @@ export class Prima {
 
   async browserCheck(): Promise<string> {
     const config = await this.loadConfig();
-    const engine = createBrowserEngine(config);
     let discovery = await this.discover();
-    let note = '';
-    if (engine.cdp && discovery.match && !discovery.match.engine) note = 'a Chromium session was already open; to drive Moli, run browser stop, then browser start again';
     if (!discovery.match && (this.pwSessionTitle() || !discovery.candidates.length)) {
-      note = await this.openSession(engine);
+      this.openPlaywrightSession();
       discovery = await this.discover();
     }
     const { match, candidates, browser } = discovery;
@@ -656,25 +648,20 @@ export class Prima {
     if (!match) throw this.missingSessionError(candidates);
     let ai = 'none, only pw and state work until a provider API key is exported';
     if (config.ai?.model) ai = `${modelProvider(config.ai.model)} ${modelName(config.ai.model)}`;
-    const lines = [`browser: ${this.attachmentLabel(match)} at ${match.endpoint}`, `ai: ${ai}`];
-    if (note) lines.push(`note: ${note}`);
-    return lines.join('\n');
+    return `browser: ${this.attachmentLabel(match)} at ${match.endpoint}\nai: ${ai}`;
   }
 
   async browserStop(): Promise<string> {
-    if (await new MoliSession(this.sessionTitle()).close()) return 'browser: moli session closed';
     if (this.playwrightCli(['close']).status) throw new Error('playwright-cli close failed, see its output above.');
     return 'browser: playwright-cli session closed';
   }
 
   async browserClear(): Promise<string> {
     const dir = this.profileDir();
-    const kept = [dir, `${dir}${MOLI_PROFILE_SUFFIX}`].filter((profile) => existsSync(profile));
-    if (!kept.length) return `browser: no profile kept for this directory (${dir})`;
-    await new MoliSession(this.sessionTitle()).close();
+    if (!existsSync(dir)) return `browser: no profile kept for this directory (${dir})`;
     this.playwrightCli(['close']);
-    for (const profile of kept) rmSync(profile, { recursive: true, force: true });
-    return `browser: profile removed (${kept.join(', ')})`;
+    rmSync(dir, { recursive: true, force: true });
+    return `browser: profile removed (${dir})`;
   }
 
   async config(json?: boolean): Promise<string> {
@@ -940,13 +927,12 @@ export class Prima {
 
     if (!match && candidates.length) throw this.missingSessionError(candidates);
 
-    const { cdp } = createBrowserEngine(config);
-    if (!cdp && (await this.connectOwnInstance())) return;
+    if (await this.connectOwnInstance()) return;
 
-    throw this.missingSessionError(candidates, cdp);
+    throw this.missingSessionError(candidates);
   }
 
-  private missingSessionError(candidates: PwServerDescriptor[], cdp = false): Error {
+  private missingSessionError(candidates: PwServerDescriptor[]): Error {
     if (candidates.length) {
       const titles = candidates.map((candidate) => candidate.title).join(', ');
       return new Error(dedent`
@@ -955,33 +941,12 @@ export class Prima {
       `);
     }
 
-    if (cdp) return new Error(`No browser session is open for prima to drive.\nStart one first:\n  ${PrimaHelp.invokedAs()} browser start ${this.options.url || '<url>'}`);
-
     return new Error(dedent`
       No playwright-cli session is open for prima to drive.
       Start one first:
         playwright-cli open ${this.options.url || '<url>'}
       Prima attaches to this workspace session by default and never launches a browser itself.
     `);
-  }
-
-  private async openSession(engine: BrowserEngine): Promise<string> {
-    if (engine.name === 'lightpanda') throw new Error('Prima drives playwright or moli. Lightpanda drops the open page when a command disconnects, so it cannot hold a session.');
-    if (!(engine instanceof CdpEngine)) {
-      this.openPlaywrightSession();
-      return '';
-    }
-
-    let profile: string | undefined;
-    if (!this.options.incognito) profile = `${this.profileDir()}${MOLI_PROFILE_SUFFIX}`;
-    const failure = await new MoliSession(this.sessionTitle())
-      .open(engine, { url: this.options.url || this.configBaseUrl(), profile, workspaceDir: path.resolve(this.options.path || '.') })
-      .then(() => null)
-      .catch((error: unknown) => error);
-    if (!failure) return '';
-
-    this.openPlaywrightSession();
-    return `this is Chromium, because Moli could not be used: ${browserErrorMessage(failure)}`;
   }
 
   private openPlaywrightSession(): void {
@@ -995,7 +960,8 @@ export class Prima {
   private profileDir(): string {
     const dir = path.resolve(this.options.path || '.');
     const hash = createHash('sha1').update(dir).digest('hex').slice(0, 8);
-    return path.join(globalDir(), 'profiles', safeFilename(`${path.basename(dir)}-${this.sessionTitle()}-${hash}`));
+    const session = this.pwSessionTitle() || 'default';
+    return path.join(globalDir(), 'profiles', safeFilename(`${path.basename(dir)}-${session}-${hash}`));
   }
 
   private playwrightCli(command: string[]) {
@@ -1015,11 +981,7 @@ export class Prima {
     return this.options.pwSession ?? process.env.PLAYWRIGHT_CLI_SESSION;
   }
 
-  private sessionTitle(): string {
-    return this.pwSessionTitle() || 'default';
-  }
-
-  private async discover(descriptors = [...readDescriptors(MoliSession.registryDir()), ...readDescriptors()]): Promise<Discovery> {
+  private async discover(descriptors = readDescriptors()): Promise<Discovery> {
     const opts = { title: this.pwSessionTitle() };
 
     const alive = new Map<PwServerDescriptor, Browser>();
@@ -1051,7 +1013,6 @@ export class Prima {
   }
 
   private async connectDescriptor(descriptor: PwServerDescriptor): Promise<Browser | null> {
-    if (descriptor.engine) return connectMoli(descriptor.endpoint, CONNECT_TIMEOUT).catch(() => null);
     const connected = await this.connectWith(this.descriptorLib(descriptor), descriptor);
     if (connected) return connected;
     return this.connectWith(playwright, descriptor);
@@ -1074,7 +1035,6 @@ export class Prima {
 
   private attachmentLabel(descriptor: PwServerDescriptor): string {
     if (!descriptor.title) return `endpoint ${descriptor.endpoint}`;
-    if (descriptor.engine) return `${descriptor.engine} session "${descriptor.title}"`;
     if (!descriptor.workspaceDir) return `playwright-cli session "${descriptor.title}"`;
     return `playwright-cli session "${descriptor.title}", workspace ${descriptor.workspaceDir}`;
   }
