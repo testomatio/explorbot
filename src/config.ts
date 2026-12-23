@@ -720,6 +720,10 @@ export class ConfigParser {
     if (recommended.decisionModel) ai.decisionModel = { provider: provider!, model: recommended.decisionModel };
     ai.toolChoice = recommended.toolChoice as ToolChoice;
 
+    applyRecommendedReasoning(ai, modelSpec || provider!, 'model');
+    applyRecommendedReasoning(ai, visionSpec || provider!, 'visionModel');
+    applyRecommendedReasoning(ai, agenticSpec || provider!, 'agenticModel');
+
     const dirs = { knowledge: 'knowledge', experience: 'experience', output: 'output' };
     if (process.env.EXPLORBOT_OUTPUT) dirs.output = '.';
 
@@ -859,10 +863,12 @@ export async function resolveModel(spec: string, role: ModelRole = 'model'): Pro
     throw new Error(`Provider "${spec}" has no recommended ${role}. Set it explicitly as "provider/model-id".`);
   }
 
-  const model = await createModel(spec, modelId);
-  const effort = recommended.reasoning?.[role];
-  if (!effort) return model;
-  return withReasoning(model, effort);
+  return createModel(spec, modelId);
+}
+
+export function applyRecommendedReasoning(ai: AIConfig, spec: string, role: ModelRole): void {
+  const effort = ConfigParser.recommendedModels()[spec]?.reasoning?.[role];
+  if (effort) ai.reasoning = { [role]: effort, ...ai.reasoning };
 }
 
 export function missingModelRoles(provider: string): ModelRole[] {
@@ -936,27 +942,16 @@ export async function resolveConfigModels(ai?: AIConfig): Promise<void> {
   if (!ai) return;
 
   for (const role of MODEL_ROLES) {
-    if (typeof ai[role] === 'string') ai[role] = await resolveModel(ai[role], role);
+    if (typeof ai[role] !== 'string') continue;
+    applyRecommendedReasoning(ai, ai[role], role);
+    ai[role] = await resolveModel(ai[role], role);
   }
 
   await fillRecommendedModels(ai);
 
-  for (const role of MODEL_ROLES) {
-    const effort = ai.reasoning?.[role];
-    if (effort && ai[role]) ai[role] = await withReasoning(ai[role], effort);
-  }
-
   for (const agent of Object.values(ai.agents || {})) {
     if (typeof agent?.model === 'string') agent.model = await resolveModel(agent.model);
   }
-}
-
-async function withReasoning(model: any, reasoning: ReasoningEffort): Promise<any> {
-  const { wrapLanguageModel } = await import('ai');
-  return wrapLanguageModel({
-    model,
-    middleware: { specificationVersion: 'v4', transformParams: async ({ params }) => ({ ...params, reasoning: params.reasoning ?? reasoning }) },
-  });
 }
 
 async function fillRecommendedModels(ai: AIConfig): Promise<void> {
@@ -971,6 +966,7 @@ async function fillRecommendedModels(ai: AIConfig): Promise<void> {
   for (const role of MODEL_ROLES) {
     if (ai[role]) continue;
     if (!recommended[role]) continue;
+    applyRecommendedReasoning(ai, provider, role);
     ai[role] = await resolveModel(provider, role);
   }
 

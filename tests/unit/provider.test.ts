@@ -141,6 +141,28 @@ describe('Provider', () => {
     });
 
     it.each([
+      ['the role effort by default', {}, 'model', 'low'],
+      ['the agent effort over the role effort', { agents: { tester: { reasoning: 'high' } } }, 'model', 'high'],
+      ['no effort for a role without one', {}, 'agenticModel', undefined],
+    ])('should send %s', async (_name, configured: any, role, expected) => {
+      let reasoning: any;
+      const buildModel = () =>
+        new MockLanguageModelV3({
+          provider: 'test',
+          modelId: 'reasoning-model',
+          doGenerate: async (params: any) => {
+            reasoning = params.reasoning;
+            return { text: 'ok', finishReason: 'stop', usage: { inputTokens: 1, outputTokens: 1 }, content: [{ type: 'text' as const, text: 'ok' }] };
+          },
+        });
+      Object.assign(aiConfig, { model: buildModel(), agenticModel: buildModel(), reasoning: { model: 'low' } }, configured);
+
+      await provider.chat([{ role: 'user', content: 'Hi' }], (aiConfig as any)[role], { agentName: 'tester' });
+
+      expect(reasoning).toBe(expected);
+    });
+
+    it.each([
       ['the agent', { agents: { tester: { toolChoice: 'auto' } } }],
       ['every agent', { toolChoice: 'auto' }],
       ['the agent over every agent', { toolChoice: 'none', agents: { tester: { toolChoice: 'auto' } } }],

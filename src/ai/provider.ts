@@ -7,7 +7,7 @@ import type { ModelMessage } from 'ai';
 import dedent from 'dedent';
 import { z } from 'zod';
 import { clearActivity, setActivity } from '../activity.ts';
-import { type AIConfig, PROVIDERS, configuredModels, modelName as getModelName, modelProvider } from '../config.js';
+import { type AIConfig, MODEL_ROLES, PROVIDERS, configuredModels, modelName as getModelName, modelProvider } from '../config.js';
 import { executionController } from '../execution-controller.ts';
 import { Observability } from '../observability.ts';
 import { Stats } from '../stats.ts';
@@ -240,7 +240,8 @@ export class Provider {
 
   private finalizeConfig(config: Record<string, any>, options: any, telemetry: any): void {
     if (telemetry) config.telemetry = telemetry;
-    const reasoning = this.getReasoningForAgent(options.agentName);
+    const role = MODEL_ROLES.find((name) => this.config[name] === config.model);
+    const reasoning = this.getReasoningForAgent(options.agentName) || this.config.reasoning?.[role!];
     if (reasoning) config.reasoning ??= reasoning;
   }
 
@@ -742,6 +743,7 @@ export class Provider {
       model: this.config.visionModel,
       abortSignal: executionController.getAbortSignal(),
     };
+    if (this.config.reasoning?.visionModel) config.reasoning ??= this.config.reasoning.visionModel;
     if (telemetry) config.telemetry = telemetry;
 
     try {
