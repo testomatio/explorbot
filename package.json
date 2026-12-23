@@ -32,6 +32,7 @@
     "boat/prima/package.json",
     "boat/prima/README.md",
     "rules/",
+    "skills/",
     "assets/sample-files/",
     "models.json"
   ],

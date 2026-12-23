@@ -52,8 +52,8 @@ export class PrimaHelp {
       ${cli} research                 map the page into locators
       ${cli} pw "<fn>"                run a Playwright function (no AI)
 
-      ${cli} skill              usage guide for coding agents
-      ${cli} skill --install    install it: local (default) or global
+      ${cli} skills             skills for coding agents
+      ${cli} skills install     install the prima skill: --global for the home directory
       ${cli} --help             all commands and options
       ${cli} <command> --help   options of one command
     `);
@@ -74,8 +74,8 @@ export class PrimaHelp {
     return dedent(`
       Install this skill for Claude Code, Codex and OpenCode:
 
-        ${this.name} skill --install          into this project
-        ${this.name} skill --install global   into your home directory
+        ${this.name} skills install            into this project
+        ${this.name} skills install --global   into your home directory
     `);
   }
 }
