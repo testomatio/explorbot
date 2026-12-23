@@ -2,11 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os, { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { render } from 'ink-testing-library';
-import React from 'react';
 import { ApibotConfigParser } from '../../boat/api-tester/src/config.ts';
 import { runInit, runInitCommand } from '../../src/commands/init-command.ts';
-import InitWizard from '../../src/components/InitWizard.tsx';
 import { ConfigParser, PROVIDERS } from '../../src/config.ts';
 import { listSites, registerSite, resolveSiteTarget, siteFolderName } from '../../src/global-config.ts';
 
@@ -24,23 +21,6 @@ function writeGlobalConfig(body = GLOBAL_CONFIG): string {
   const configPath = join(dir, 'config.js');
   writeFileSync(configPath, body, 'utf8');
   return configPath;
-}
-
-async function waitForFrame(wizard: ReturnType<typeof render>, text: string): Promise<void> {
-  for (let attempt = 0; attempt < 100; attempt++) {
-    if (wizard.lastFrame()?.includes(text)) return;
-    await Bun.sleep(10);
-  }
-}
-
-async function typeUntilFrame(wizard: ReturnType<typeof render>, input: string, text: string): Promise<void> {
-  for (let attempt = 0; attempt < 10; attempt++) {
-    wizard.stdin.write(input);
-    for (let tick = 0; tick < 10; tick++) {
-      if (wizard.lastFrame()?.includes(text)) return;
-      await Bun.sleep(10);
-    }
-  }
 }
 
 function siteDir(folder: string): string {
@@ -598,33 +578,48 @@ describe('explorbot init', () => {
     }
   });
 
-  it('writes the app url into the config and the api key into .env', () => {
+  it('writes the app url into the config and the api key into ~/.explorbot/.env, not into the project', () => {
     const consoleSpy = spyOn(console, 'log').mockImplementation(() => {});
 
     try {
       runInitCommand({ path: workDir, provider: 'groq', apiKey: 'test-key', url: 'http://localhost:3000' });
 
       const config = readFileSync(join(workDir, 'explorbot.config.js'), 'utf8');
-      const env = readFileSync(join(workDir, '.env'), 'utf8');
       expect(config).toContain("url: 'http://localhost:3000'");
       expect(config).toContain("recommendedModels: 'groq'");
-      expect(env).toContain('GROQ_API_KEY=test-key');
-      expect(env).toContain('# OPENROUTER_API_KEY=');
+      expect(readFileSync(join(home, '.explorbot', '.env'), 'utf8')).toContain('GROQ_API_KEY=test-key');
+      expect(existsSync(join(workDir, '.env'))).toBe(false);
     } finally {
       consoleSpy.mockRestore();
     }
   });
 
-  it('merges the api key into an existing .env without clobbering other lines', () => {
+  it('creates .env in the project with --env, merges the key into an existing one and gitignores it', () => {
     const consoleSpy = spyOn(console, 'log').mockImplementation(() => {});
+    mkdirSync(join(workDir, '.git'));
     writeFileSync(join(workDir, '.env'), '# AI provider API keys\nOPENAI_API_KEY=keep-me\n', 'utf8');
 
     try {
-      runInitCommand({ path: workDir, provider: 'groq', apiKey: 'test-key' });
+      runInitCommand({ path: workDir, provider: 'groq', apiKey: 'test-key', env: true });
 
       const env = readFileSync(join(workDir, '.env'), 'utf8');
       expect(env).toContain('OPENAI_API_KEY=keep-me');
       expect(env).toContain('GROQ_API_KEY=test-key');
+      const gitignore = readFileSync(join(workDir, '.gitignore'), 'utf8');
+      expect(gitignore).toContain('.env');
+      expect(gitignore).toContain('output/');
+      expect(existsSync(join(home, '.explorbot', '.env'))).toBe(false);
+    } finally {
+      consoleSpy.mockRestore();
+    }
+  });
+
+  it('writes no .gitignore outside a git repository', () => {
+    const consoleSpy = spyOn(console, 'log').mockImplementation(() => {});
+
+    try {
+      runInitCommand({ path: workDir, provider: 'groq' });
+      expect(existsSync(join(workDir, '.gitignore'))).toBe(false);
     } finally {
       consoleSpy.mockRestore();
     }
@@ -640,22 +635,47 @@ describe('explorbot init', () => {
     expect(readFileSync(join(home, '.explorbot', '.env'), 'utf8')).toContain('GROQ_API_KEY=test-key');
   });
 
-  it('uses an explicit provider locally when a project path is given', async () => {
-    await runInit({ path: workDir, provider: 'anthropic' });
+  it('scaffolds the current directory when a provider is named without --path', async () => {
+    const originalCwd = process.cwd();
+    process.chdir(workDir);
 
-    const config = readFileSync(join(workDir, 'explorbot.config.js'), 'utf8');
-    const env = readFileSync(join(workDir, '.env'), 'utf8');
-    expect(config).toContain("recommendedModels: 'anthropic'");
-    expect(env).toContain('ANTHROPIC_API_KEY=');
-    expect(env).toContain('# OPENROUTER_API_KEY=');
-    expect(existsSync(join(home, '.explorbot', 'config.js'))).toBe(false);
+    try {
+      await runInit({ provider: 'anthropic' });
+
+      const config = readFileSync(join(workDir, 'explorbot.config.js'), 'utf8');
+      expect(config).toContain("recommendedModels: 'anthropic'");
+      expect(existsSync(join(workDir, '.env'))).toBe(false);
+      expect(existsSync(join(home, '.explorbot', 'config.js'))).toBe(false);
+    } finally {
+      process.chdir(originalCwd);
+    }
   });
 
-  it('keeps an explicit provider global when no project path is given', async () => {
-    await runInit({ provider: 'groq' });
+  it('writes the global config only with --global', async () => {
+    await runInit({ global: true, provider: 'groq' });
 
     expect(readFileSync(join(home, '.explorbot', 'config.js'), 'utf8')).toContain("model: 'groq/");
     expect(existsSync(join(workDir, 'explorbot.config.js'))).toBe(false);
+  });
+
+  it('init --global without a provider writes nothing and names the flags to pass', async () => {
+    const consoleSpy = spyOn(console, 'log').mockImplementation(() => {});
+    const originalIsTTY = process.stdin.isTTY;
+    Object.defineProperty(process.stdin, 'isTTY', { value: false, configurable: true });
+    const originalExit = process.exit;
+    (process as any).exit = (code?: number) => {
+      throw new Error(`exit:${code}`);
+    };
+
+    try {
+      await expect(runInit({ global: true })).rejects.toThrow('exit:1');
+      expect(existsSync(join(home, '.explorbot', 'config.js'))).toBe(false);
+      expect(consoleSpy.mock.calls.flat().join('\n')).toContain('init --global --provider');
+    } finally {
+      (process as any).exit = originalExit;
+      Object.defineProperty(process.stdin, 'isTTY', { value: originalIsTTY, configurable: true });
+      consoleSpy.mockRestore();
+    }
   });
 
   it('refuses to overwrite an existing global config without --force and keeps the stored key', async () => {
@@ -676,136 +696,6 @@ describe('explorbot init', () => {
     } finally {
       (process as any).exit = originalExit;
     }
-  });
-
-  it('never renders the API key in clear text', async () => {
-    const noop = () => {};
-    const wizard = render(React.createElement(InitWizard, { mode: 'global', globalConfigExists: false, onLocal: noop, onComplete: noop, onCancel: noop }));
-
-    wizard.stdin.write('\r');
-    await waitForFrame(wizard, 'Enter the API key');
-    await typeUntilFrame(wizard, 'sk-secret-value', '•');
-
-    expect(wizard.lastFrame()).toContain('Enter the API key');
-    expect(wizard.lastFrame()).not.toContain('sk-secret-value');
-    expect(wizard.lastFrame()).toContain('•');
-  });
-
-  it('collects the provider, api key and app url in the local flow', async () => {
-    const noop = () => {};
-    let setup: { provider: string; apiKey: string; url: string } | null = null;
-    const wizard = render(
-      React.createElement(InitWizard, {
-        mode: 'local',
-        globalConfigExists: false,
-        onLocal: noop,
-        onComplete: noop,
-        onCancel: noop,
-        onLocalSetup: (value) => {
-          setup = value;
-        },
-      })
-    );
-
-    expect(wizard.lastFrame()).toContain('Pick an AI provider');
-    expect(wizard.lastFrame()).toContain('the current directory');
-
-    wizard.stdin.write('\r');
-    await waitForFrame(wizard, 'Enter the API key');
-    await Bun.sleep(50);
-
-    wizard.stdin.write('sk-local-key');
-    await Bun.sleep(50);
-    wizard.stdin.write('\r');
-    await waitForFrame(wizard, 'Check the key');
-    await Bun.sleep(50);
-
-    wizard.stdin.write('n');
-    await waitForFrame(wizard, 'What is the URL');
-    await Bun.sleep(50);
-
-    wizard.stdin.write('http://localhost:3000');
-    await Bun.sleep(50);
-    wizard.stdin.write('\r');
-    await Bun.sleep(50);
-
-    expect(setup).toEqual({ provider: Object.keys(PROVIDERS)[0], apiKey: 'sk-local-key', url: 'http://localhost:3000' });
-  });
-
-  it('rejects an invalid url and stays on the url step', async () => {
-    const noop = () => {};
-    let setup: { provider: string; apiKey: string; url: string } | null = null;
-    const wizard = render(
-      React.createElement(InitWizard, {
-        mode: 'local',
-        globalConfigExists: false,
-        onLocal: noop,
-        onComplete: noop,
-        onCancel: noop,
-        onLocalSetup: (value) => {
-          setup = value;
-        },
-      })
-    );
-
-    wizard.stdin.write('\r');
-    await waitForFrame(wizard, 'Enter the API key');
-    await Bun.sleep(50);
-
-    wizard.stdin.write('sk-key');
-    await Bun.sleep(50);
-    wizard.stdin.write('\r');
-    await waitForFrame(wizard, 'Check the key');
-    await Bun.sleep(50);
-
-    wizard.stdin.write('n');
-    await waitForFrame(wizard, 'What is the URL');
-    await Bun.sleep(50);
-
-    wizard.stdin.write('not-a-url');
-    await Bun.sleep(50);
-    wizard.stdin.write('\r');
-    await waitForFrame(wizard, 'Enter a full URL');
-
-    expect(setup).toBeNull();
-    expect(wizard.lastFrame()).toContain('What is the URL');
-  });
-
-  it('cancels the local provider flow without picking a provider', async () => {
-    const noop = () => {};
-    let cancelled = false;
-    let setup: { provider: string; apiKey: string; url: string } | null = null;
-    const wizard = render(
-      React.createElement(InitWizard, {
-        mode: 'local',
-        globalConfigExists: false,
-        onLocal: noop,
-        onComplete: noop,
-        onCancel: () => {
-          cancelled = true;
-        },
-        onLocalSetup: (value) => {
-          setup = value;
-        },
-      })
-    );
-
-    wizard.stdin.write('\u001b');
-    await Bun.sleep(50);
-
-    expect(cancelled).toBe(true);
-    expect(setup).toBeNull();
-  });
-
-  it('offers both installations and marks global as installed', () => {
-    const noop = () => {};
-    const chooser = render(React.createElement(InitWizard, { mode: 'choose', globalConfigExists: true, onLocal: noop, onComplete: noop, onCancel: noop }));
-    expect(chooser.lastFrame()).toContain('Local');
-    expect(chooser.lastFrame()).toContain('(already installed)');
-
-    const wizard = render(React.createElement(InitWizard, { mode: 'global', globalConfigExists: false, onLocal: noop, onComplete: noop, onCancel: noop }));
-    expect(wizard.lastFrame()).toContain('Pick an AI provider');
-    expect(wizard.lastFrame()).not.toContain('(already installed)');
   });
 
   it('falls back to the local flow outside an interactive terminal', async () => {

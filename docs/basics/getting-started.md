@@ -15,13 +15,19 @@ You need Node.js 24+ (or Bun), an AI provider key, and a modern terminal — iTe
 
 ## 2. Configure
 
-Run the setup wizard:
+Start explorbot in a terminal and it walks you through the setup on its first run — AI provider, API key, the site to test and how to sign in:
 
 ```bash
-npx explorbot init
+npx explorbot start
 ```
 
-It asks for your AI provider, its API key, and your app's URL, then writes everything for you: `explorbot.config.js`, an `.env` file with the key stored, and an `output/` folder. No manual file editing.
+The key is stored in `~/.explorbot/.env`, outside your project. For a script or an agent, `init` writes the project files unattended:
+
+```bash
+npx explorbot init --provider openrouter --api-key sk-... --url http://localhost:3000
+```
+
+Either way you get `explorbot.config.js` and an `output/` folder added to `.gitignore`; nothing with a key lands in the project unless you ask for `init --env`. No manual file editing.
 
 The generated config keeps models simple — one line picks the recommended set for your provider:
 

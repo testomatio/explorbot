@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { Command } from 'commander';
 import { RecommendedModelsCommand } from '../../../src/commands/recommended-models-command.ts';
-import { providerWithKey } from '../../../src/config.ts';
+import { ConfigMissingError, providerWithKey } from '../../../src/config.ts';
 import { Observability } from '../../../src/observability.ts';
 import { browserErrorMessage } from '../../../src/utils/browser-errors.ts';
 import { isVerboseMode, setQuietMode } from '../../../src/utils/logger.ts';
@@ -106,6 +106,10 @@ export function createPrimaCommands(name = 'prima'): Command {
   cmd.option('--pw-session <title>', 'Title of the playwright-cli session to attach to');
   cmd.option('--url <url>', 'Page to open when the session has no page yet');
   const help = new PrimaHelp();
+  const primaError = (error: unknown): string => {
+    if (error instanceof ConfigMissingError) return help.notConfigured();
+    return browserErrorMessage(error);
+  };
   cmd.addHelpText('before', `${help.mainUsage()}\n`);
   cmd.addHelpText('after', `\n${help.footer()}`);
   cmd
@@ -129,7 +133,7 @@ export function createPrimaCommands(name = 'prima'): Command {
       if (action === 'clear') console.log(await prima.browserClear());
       if (action === 'start') console.log(await prima.browserCheck());
     } catch (error) {
-      console.error(browserErrorMessage(error));
+      console.error(primaError(error));
       process.exit(1);
     }
     process.exit(0);
@@ -169,9 +173,7 @@ export function createPrimaCommands(name = 'prima'): Command {
     .option('--overlay <kind>', 'Show what each step logged over its video: console-errors, console-logs, network or network-errors; repeatable', repeat, [])
     .action(async (options) => {
       setQuietMode(!isVerboseMode());
-      const output = await (await primaFor(options))
-        .video({ list: options.list, only: options.only, caption: options.caption, speed: options.speed, hold: options.hold, steps: options.steps, stepTime: options.stepTime, overlay: options.overlay })
-        .catch((error: unknown) => browserErrorMessage(error));
+      const output = await (await primaFor(options)).video({ list: options.list, only: options.only, caption: options.caption, speed: options.speed, hold: options.hold, steps: options.steps, stepTime: options.stepTime, overlay: options.overlay }).catch((error: unknown) => primaError(error));
       console.log(output);
       process.exit(0);
     });
@@ -208,19 +210,34 @@ export function createPrimaCommands(name = 'prima'): Command {
 
   addCommonOptions(cmd.command('report').description('Turn every command of a session into one html and markdown report')).action(async (options) => {
     setQuietMode(!isVerboseMode());
-    console.log(await (await primaFor(options)).report().catch((error: unknown) => browserErrorMessage(error)));
+    console.log(await (await primaFor(options)).report().catch((error: unknown) => primaError(error)));
     process.exit(0);
   });
 
   addCommonOptions(cmd.command('config').description('Show models, config file and paths used by this run')).action(async (options) => {
     setQuietMode(!isVerboseMode());
     const prima = await primaFor(options);
-    console.log(await prima.config(options.json).catch((error: unknown) => browserErrorMessage(error)));
+    console.log(await prima.config(options.json).catch((error: unknown) => primaError(error)));
     await prima.stop().catch(() => {});
     process.exit(0);
   });
 
   RecommendedModelsCommand.register(cmd);
+
+  cmd
+    .command('setup')
+    .description('Choose an AI provider and store its API key in ~/.explorbot/.env, once per machine')
+    .option('--provider <name>', 'AI provider; asked for when several are possible')
+    .option('--api-key <key>', 'API key, stored in ~/.explorbot/.env; asked for when the provider has no key yet')
+    .action(async (options) => {
+      const { setupPrima } = await import('./setup.ts');
+      try {
+        await setupPrima({ provider: options.provider, apiKey: options.apiKey }, help);
+      } catch (error) {
+        console.error(primaError(error));
+        process.exit(1);
+      }
+    });
 
   cmd
     .command('skill')

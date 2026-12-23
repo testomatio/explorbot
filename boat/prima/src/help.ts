@@ -1,5 +1,6 @@
 import path from 'node:path';
 import dedent from 'dedent';
+import { PROVIDERS } from '../../../src/config.ts';
 
 const NPX_HINT = 'npx adds about 5 seconds to every call. Install once with: npm install -g prima-cli, then call prima-cli directly.';
 
@@ -54,6 +55,7 @@ export class PrimaHelp {
 
       ${cli} skill              usage guide for coding agents
       ${cli} skill --install    install it: local (default) or global
+      ${cli} setup              choose an AI provider and store its key, once per machine
       ${cli} --help             all commands and options
       ${cli} <command> --help   options of one command
     `);
@@ -68,6 +70,17 @@ export class PrimaHelp {
 
   footer(): string {
     return `Options of one command: ${this.name} <command> --help\nUsage guide: ${this.name} skill`;
+  }
+
+  notConfigured(): string {
+    return dedent(`
+      ${this.name} is not configured: no AI provider with an API key was found.
+
+        Set up:  ${this.name} setup --provider <provider> --api-key <key>      the key is stored in ~/.explorbot/.env
+        Or:      EXPLORBOT_AI_PROVIDER=openrouter OPENROUTER_API_KEY=<key> ${this.name} <command>
+
+      Providers: ${Object.keys(PROVIDERS).join(', ')}
+    `);
   }
 
   install(): string {

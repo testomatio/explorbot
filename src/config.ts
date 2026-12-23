@@ -892,19 +892,15 @@ export function envConfigRequested(): boolean {
 export function missingConfigMessage(configFile = 'explorbot.config.js'): string {
   const cli = getCliName();
   return dedent`
-    No AI configuration found. Set up explorbot in one of these ways:
+    Explorbot is not configured yet: no AI provider with an API key was found.
 
-      Global - configure this machine once, then run from any directory:
-        ${cli} init --global
+      Set up this project:    ${cli} init --provider <provider> --api-key <key>
+      Or this machine:        ${cli} init --global --provider <provider> --api-key <key>
+      Guided, in a terminal:  ${cli} start
+      No files written:       EXPLORBOT_AI_PROVIDER=openrouter OPENROUTER_API_KEY=<key> EXPLORBOT_URL=https://your-app ${cli} <command>
 
-      Local - create ${configFile} for this project:
-        ${cli} init
-
-      Environment - one-off run, no files written:
-        EXPLORBOT_AI_PROVIDER=openrouter EXPLORBOT_URL=https://your-app.example.com ${cli} ...
-
-    Providers: ${Object.keys(PROVIDERS).join(', ')}
-    See the models each one recommends: ${cli} recommended-models
+    The key goes to ~/.explorbot/.env. Config file, when there is one: ${configFile}.
+    Providers: ${Object.keys(PROVIDERS).join(', ')} · recommended models: ${cli} recommended-models
   `;
 }
 

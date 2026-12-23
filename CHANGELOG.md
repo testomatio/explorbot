@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-23
+
+### New CLI Options
+- **`prima setup [--provider <name>] [--api-key <key>]`** — Configures prima for the machine: stores the provider's key in `~/.explorbot/.env` and writes `~/.explorbot/config.js`, so every directory can run prima. Without the flags it asks in a terminal, without echoing the key; outside one it names the flag to pass. Every prima command without a key now says so and points to `setup`.
+  ```bash
+  prima setup                                        # asks for the provider and key
+  prima setup --provider openrouter --api-key sk-... # unattended
+  ```
+- **`explorbot init --env`** — Also creates `.env` in the project with the key in it, and adds `.env` to `.gitignore`. Without it no `.env` appears in the project.
+  ```bash
+  explorbot init --provider groq --api-key <key> --env
+  ```
+
+### Changes
+- `explorbot init` is unattended and always works on the current directory (or `--path`): it writes `explorbot.config.js` and `output/`, adds `output/` to `.gitignore` of the project's repository, and stores the API key in `~/.explorbot/.env` instead of a `.env` in the project. `--global` configures the machine and needs `--provider`. The terminal wizard is gone: the guided setup is `explorbot start`, which asks for the provider, key, site and sign-in on its first run. `--provider` no longer switches to the global config by itself.
+- Without any configuration, a command prints one actionable list: `init` for this project, `init --global` for the machine, `start` for the guided setup, or the environment variables for a run that writes no files. The bare `explorbot` command shows the same list above its help.
+- After the guided setup the log names the folder everything is written to (knowledge, experience, reports, states).
+- The sign-in step of the guided setup no longer remembers a password typed in clear text: values written as `password: …` or `password …` are moved to `${env.NAME}` placeholders, asked for on the next screen and stored in `~/.explorbot/.env`; the knowledge file keeps the placeholders only. `~/.explorbot/.env` is created readable by its owner only.
+
 ## 2026-12-21
 
 ### New CLI Options

@@ -1,9 +1,10 @@
 import { useKeyboard } from '@opentui/react';
 import React, { useMemo, useState } from 'react';
-import type { SetupChoice, SetupStep } from '../commands/init-command.ts';
+import { type SetupChoice, type SetupStep, protectLoginSecrets } from '../commands/init-command.ts';
 import { type ProviderChoice, providerChoices } from '../config.ts';
 import { listSites, siteUrlFromInput } from '../global-config.ts';
 import { KnowledgeTracker } from '../knowledge-tracker.ts';
+import { registerSecret } from '../utils/secrets.ts';
 import { theme } from './theme.ts';
 import { Dialog, FilterList, type ListItem, TextField } from './overlays/Dialog.tsx';
 
@@ -45,11 +46,14 @@ export function Setup({ step, onDone, onCancel }: { step: SetupStep; onDone: (ch
   if (step.stage === 'url') content = <UrlStep onSubmit={setUrl} />;
   const finish = (draft: LoginDraft, vars: Record<string, string> = {}) => onDone({ url: url || undefined, auth: draft.text || undefined, saveAuth: draft.save && !!draft.text, vars });
   const submitLogin = (draft: LoginDraft) => {
-    if (!KnowledgeTracker.envVars(draft.text).length) {
-      finish(draft);
+    const moved = draft.save ? protectLoginSecrets(draft.text) : { text: draft.text, secrets: [] };
+    for (const secret of moved.secrets) registerSecret(secret);
+    const next = { ...draft, text: moved.text };
+    if (!KnowledgeTracker.envVars(next.text).length) {
+      finish(next);
       return;
     }
-    setLogin(draft);
+    setLogin(next);
   };
   if (step.stage === 'url' && url) content = <AuthStep url={url} onSubmit={submitLogin} />;
   if (step.stage === 'url' && url && login) content = <VarsStep names={KnowledgeTracker.envVars(login.text)} onSubmit={(vars) => finish(login, vars)} />;
@@ -163,13 +167,15 @@ function AuthStep({ url, onSubmit }: { url: string; onSubmit: (draft: LoginDraft
     setSave(!save);
   });
   const placeholders = KnowledgeTracker.envVars(text);
+  const moved = useMemo(() => (save ? protectLoginSecrets(text).names : []), [text, save]);
+  const names = [...new Set([...placeholders, ...moved])];
   let mark = '[ ]';
   if (save) mark = '[x]';
   let next = 'Leave empty if no login is needed';
-  if (placeholders.length) next = `Next: set ${placeholders.join(', ')}`;
+  if (names.length) next = `Next: set ${names.join(', ')}`;
   return (
     <Dialog title="Sign-in" footer="enter continue · tab use example · ctrl+r remember · esc back" width={80} height={14}>
-      <Field label={`How does Explorbot sign in to ${URL.parse(siteUrlFromInput(url))?.host || url}?`} hint="Put secrets in ${env.NAME}, you set them next">
+      <Field label={`How does Explorbot sign in to ${URL.parse(siteUrlFromInput(url))?.host || url}?`} hint="Passwords and tokens are moved to ${env.NAME} and asked next">
         <TextField placeholder="login ${env.EMAIL} password ${env.PASSWORD}" suggestion onInput={setText} onSubmit={(value: string) => onSubmit({ text: value.trim(), save })} />
       </Field>
       <box marginTop={1} onMouseUp={() => setSave(!save)}>
@@ -178,7 +184,7 @@ function AuthStep({ url, onSubmit }: { url: string; onSubmit: (draft: LoginDraft
           <span fg={theme.text}>Remember for next runs</span>
         </text>
       </box>
-      {save && text && !placeholders.length && <text fg={theme.warning}>{'! Saved as typed. Use ${env.NAME} for passwords.'}</text>}
+      {save && text && !names.length && <text fg={theme.warning}>{'! Saved as typed — name secrets (password: …) to keep them out'}</text>}
       <text fg={theme.accent2} marginTop={1}>
         {next}
       </text>
