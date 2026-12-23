@@ -19,6 +19,7 @@ import type { Agent, AgentDeps } from './agent.js';
 import { Conversation } from './conversation.ts';
 import { EXPLICIT_TOOL_NAMES } from './explicit-tools.ts';
 import type { Fisherman } from './fisherman.ts';
+import { pageEvidence } from './judge.ts';
 import { WithSessionDedup } from './planner/session-dedup.ts';
 import { getActiveStyle } from './planner/styles.ts';
 import { WithSubPages, getPlannedByStateHash, getRegisteredPlan, registerPlan } from './planner/subpages.ts';
@@ -32,6 +33,7 @@ import { type Scout, ScoutQuery } from './scout.ts';
 const debugLog = createDebug('explorbot:planner');
 
 const MAX_FORMAT_ATTEMPTS = 3;
+const BLOCKED_PAGE_STATEMENT = 'The page asks to sign in, or to complete another required step, instead of showing the content its URL is for. A page whose URL is itself for signing in or registering does not count, and neither does a page that shows its content and only offers a sign-in link.';
 
 const PlannerBase = WithSessionDedup(WithSubPages(Object as unknown as new (...args: any[]) => object));
 
@@ -195,6 +197,10 @@ export class Planner extends PlannerBase implements Agent {
 
     const result = await Observability.run(`planner: ${state.url}`, { tags, sessionId: state.url }, async () => {
       const actionResult = ActionResult.fromState(state);
+      if (!feature && !this.currentPlan) {
+        const blocked = await this.provider.oracle(BLOCKED_PAGE_STATEMENT, pageEvidence(actionResult), { agentName: 'planner', telemetry: { functionId: 'planner.blockedPage' } });
+        if (blocked) throw new PlanningBlockedError(state.url, 'it asks for sign-in or another required step before showing its content', feature, style);
+      }
       const conversation = await this.buildConversation(actionResult, style, parentPlan, feature);
 
       if (feature) {

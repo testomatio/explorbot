@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-23
+
+### Changes
+- [Planner] A page that asks for sign-in or another required step instead of showing its content is now reported as blocked before it is researched. Before, the page was researched first and only then found to be blocked. Planning with a focus still researches the page first, so a sign-in form can be tested on purpose.
+- [Researcher] A page section without a meaningful class, role or id can now be located by its semantic tag, such as `main`, `header` or `aside`. Before, such sections were often reported as broken, and the page was researched up to three times.
+
 ## 2026-12-21
 
 ### New CLI Options

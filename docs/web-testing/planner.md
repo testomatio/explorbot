@@ -6,10 +6,11 @@ The Planner agent turns Researcher findings into test scenarios. Each scenario h
 
 When you run `/plan` or `/explore`, the Planner:
 
-1. Receives the Researcher's UI map of the current page.
-2. Applies a planning style.
-3. Generates 3 to 12 scenarios with steps and expected outcomes.
-4. Assigns priorities based on business importance.
+1. Checks whether the page is blocked: it asks for sign-in or another required step instead of showing its content. A blocked page is handed to the [Captain](./agents.md) without research. This check is skipped when you set a focus.
+2. Receives the Researcher's UI map of the current page.
+3. Applies a planning style.
+4. Generates 3 to 12 scenarios with steps and expected outcomes.
+5. Assigns priorities based on business importance.
 
 Run it again and the Planner adds new scenarios in a different style. It skips scenarios that already exist.
 
