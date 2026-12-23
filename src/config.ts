@@ -264,7 +264,7 @@ interface ExplorbotConfig {
   action?: ActionConfig;
   dirs?: {
     knowledge: string;
-    experience: string;
+    experience?: string;
     output: string;
     spec?: string | string[];
   };
@@ -466,6 +466,8 @@ export class ConfigParser {
       this.config = config;
       this.runtimeTarget = target;
       this.configPath = sourcePath;
+      config.dirs ??= { knowledge: 'knowledge', output: 'output' };
+      config.dirs.experience ??= this.defaultExperienceDir(config.dirs.output);
 
       // Restore original directory after successful config load
       if (options?.path && originalCwd !== process.cwd()) {
@@ -498,6 +500,11 @@ export class ConfigParser {
     const config = this.getConfig();
     if (!this.configPath) throw new Error('Config path not found');
     return this.resolveProjectDir(config.dirs?.output || 'output');
+  }
+
+  public getExperienceDir(): string {
+    const dirs = this.getConfig().dirs;
+    return this.resolveProjectDir(dirs?.experience || this.defaultExperienceDir(dirs?.output || 'output'));
   }
 
   public getProjectRoot(): string {
@@ -619,7 +626,7 @@ export class ConfigParser {
     const instance = ConfigParser.getInstance();
     if (!instance.config?.dirs) return [];
 
-    return [instance.config.dirs.knowledge, instance.config.dirs.experience, instance.config.dirs.output, dirname(instance.configPath || '')].filter((dir) => dir?.includes('test-dirs'));
+    return [instance.config.dirs.knowledge, instance.getExperienceDir(), instance.config.dirs.output, dirname(instance.configPath || '')].filter((dir) => dir?.includes('test-dirs'));
   }
 
   // For testing purposes only - clean up all test directories
@@ -646,7 +653,7 @@ export class ConfigParser {
     await resolveConfigModels(merged.ai);
     resolveLangfuse(merged.ai, site.baseUrl);
 
-    merged.dirs = { knowledge: 'knowledge', experience: 'experience', output: 'output' };
+    merged.dirs = { knowledge: 'knowledge', output: 'output' };
     merged.playwright = { ...merged.playwright, browser: merged.playwright?.browser || 'chromium', url: site.baseUrl };
     materializeKnowledge(this.site.dir);
 
@@ -654,10 +661,19 @@ export class ConfigParser {
     return merged;
   }
 
+  /** Experience lives inside the output folder, unless an earlier version already created an experience folder beside it. */
+  private defaultExperienceDir(output: string): string {
+    if (existsSync(this.resolveProjectDir('experience'))) {
+      tag('info').log('Experience stays in the existing experience/ folder; move it into output/ to use the new location');
+      return 'experience';
+    }
+    return join(output, 'experience');
+  }
+
   private applyEnvSpec(config: ExplorbotConfig): void {
     const spec = process.env.EXPLORBOT_SPEC;
     if (!spec) return;
-    if (!config.dirs) config.dirs = { knowledge: 'knowledge', experience: 'experience', output: 'output' };
+    if (!config.dirs) config.dirs = { knowledge: 'knowledge', output: 'output' };
     config.dirs.spec = spec;
   }
 
@@ -719,7 +735,7 @@ export class ConfigParser {
     if (recommended.decisionModel) ai.decisionModel = { provider: provider!, model: recommended.decisionModel };
     ai.toolChoice = recommended.toolChoice as ToolChoice;
 
-    const dirs = { knowledge: 'knowledge', experience: 'experience', output: 'output' };
+    const dirs = { knowledge: 'knowledge', output: 'output' };
     if (process.env.EXPLORBOT_OUTPUT) dirs.output = '.';
 
     return {
@@ -811,7 +827,6 @@ export class ConfigParser {
       },
       dirs: {
         knowledge: 'knowledge',
-        experience: 'experience',
         output: 'output',
       },
     };

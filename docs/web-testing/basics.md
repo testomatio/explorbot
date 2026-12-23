@@ -28,7 +28,7 @@ States are the anchor points for everything else. Navigation history is a chain 
 Explorbot keeps two directories of markdown files next to your config:
 
 - `knowledge/` — facts **you** teach it: credentials, quirks, hints, small automations. Each file targets pages by URL pattern, so knowledge for `/login` loads only on the login page and knowledge for `*` loads everywhere.
-- `experience/` — what it **learned by doing**: failed attempts, working resolutions, session notes. Files are named after state hashes, so lessons from a page are re-read the next time that page appears.
+- `output/experience/` — what it **learned by doing**: failed attempts, working resolutions, session notes. Files are named after state hashes, so lessons from a page are re-read the next time that page appears.
 
 Knowledge is the input you control; experience accumulates on its own. Both are plain markdown you can read and edit. See [Knowledge](../workflow/knowledge.md).
 
@@ -78,7 +78,7 @@ Every run leaves artifacts behind:
 - **Test plans** in `output/plans/` — the scenarios as markdown, with priorities and results. You can re-run, edit, or extend them. See [Test Plans](../workflow/test-plans.md).
 - **Runnable tests** in `output/tests/` — CodeceptJS/Playwright code generated from successful runs, ready to commit and run in CI. See [Automated Tests](./automated-tests.md).
 - **A session report** in `output/reports/` — a human-readable summary that clusters defects, UX issues, and execution problems by root cause. See [Reporting](../workflow/reporting.md).
-- **Experience files** in `experience/` — the lessons that make the next run faster and less error-prone.
+- **Experience files** in `output/experience/` — the lessons that make the next run faster and less error-prone.
 
 ## Where to go next
 

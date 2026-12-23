@@ -384,9 +384,9 @@ your-project/
 │   │   └── wait-for-toasts.md
 │   └── planner/
 │       └── styles/      # Custom planning styles
-├── experience/          # Learned patterns (auto-generated)
-│   └── abc123.md
-└── output/              # Test results (auto-generated)
+└── output/              # Test results and learned patterns (auto-generated)
+    ├── experience/
+    │   └── abc123.md
     ├── states/
     ├── research/
     ├── plans/
@@ -405,6 +405,8 @@ dirs: {
   output: './test/output',
 }
 ```
+
+Experience lives inside the output folder. A project that already has an `experience/` folder beside `output/` keeps using it; set `dirs.experience` to move it.
 
 ## Environment variables
 
@@ -472,8 +474,7 @@ Env files fill in rather than override: the `.env` of the working directory is r
     │   ├── explorbot.config.js  # this site's settings, extends config.js
     │   ├── site.json            # base URL, first and last run
     │   ├── knowledge/
-    │   ├── experience/
-    │   └── output/              # states, plans, reports, tests
+    │   └── output/              # states, plans, reports, tests, experience
     └── localhost_3000/
 ```
 
@@ -655,7 +656,7 @@ export default {
   dirs: {
     spec: 'spec',                     // Application specification bundle
     knowledge: 'knowledge',        // Domain knowledge files
-    experience: 'experience',      // Learned patterns
+    experience: 'output/experience', // Learned patterns, inside output unless an experience/ folder already exists
     output: 'output',              // Test results and logs
   },
 

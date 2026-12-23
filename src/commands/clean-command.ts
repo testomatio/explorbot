@@ -9,14 +9,9 @@ export const CLEAN_TARGETS: Record<string, { description: string; getDir: () => 
   research: { description: 'research cache', getDir: () => outputPath('research') },
   plans: { description: 'test plans', getDir: () => outputPath('plans') },
   tests: { description: 'generated tests', getDir: () => outputPath('tests') },
-  experiences: { description: 'experience files', getDir: () => getExperienceDir() },
+  experiences: { description: 'experience files', getDir: () => ConfigParser.getInstance().getExperienceDir() },
   output: { description: 'all output files', getDir: () => outputPath() },
 };
-
-function getExperienceDir(): string {
-  const configParser = ConfigParser.getInstance();
-  return configParser.resolveProjectDir(configParser.getConfig().dirs?.experience || 'experience');
-}
 
 function cleanDirectoryContents(dirPath: string): number {
   if (!existsSync(dirPath)) return 0;
