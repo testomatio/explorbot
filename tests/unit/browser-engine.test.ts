@@ -86,7 +86,7 @@ describe('browser engine', () => {
 
       expect(await engineAlive(endpoint)).toBe(true);
       const argv: string[] = JSON.parse(readFileSync(join(dir, 'argv.json'), 'utf8'));
-      expect(argv.slice(2)).toEqual(['serve', '--lazy', '--host', '127.0.0.1', '--port', new URL(endpoint).port]);
+      expect(argv.slice(2)).toEqual(['serve', '--realtime', '--host', '127.0.0.1', '--port', new URL(endpoint).port]);
 
       const attached = createBrowserEngine(config('moli', { endpoint }));
       expect(await attached.resolveEndpoint()).toBe(endpoint);

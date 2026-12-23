@@ -50,8 +50,8 @@ const MOLI: CdpEngineSpec = {
   helper: 'Moli',
   capabilities: MOLI_CAPABILITIES,
   binaryEnv: 'MOLI_PATH',
-  defaultArgs: ['--lazy'],
-  startHint: 'moli serve --lazy',
+  defaultArgs: ['--realtime'],
+  startHint: 'moli serve --realtime',
 };
 
 const LIGHTPANDA: CdpEngineSpec = {
