@@ -73,7 +73,7 @@
     "@ai-sdk/anthropic": "^4.0.105",
     "@ai-sdk/google": "^4.0.121",
     "@ai-sdk/groq": "^4.0.84",
-    "@ai-sdk/mistral": "^4.0.87",
+    "@ai-sdk/mistral": "^4.0.106",
     "@ai-sdk/openai": "^4.0.118",
     "@ai-sdk/otel": "^1.0.173",
     "@ai-sdk/typesafe-ai": "^3.0.40",

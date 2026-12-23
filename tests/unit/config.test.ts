@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os, { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { generateText } from 'ai';
 import { type AIConfig, ConfigParser, EXPLORBOT_ENV_VARS, PROVIDERS, materializeKnowledge, resolveConfigModels, resolveLangfuse, resolveModel, resolveOutputRoot, setBoatEnvPrefix } from '../../src/config.ts';
 
 describe('ConfigParser runtime baseUrl overrides', () => {
@@ -311,6 +312,58 @@ describe('ConfigParser environment mode', () => {
     expect(ai.model.modelId).toBe('openai/gpt-oss-20b');
     expect(ai.visionModel).toBeUndefined();
     expect(ai.agenticModel).toBeUndefined();
+  });
+
+  describe('reasoning effort per role', () => {
+    const originalRecommended = (ConfigParser as any).recommended;
+    const originalKey = process.env.MISTRAL_API_KEY;
+    let fetchSpy: any;
+
+    beforeEach(() => {
+      process.env.MISTRAL_API_KEY = 'test-key';
+      (ConfigParser as any).recommended = { mistral: { model: 'mistral-5-nano', agenticModel: 'mistral-5-flash', reasoning: { model: 'low' } } };
+      fetchSpy = spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
+    });
+
+    afterEach(() => {
+      fetchSpy.mockRestore();
+      (ConfigParser as any).recommended = originalRecommended;
+      if (originalKey) process.env.MISTRAL_API_KEY = originalKey;
+      if (!originalKey) Reflect.deleteProperty(process.env, 'MISTRAL_API_KEY');
+    });
+
+    async function sentEffort(model: any, options = {}) {
+      await generateText({ model, prompt: 'hi', maxRetries: 0, ...options }).catch(() => {});
+      return JSON.parse(fetchSpy.mock.calls.at(-1)[1].body).reasoning_effort;
+    }
+
+    it('applies the recommended effort only to its role', async () => {
+      const ai: AIConfig = { model: null, recommendedModels: 'mistral' };
+      await resolveConfigModels(ai);
+
+      expect(ai.model.modelId).toBe('mistral-5-nano');
+      expect(await sentEffort(ai.model)).toBe('low');
+      expect(await sentEffort(ai.agenticModel)).toBeUndefined();
+    });
+
+    it('lets the effort of a call win over the recommended one', async () => {
+      expect(await sentEffort(await resolveModel('mistral'), { reasoning: 'high' })).toBe('high');
+    });
+
+    it('does not apply the recommended effort to an explicitly picked model', async () => {
+      const ai: AIConfig = { model: 'mistral/mistral-5-flash', recommendedModels: 'mistral' };
+      await resolveConfigModels(ai);
+
+      expect(await sentEffort(ai.model)).toBeUndefined();
+    });
+
+    it('lets ai.reasoning override the recommended effort', async () => {
+      const ai: AIConfig = { model: null, recommendedModels: 'mistral', reasoning: { model: 'high', agenticModel: 'low' } };
+      await resolveConfigModels(ai);
+
+      expect(await sentEffort(ai.model)).toBe('high');
+      expect(await sentEffort(ai.agenticModel)).toBe('low');
+    });
   });
 
   it('rejects ai.recommendedModels for a provider without recommendations', async () => {

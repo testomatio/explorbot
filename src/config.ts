@@ -97,7 +97,7 @@ interface AgentConfig extends HooksConfig {
   systemPrompt?: string;
   rules?: RuleEntry[];
   providerOptions?: Record<string, any>;
-  reasoning?: 'provider-default' | 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
+  reasoning?: ReasoningEffort;
   toolChoice?: ToolChoice;
 }
 
@@ -209,6 +209,7 @@ interface AIConfig {
   retryDelay?: number;
   maxParallelRequests?: number;
   toolChoice?: ToolChoice;
+  reasoning?: RoleReasoning;
   agents?: AgentsConfig;
 }
 
@@ -344,7 +345,7 @@ export type {
 
 export class ConfigParser {
   private static instance: ConfigParser;
-  private static recommended: Record<string, Record<string, string>> | null = null;
+  private static recommended: Record<string, RecommendedModels> | null = null;
   private config: ExplorbotConfig | null = null;
   private configPath: string | null = null;
   private runtimeTarget: string | null = null;
@@ -371,7 +372,7 @@ export class ConfigParser {
     }
   }
 
-  public static recommendedModels(): Record<string, Record<string, string>> {
+  public static recommendedModels(): Record<string, RecommendedModels> {
     ConfigParser.recommended ||= JSON.parse(readFileSync(new URL('../models.json', import.meta.url), 'utf8'));
     return ConfigParser.recommended!;
   }
@@ -705,7 +706,7 @@ export class ConfigParser {
       agents: { historian: screencast ? { enabled: true, screencast } : { enabled: false } },
     };
 
-    let recommended: Record<string, string> = {};
+    let recommended: RecommendedModels = {};
     if (provider) recommended = ConfigParser.recommendedModels()[provider] || {};
 
     const visionSpec = process.env.EXPLORBOT_VISION_MODEL;
@@ -858,7 +859,10 @@ export async function resolveModel(spec: string, role: ModelRole = 'model'): Pro
     throw new Error(`Provider "${spec}" has no recommended ${role}. Set it explicitly as "provider/model-id".`);
   }
 
-  return createModel(spec, modelId);
+  const model = await createModel(spec, modelId);
+  const effort = recommended.reasoning?.[role];
+  if (!effort) return model;
+  return withReasoning(model, effort);
 }
 
 export function missingModelRoles(provider: string): ModelRole[] {
@@ -937,9 +941,22 @@ export async function resolveConfigModels(ai?: AIConfig): Promise<void> {
 
   await fillRecommendedModels(ai);
 
+  for (const role of MODEL_ROLES) {
+    const effort = ai.reasoning?.[role];
+    if (effort && ai[role]) ai[role] = await withReasoning(ai[role], effort);
+  }
+
   for (const agent of Object.values(ai.agents || {})) {
     if (typeof agent?.model === 'string') agent.model = await resolveModel(agent.model);
   }
+}
+
+async function withReasoning(model: any, reasoning: ReasoningEffort): Promise<any> {
+  const { wrapLanguageModel } = await import('ai');
+  return wrapLanguageModel({
+    model,
+    middleware: { specificationVersion: 'v4', transformParams: async ({ params }) => ({ ...params, reasoning: params.reasoning ?? reasoning }) },
+  });
 }
 
 async function fillRecommendedModels(ai: AIConfig): Promise<void> {
@@ -1112,6 +1129,12 @@ function parseTelemetry(raw: string | undefined, siteUrl?: string) {
 type ModelRole = 'model' | 'visionModel' | 'agenticModel';
 
 type ToolChoice = 'auto' | 'required' | 'none';
+
+type ReasoningEffort = 'provider-default' | 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
+
+type RoleReasoning = Partial<Record<ModelRole, ReasoningEffort>>;
+
+type RecommendedModels = Partial<Record<ModelRole | 'decisionModel' | 'toolChoice', string>> & { reasoning?: RoleReasoning };
 
 interface RunBase {
   origin: string;

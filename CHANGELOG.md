@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-23
+
+### Configuration
+- **`ai.reasoning`** — Default reasoning effort per model role, for example `{ model: 'low' }`. Roles: `model`, `visionModel`, `agenticModel`. An agent's own `reasoning` wins. Default: unset, or the recommended effort when the models come from `ai.recommendedModels` or `EXPLORBOT_AI_PROVIDER`.
+
+### Changes
+- [Provider] Mistral recommendations moved to `mistral-5-nano` for `model` and `mistral-5-flash` for `visionModel` and `agenticModel`. Nano runs at low reasoning effort by default.
+- [Provider] A `low` reasoning effort now reaches Mistral 5 models. It was sent as `high` before.
+- `recommended-models` shows the recommended reasoning effort, and `init --global` writes it into the config.
+
 ## 2026-12-16
 
 ### New CLI Options
