@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-23
+
+### Changes
+- [Prima] `do` and `check` remove page states, captured requests, recorded commands and session logs older than a week from the output directory they write to, in the background while the command runs. Joined videos and purpose histories are kept, but the `--video` recordings behind them go, so run `prima video` within a week of recording.
+- [Prima] A page tree or HTML file that would be empty is no longer written, and `### Artifacts` lists only the files that exist.
+- Page states no longer include a `.log` file when the browser console logged nothing.
+
 ## 2026-12-21
 
 ### New CLI Options

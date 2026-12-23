@@ -1,6 +1,7 @@
 import { spawnSync } from 'cross-spawn';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { lstat, readdir, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { tool } from 'ai';
@@ -46,6 +47,7 @@ const AI_AGENT_NAME = 'prima';
 const CONNECT_TIMEOUT = 3000;
 const HISTORY_TITLE_CAP = 90;
 const HISTORY_DETAIL_CAP = 160;
+const STALE_AFTER = 7 * 24 * 60 * 60 * 1000;
 const requireLib = createRequire(import.meta.url);
 
 const VOLATILE_COLUMNS = ['CSS', 'XPath', 'Coordinates', 'eidx'];
@@ -685,6 +687,10 @@ export class Prima {
     recordCommand(sessionFile(this.session.key), this.session, envelope, durationMs);
   }
 
+  async pruneOutput(): Promise<void> {
+    await Promise.all([this.removeStale(outputPath('states')), this.removeStale(outputPath('requests')), this.removeStale(sessionsDir()), this.removeStale(outputPath('prima'), ['sessions', 'purposes'])]);
+  }
+
   async startVideo(): Promise<void> {
     if (!this.options.video) return;
     if (!this.options.purpose) throw new Error('--video records into a purpose: add --purpose "<what these commands are for>", then join the recordings with prima video --purpose "<the same text>"');
@@ -861,6 +867,17 @@ export class Prima {
       failure,
       instance,
     };
+  }
+
+  private async removeStale(dir: string, keep: string[] = []): Promise<void> {
+    const entries = await readdir(dir).catch(() => []);
+    for (const entry of entries) {
+      if (keep.includes(entry)) continue;
+      const file = path.join(dir, entry);
+      const stats = await lstat(file).catch(() => null);
+      if (!stats || Date.now() - stats.mtimeMs < STALE_AFTER) continue;
+      await rm(file, { recursive: true, force: true }).catch(() => {});
+    }
   }
 
   private async loadConfig(): Promise<ExplorbotConfig> {
@@ -1523,7 +1540,7 @@ export class Prima {
 
     const dir = this.statusDir(hash);
     const statusFile = path.join(dir, STATUS_FILE);
-    if (!existsSync(statusFile)) return this.toolFailureEnvelope(`status ${hash}`, `No command was recorded under ${dir}. Every envelope prints its own hash on the Instance line.`);
+    if (!existsSync(statusFile)) return this.toolFailureEnvelope(`status ${hash}`, `No command was recorded under ${dir}. Every envelope prints its own hash on the Instance line; files older than a week are removed.`);
 
     const saved = JSON.parse(readFileSync(statusFile, 'utf-8'));
     if (saved.envelope) return { ...saved.envelope, artifacts: readArtifacts(dir) };
@@ -1580,8 +1597,9 @@ export class Prima {
     const stem = path.join(dir, `${index}-${safeFilename(label.slice(0, 60))}`);
     const result = ActionResult.fromState(state);
 
-    writeFileSync(`${stem}.${STEP_FILES.aria}`, result.ariaSnapshot ?? '', 'utf-8');
-    writeFileSync(`${stem}.${STEP_FILES.html}`, await result.combinedHtml(), 'utf-8');
+    const html = await result.combinedHtml();
+    if (result.ariaSnapshot) writeFileSync(`${stem}.${STEP_FILES.aria}`, result.ariaSnapshot, 'utf-8');
+    if (html) writeFileSync(`${stem}.${STEP_FILES.html}`, html, 'utf-8');
     if (diff) writeFileSync(`${stem}.${STEP_FILES.diff}`, diff, 'utf-8');
   }
 

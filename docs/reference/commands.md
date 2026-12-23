@@ -800,7 +800,7 @@ html: /home/you/.explorbot/sites/app.example.com/output/prima/2026-08-04T10-04-2
 
 `### Changes` renders on every action envelope, saying `no change` when the tree is identical — so a successful command proves what it did instead of leaving you to check. `check` and `do` report per step rather than in aggregate: `### Steps` names each step with the code it ran and what proved it, and `page after each step:` names the per-step captures. `check` adds `### Expected outcomes`; `ask`, `research`, and `verify` add `### Answer`, `### Research`, or `### Assertions`; `pw` adds `### Value` when its expression returns one.
 
-`### Artifacts` names the files every command leaves on disk: the aria tree and the html always, `screenshot:` and `network:` when a screenshot was taken or requests were captured. The aria tree carries values and checked states, so one `grep` over it settles a question the envelope did not answer, without asking the page again. `prima status <hash>` prints the envelope of an earlier command again and lists whatever else was kept under the hash; it only reads recorded files, so it needs no browser and outlives the session. `prima status --purpose <text>` captures the current page and lists every command of that purpose with its number, verdict, first failed step and hash; with no browser open it still prints the list. `--json` prints any envelope as JSON.
+`### Artifacts` names the files a command leaves on disk: the aria tree and the html of the page, `screenshot:` and `network:` when a screenshot was taken or requests were captured. A file that would be empty is not written and not listed. The aria tree carries values and checked states, so one `grep` over it settles a question the envelope did not answer, without asking the page again. `prima status <hash>` prints the envelope of an earlier command again and lists whatever else was kept under the hash; it only reads recorded files, so it needs no browser and outlives the session. `prima status --purpose <text>` captures the current page and lists every command of that purpose with its number, verdict, first failed step and hash; with no browser open it still prints the list. `--json` prints any envelope as JSON.
 
 **A failed action is a failure.** Nothing is retried along a different route and no other element is substituted, so `ok: true` means the action you asked for is the one that landed. A failure adds `### Failure` with the error and the compact ARIA of the page, so you can retarget from the envelope itself instead of opening the artifact files.
 
@@ -870,6 +870,10 @@ It writes one html and one markdown report — each command with its steps, expe
 ```bash
 TESTOMATIO=<apiKey> npx @testomatio/reporter replay <the path prima report prints>
 ```
+
+### Automatic cleanup
+
+Each `do` and `check` removes files older than a week from the output directory it writes to, in the background while the command runs: page states (`output/states/`), captured requests (`output/requests/`), and the recorded commands and session logs under `output/prima/`. The history and joined videos of a purpose (`output/prima/purposes/`) stay, but the recordings they were joined from go, so run `prima video` within a week of recording. Plans, reports, research, knowledge and experience are never touched.
 
 ### Without a config file
 

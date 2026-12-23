@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { SettledExpectation } from '../../../src/test-plan.ts';
@@ -259,10 +259,20 @@ describe('writeArtifacts', () => {
   test('writes aria, html and network files and returns absolute paths', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'prima-'));
     const result = writeArtifacts(dir, { aria: '- button "Login"', html: '<html></html>', requests: [{ url: '/api/user', status: 200 }] });
-    expect(readFileSync(result.aria, 'utf-8')).toContain('button "Login"');
-    expect(readFileSync(result.html, 'utf-8')).toContain('<html>');
-    expect(readFileSync(result.network, 'utf-8')).toContain('/api/user');
-    expect(path.isAbsolute(result.aria)).toBe(true);
+    expect(readFileSync(result.aria!, 'utf-8')).toContain('button "Login"');
+    expect(readFileSync(result.html!, 'utf-8')).toContain('<html>');
+    expect(readFileSync(result.network!, 'utf-8')).toContain('/api/user');
+    expect(path.isAbsolute(result.aria!)).toBe(true);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test('a page that gave nothing leaves no empty files and names none', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'prima-'));
+    const artifacts = writeArtifacts(dir, { aria: null, html: '', requests: [] });
+    expect(artifacts).toEqual({});
+    expect(readdirSync(dir)).toEqual([]);
+    expect(readArtifacts(dir)).toEqual({});
+    expect(renderEnvelope({ ...base, artifacts })).not.toContain('### Artifacts');
     rmSync(dir, { recursive: true, force: true });
   });
 });
