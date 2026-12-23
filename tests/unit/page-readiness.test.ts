@@ -35,6 +35,19 @@ describe('page readiness', () => {
     expect(Date.now() - started).toBeLessThan(1_000);
   });
 
+  it('goes on from a loaded document when the browser never repeats its load event', async () => {
+    const page = new FakePage();
+    page.waitForLoadState = (state: string) => {
+      if (state === 'networkidle') return Promise.resolve();
+      return new Promise(() => {});
+    };
+
+    const started = Date.now();
+    await waitForPageReadiness(page, { timeout: 5_000 });
+
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+
   it('does not finish from spinner selectors that are not visible', async () => {
     const page = new FakePage([], 40);
     let ready = false;
@@ -88,7 +101,8 @@ class FakePage {
     };
   }
 
-  async waitForFunction(_fn: unknown, arg?: unknown): Promise<void> {
+  async waitForFunction(fn: unknown, arg?: unknown): Promise<void> {
+    if (String(fn).includes('readyState')) return;
     if (typeof arg === 'number') {
       await sleep(this.domQuietDelay);
       this.waitedForDomQuiet = true;

@@ -61,6 +61,8 @@ function parseDescriptor(file: string): PwServerDescriptor | null {
     workspaceDir: data.workspaceDir || '',
     browserName: data.browser?.browserName || DEFAULT_BROWSER,
     playwrightLib: data.playwrightLib || '',
+    engine: data.engine,
+    pid: data.pid,
   };
 }
 
@@ -71,4 +73,6 @@ export interface PwServerDescriptor {
   workspaceDir: string;
   browserName: string;
   playwrightLib: string;
+  engine?: string;
+  pid?: number;
 }

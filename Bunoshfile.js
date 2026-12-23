@@ -465,7 +465,7 @@ export async function regressionReport() {
  * @param {string} [options.engine=moli] - playwright|moli|lightpanda
  * @param {string} [options.endpoint] - attach to a running engine instead of starting one
  * @param {string} [options.binary] - engine binary, overrides MOLI_PATH / LIGHTPANDA_PATH
- * @param {string} [options.args] - engine serve arguments, space separated (moli default: --lazy)
+ * @param {string} [options.args] - engine serve arguments, space separated (moli default: --realtime)
  */
 export async function engineProbe(options = { engine: 'moli', endpoint: '', args: '', binary: '' }) {
   const args = ['scripts/engine-probe.ts', '--engine', options.engine];

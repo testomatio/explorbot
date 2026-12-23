@@ -124,6 +124,15 @@ async function main(): Promise<void> {
     await Bun.sleep(300);
     return counted(() => state.events.dialog);
   });
+  await critical('text and visibility follow a page change', async () => {
+    await page.setContent('<style>#menu{display:none}#open:hover #menu{display:block}</style><button onclick="state.textContent=\'after\'">Go</button><p id="state">before</p><div id="open">Open<p id="menu">Item</p></div>');
+    await page.locator('button').click();
+    const text = await page.locator('#state').innerText();
+    if (text !== 'after') throw new Error(`innerText is "${text}" after the click, not "after"`);
+    await page.locator('#open').hover();
+    if (!(await page.locator('#menu').isVisible())) throw new Error('a menu shown on hover is not visible');
+    return text;
+  });
   await critical('keyboard press + selectOption + check + goBack', async () => {
     await page.keyboard.press('Tab');
     await page.goto(`${fixture.url}/settings`);

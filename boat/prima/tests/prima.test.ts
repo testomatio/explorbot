@@ -9,6 +9,7 @@ import { ConfigParser } from '../../../src/config.ts';
 import { ExplorBot } from '../../../src/explorbot.ts';
 import { SettledExpectation, TestResult } from '../../../src/test-plan.ts';
 import { renderEnvelope } from '../src/envelope.ts';
+import { MoliSession } from '../src/moli-session.ts';
 import { Prima } from '../src/prima.ts';
 
 let artifactsRoot: string;
@@ -17,6 +18,7 @@ beforeAll(() => {
   ConfigParser.resetForTesting();
   ConfigParser.setupTestConfig();
   artifactsRoot = mkdtempSync(path.join(tmpdir(), 'prima-'));
+  spyOn(MoliSession, 'registryDir').mockReturnValue(path.join(artifactsRoot, 'browsers'));
 });
 
 afterAll(() => {
@@ -1906,6 +1908,54 @@ describe('Prima browser instances', () => {
     (prima as any).discover = () => ({ candidates: [] });
 
     await expect(prima.browserCheck()).rejects.toThrow(/playwright-cli open https:\/\/app.example.com/);
+  });
+
+  test('browserCheck opens Chromium and says why when Moli cannot start', async () => {
+    const { prima } = fakePrima({ url: 'https://app.example.com' });
+    (prima as any).loadConfig = async () => ({ defaultEngine: 'moli', engine: { moli: { binary: '/nonexistent/moli' } } });
+    let opened = false;
+    (prima as any).openPlaywrightSession = () => {
+      opened = true;
+    };
+    (prima as any).discover = () => {
+      if (!opened) return { candidates: [] };
+      return { match: { title: 'default', endpoint: 'ws://127.0.0.1:4321/default', workspaceDir: '' }, candidates: [] };
+    };
+
+    const report = await prima.browserCheck();
+    expect(report).toContain('browser: playwright-cli session "default"');
+    expect(report).toMatch(/note: this is Chromium, because Moli could not be used: Failed to start moli at \/nonexistent\/moli/);
+  });
+
+  test('browserCheck keeps an open Chromium session and says how to switch to Moli', async () => {
+    const { prima } = fakePrima();
+    (prima as any).loadConfig = async () => ({ defaultEngine: 'moli' });
+    (prima as any).discover = () => ({ match: { title: 'default', endpoint: 'ws://127.0.0.1:4321/default', workspaceDir: '' }, candidates: [] });
+
+    expect(await prima.browserCheck()).toContain('note: a Chromium session was already open; to drive Moli, run browser stop');
+  });
+
+  test('browserCheck reports an open Moli session', async () => {
+    const { prima } = fakePrima();
+    (prima as any).loadConfig = async () => ({ defaultEngine: 'moli' });
+    (prima as any).discover = () => ({ match: { title: 'default', endpoint: 'http://127.0.0.1:9333', workspaceDir: '/work', engine: 'moli' }, candidates: [] });
+
+    expect(await prima.browserCheck()).toBe('browser: moli session "default" at http://127.0.0.1:9333\nai: none, only pw and state work until a provider API key is exported');
+  });
+
+  test('browserCheck refuses lightpanda, which cannot hold a session', async () => {
+    const { prima } = fakePrima();
+    (prima as any).loadConfig = async () => ({ defaultEngine: 'lightpanda' });
+    (prima as any).discover = () => ({ candidates: [] });
+
+    await expect(prima.browserCheck()).rejects.toThrow(/drives playwright or moli/);
+  });
+
+  test('a run on Moli without a session asks to start one instead of taking the own instance', async () => {
+    const { prima } = fakePrima({ url: 'https://app.example.com' });
+    (prima as any).connectOwnInstance = async () => true;
+
+    await expect((prima as any).resolveBrowser({ defaultEngine: 'moli' }, { candidates: [] })).rejects.toThrow(/browser start https:\/\/app.example.com/);
   });
 
   test('browserStop closes the named session through playwright-cli', async () => {

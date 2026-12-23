@@ -14,7 +14,8 @@ export class Screencast {
   }
 
   async start(options: Record<string, unknown> = {}): Promise<void> {
-    await this.page.screencast.start({ ...options, path: this.path, size: options.size || this.page.viewportSize() || undefined });
+    const size = options.size || this.page.viewportSize() || (await this.windowSize());
+    await this.page.screencast.start({ ...options, path: this.path, size });
     Screencast.recordedPages.add(this.page);
     await this.page.screencast.showActions({ position: 'top-left' }).catch(() => {});
   }
@@ -26,5 +27,9 @@ export class Screencast {
   async stop(): Promise<void> {
     Screencast.recordedPages.delete(this.page);
     await this.page.screencast.stop();
+  }
+
+  private async windowSize(): Promise<{ width: number; height: number } | undefined> {
+    return this.page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight })).catch(() => undefined);
   }
 }
