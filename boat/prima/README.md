@@ -35,6 +35,14 @@ prima-cli browser stop
 
 `browser start` keeps one browser profile per directory, so a login survives `browser stop` and the next `browser start` in that directory is already signed in. Profiles live in `~/.explorbot/profiles`, one per directory and `--pw-session`. `--incognito` opens a clean profile instead; `browser clear` closes the session and removes the kept one.
 
+Without a browser installed, drive Moli or Lightpanda instead: `--engine moli` or `--engine lightpanda` (or `PRIMA_CLI_ENGINE`). Prima then keeps one engine server per directory, started by the first command and ended by `browser stop`; `--endpoint` attaches to a server you started. Moli takes screenshots and records video; Lightpanda does neither, so `check` judges from the page structure. See [Browser engines](https://github.com/testomatio/explorbot/blob/main/docs/web-testing/engines.md#prima).
+
+```bash
+prima-cli --engine lightpanda browser start https://app.example.com
+prima-cli --engine lightpanda check "the settings page saves a changed theme"
+prima-cli --engine lightpanda browser stop
+```
+
 ## Commands
 
 | Command | What it does |
