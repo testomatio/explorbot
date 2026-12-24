@@ -16,8 +16,8 @@ const FLUSH_TIMEOUT_MS = 3000;
  *
  * It **is** a LogDestination — that is the whole integration on the logger's
  * side, messages and `data` alike — and it answers asks by installing itself
- * as the execution controller's input callback. Nothing else in explorbot
- * knows it exists.
+ * as the execution controller's input callback. While it is attached, the
+ * browser side also sends a picture of the page after every action.
  */
 export class Remote implements LogDestination {
   private url: string | null = null;

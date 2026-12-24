@@ -32,7 +32,7 @@ Each type carries the latest truth, so keep the last frame per type — that is 
 
 ## Drawing the run
 
-`EXPLORBOT_LIVE_FRAMES=true` (`action.liveFrames` in a config file) sends what a UI needs to show the page as it is tested:
+With `--ws` on, a UI gets what it needs to show the page as it is tested:
 
 - A `screenshot` frame of the visible page follows every `action`, as a JPEG. Its `area` holds the page's `url`, the scroll position `x`, `y`, and the `width` and `height` shown.
 - Each step of an `action` that touched an element has a `target`: the page's `url`, the point `x`, `y` and the element's box `left`, `top`, `width`, `height`, all in page coordinates.

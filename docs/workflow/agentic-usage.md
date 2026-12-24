@@ -56,7 +56,6 @@ No `init`, no config file, no project directory, no model IDs to look up. These 
 | `EXPLORBOT_OUTPUT` | no | Output root for states, plans, research, and reports. Defaults to the site dir under ~/.explorbot/sites |
 | `EXPLORBOT_EPHEMERAL` | no | Keep no state between runs — output goes to a fresh temp directory instead of the site dir |
 | `EXPLORBOT_SCREENCAST` | no | Record a video of every test; same as ai.agents.historian.screencast in a config file. "true", or a size like 1280x720 |
-| `EXPLORBOT_LIVE_FRAMES` | no | Send a picture of the page and the spot touched after every action, for a UI listening on --ws; same as action.liveFrames in a config file. "true" |
 | `EXPLORBOT_KNOWLEDGE` | no | Inline knowledge text, applied to every page |
 | `EXPLORBOT_KNOWLEDGE_FILE` | no | Path to a knowledge markdown file |
 | `EXPLORBOT_AUTH` | no | Auth details in free form (credentials, a token), kept in memory for the run and never written to disk; same as --auth |

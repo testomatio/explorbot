@@ -9,6 +9,7 @@ import type { PlaywrightRecorder } from './browser-engines/playwright-recorder.t
 import { ConfigParser, outputPath } from './config.js';
 import type { ExplorbotConfig } from './config.js';
 import { Observability } from './observability.ts';
+import { remote } from './remote.ts';
 import type { StateManager } from './state-manager.js';
 import { Stats } from './stats.ts';
 import { browserErrorMessage, isFatalBrowserError, isNavigationTransitionError } from './utils/browser-errors.ts';
@@ -390,7 +391,7 @@ class Action {
   }
 
   private async sendLiveFrame(): Promise<void> {
-    if (!this.config.action?.liveFrames || !Stats.capabilities.screenshots) return;
+    if (!remote.isAttached() || !Stats.capabilities.screenshots) return;
 
     const page = this.playwrightHelper.page;
     const path = outputPath('states', `live_${Date.now()}.jpg`);

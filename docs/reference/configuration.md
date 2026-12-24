@@ -645,7 +645,6 @@ export default {
     delay: 1000,                   // Delay between actions (ms)
     retries: 3,                    // Retry failed actions
     timeout: 3000,                 // Max time a single click/fill may block (ms)
-    liveFrames: false,             // Send a picture and the spot touched after every action to a --ws listener
   },
 
   // Regex to detect dynamic URL segments (IDs, slugs) for plan deduplication
