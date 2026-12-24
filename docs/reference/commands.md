@@ -738,7 +738,8 @@ Run it as `npx explorbot prima <command>` or through the standalone `prima` bin.
 | `prima config` | Show the AI models prima runs on and the config file they come from |
 | `prima skills [name...]` | Install the bundled skills for Claude Code, Codex and OpenCode — the `prima` skill by default; `--global` writes them into the home directory |
 | `prima skill` | Print the `prima` skill; `--install [local|global]` installs it. Alias of `prima skills install` |
-| `prima browser {start [url]\|stop\|clear}` | Open or close the playwright-cli session prima drives; both run `playwright-cli`. `start` reports the session when one is already open and keeps one profile per directory; `clear` removes it |
+| `prima browser {start [url]\|stop\|clear}` | Open or close the browser prima drives: a playwright-cli session by default, or the engine server of this directory with `--engine`. `start` reports the browser when one is already open; `clear` removes the profile or engine state kept for this directory |
+| `prima --engine <name>` | Drive `moli` or `lightpanda` instead of a playwright-cli session; `--endpoint` attaches to a server started elsewhere. Same as `PRIMA_CLI_ENGINE`. See [Browser engines](../web-testing/engines.md#prima) |
 
 ### Choosing a command
 
@@ -813,6 +814,7 @@ npx explorbot prima browser start https://app.example.com   # runs playwright-cl
 npx explorbot prima browser start https://app.example.com --incognito   # clean profile, no kept logins
 npx explorbot prima browser stop                             # runs playwright-cli close
 npx explorbot prima browser clear                            # closes the session, removes this directory's profile
+npx explorbot prima --engine moli browser start https://app.example.com   # a Moli server for this directory instead, reused by every later command
 ```
 
 `browser start` keeps one profile per directory and `--pw-session` in `~/.explorbot/profiles`, so a login survives `browser stop`.

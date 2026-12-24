@@ -9,6 +9,7 @@ import * as playwright from 'playwright';
 import type { Browser } from 'playwright';
 import { z } from 'zod';
 import { ActionResult } from '../../../src/action-result.ts';
+import { enableEngineForSession } from '../../../src/browser-engines/browser-engine.ts';
 import { JUDGE_PAGE_CAP, UNDECIDED } from '../../../src/ai/judge.ts';
 import { getPreviousResearch } from '../../../src/ai/researcher/cache.ts';
 import { actionRule, locatorRule } from '../../../src/ai/rules.ts';
@@ -30,6 +31,7 @@ import { mdq } from '../../../src/utils/markdown-query.ts';
 import { Screencast } from '../../../src/utils/screencast.ts';
 import { safeFilename, truncate } from '../../../src/utils/strings.ts';
 import { type ArtifactPaths, type EnvelopeData, type HistoryEntry, type InstanceInfo, STATUS_FILE, STEP_FILES, VIDEO_FILE, readArtifacts, writeArtifacts } from './envelope.ts';
+import { type EngineName, type EngineSettings, EngineServer, engineFrom } from './engine.ts';
 import { isFunctionExpression, takePwValue, toCodeceptWrapper } from './pw-parser.ts';
 import { type PwServerDescriptor, readDescriptors, selectDescriptor } from './pw-registry.ts';
 import { type SessionRun, commandNumber, latestSessionFile, purposeFile, readSession, recordCommand, sessionFile, sessionsDir } from './session-log.ts';
@@ -85,9 +87,13 @@ export class Prima {
   private screencast: Screencast | null = null;
   private recordingStartedAt = 0;
   private timeline: VideoTimeline | null = null;
+  private engine: EngineName;
+  private engineUrl: string | null = null;
+  private engineBrowser: Browser | null = null;
 
   constructor(options: PrimaOptions = {}) {
     this.options = options;
+    this.engine = engineFrom(options);
     this.bot = new ExplorBot({
       config: options.config,
       path: options.path,
@@ -109,8 +115,21 @@ export class Prima {
   }
 
   async start(): Promise<void> {
+    try {
+      await this.startSession();
+    } catch (error) {
+      await this.engineBrowser?.close().catch(() => {});
+      throw error;
+    }
+  }
+
+  private async startSession(): Promise<void> {
     let discovery: Discovery | undefined;
-    if (!this.options.endpoint) {
+    if (this.engine !== 'playwright') {
+      discovery = await this.connectEngine();
+      this.adoptSessionUrl(discovery);
+      if (!this.configBaseUrl()) throw new Error(`The ${this.engine} engine at ${this.engineUrl} shows no page. Pass --url <page> to open one.`);
+    } else if (!this.options.endpoint) {
       discovery = await this.discover();
       this.adoptSessionUrl(discovery);
     }
@@ -638,6 +657,15 @@ export class Prima {
 
   async browserCheck(): Promise<string> {
     const config = await this.loadConfig();
+    let ai = 'none, only pw and state work until a provider API key is exported';
+    if (config.ai?.model) ai = `${modelProvider(config.ai.model)} ${modelName(config.ai.model)}`;
+
+    if (this.engine !== 'playwright') {
+      const endpoint = await this.engineEndpoint(() => this.engineSettings(config));
+      if (this.options.url) await this.openEnginePage(endpoint, this.options.url);
+      return `browser: ${this.engine} engine at ${endpoint}\nai: ${ai}`;
+    }
+
     let discovery = await this.discover();
     if (!discovery.match && (this.pwSessionTitle() || !discovery.candidates.length)) {
       this.openPlaywrightSession();
@@ -646,17 +674,25 @@ export class Prima {
     const { match, candidates, browser } = discovery;
     await browser?.close().catch(() => {});
     if (!match) throw this.missingSessionError(candidates);
-    let ai = 'none, only pw and state work until a provider API key is exported';
-    if (config.ai?.model) ai = `${modelProvider(config.ai.model)} ${modelName(config.ai.model)}`;
     return `browser: ${this.attachmentLabel(match)} at ${match.endpoint}\nai: ${ai}`;
   }
 
   async browserStop(): Promise<string> {
+    if (this.engine !== 'playwright') {
+      if (!(await this.engineServer().stop())) return `browser: no ${this.engine} engine was running for this directory`;
+      return `browser: ${this.engine} engine stopped`;
+    }
     if (this.playwrightCli(['close']).status) throw new Error('playwright-cli close failed, see its output above.');
     return 'browser: playwright-cli session closed';
   }
 
   async browserClear(): Promise<string> {
+    if (this.engine !== 'playwright') {
+      const server = this.engineServer();
+      await server.stop();
+      rmSync(server.dir, { recursive: true, force: true });
+      return `browser: ${this.engine} engine stopped, its state removed`;
+    }
     const dir = this.profileDir();
     if (!existsSync(dir)) return `browser: no profile kept for this directory (${dir})`;
     this.playwrightCli(['close']);
@@ -689,6 +725,7 @@ export class Prima {
     if (!this.options.video) return;
     if (!this.options.purpose) throw new Error('--video records into a purpose: add --purpose "<what these commands are for>", then join the recordings with prima video --purpose "<the same text>"');
     VideoEditor.requireFfmpeg();
+    if (!Stats.capabilities.screencast) throw new Error(`--video needs a screencast, and the ${this.engine} engine records none`);
 
     const page = this.bot.getExplorer().page;
     if (!page) return;
@@ -910,6 +947,15 @@ export class Prima {
   }
 
   private async resolveBrowser(config: ExplorbotConfig, discovered?: Discovery): Promise<void> {
+    if (this.engine !== 'playwright') {
+      if (!this.engineBrowser || !this.engineUrl) throw new Error(`The ${this.engine} engine was not connected`);
+      enableEngineForSession({ name: this.engine });
+      this.bot.attachBrowser(this.engineBrowser);
+      this.attached = `${this.engine} engine at ${this.engineUrl}`;
+      this.session = { key: this.instanceName(), endpoint: this.engineUrl, title: `prima ${this.engine} engine` };
+      return;
+    }
+
     if (this.options.endpoint) {
       const endpoint = this.options.endpoint;
       const browserName = config.playwright.browser || 'chromium';
@@ -962,6 +1008,45 @@ export class Prima {
     const hash = createHash('sha1').update(dir).digest('hex').slice(0, 8);
     const session = this.pwSessionTitle() || 'default';
     return path.join(globalDir(), 'profiles', safeFilename(`${path.basename(dir)}-${session}-${hash}`));
+  }
+
+  private engineServer(): EngineServer {
+    return new EngineServer(this.engine, path.resolve(this.options.path || '.'), this.pwSessionTitle() || 'default');
+  }
+
+  /** The endpoint of this directory's engine server, started now when there is none; its settings are read only then. */
+  private async engineEndpoint(settings: () => EngineSettings | Promise<EngineSettings> = () => this.engineSettingsFromConfig()): Promise<string> {
+    if (this.engineUrl) return this.engineUrl;
+    this.engineUrl = await this.engineServer().endpoint(this.options.endpoint, settings);
+    return this.engineUrl;
+  }
+
+  private async engineSettingsFromConfig(): Promise<EngineSettings> {
+    const config = await this.loadConfig().catch(() => null);
+    return this.engineSettings(config);
+  }
+
+  /** Connects to the engine the way playwright-cli sessions are connected to, so the page there is the one driven. */
+  private async connectEngine(): Promise<Discovery> {
+    const endpoint = await this.engineEndpoint();
+    this.engineBrowser = await playwright.chromium.connectOverCDP(endpoint, { timeout: CONNECT_TIMEOUT }).catch((error: Error) => {
+      throw new Error(`Could not connect to the ${this.engine} engine at ${endpoint}: ${error.message}`);
+    });
+    return { browser: this.engineBrowser, candidates: [] };
+  }
+
+  /** Opens the page of the engine server for `browser start`: a fresh server has a blank page. */
+  private async openEnginePage(endpoint: string, url: string): Promise<void> {
+    const browser = await playwright.chromium.connectOverCDP(endpoint, { timeout: CONNECT_TIMEOUT });
+    const context = browser.contexts()[0] || (await browser.newContext());
+    const page = context.pages()[context.pages().length - 1] || (await context.newPage());
+    await page.goto(url, { waitUntil: 'domcontentloaded' }).catch(() => {});
+    await browser.close().catch(() => {});
+  }
+
+  private engineSettings(config: ExplorbotConfig | null): EngineSettings {
+    const settings = config?.engine?.[this.engine];
+    return { binary: settings?.binary, args: settings?.args };
   }
 
   private playwrightCli(command: string[]) {
@@ -1652,6 +1737,7 @@ export interface PrimaOptions {
   url?: string;
   baseUrl?: string;
   endpoint?: string;
+  engine?: string;
   pwSession?: string;
   purpose?: string;
   video?: boolean;
