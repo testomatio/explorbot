@@ -16,7 +16,6 @@ import type { PlaywrightRecorder } from './browser-engines/playwright-recorder.t
 import type { ExplorbotConfig } from './config.js';
 import { ConfigParser } from './config.js';
 import type { KnowledgeTracker } from './knowledge-tracker.js';
-import { remote } from './remote.ts';
 import type { Reporter } from './reporter.ts';
 import type { StateManager } from './state-manager.js';
 import { Stats } from './stats.js';
@@ -390,7 +389,7 @@ class Explorer {
 
   private async installPageScripts(context: any): Promise<void> {
     await installResizeGuard(context);
-    if (remote.isAttached()) await watchTouches(context);
+    if (Stats.liveFrames) await watchTouches(context);
   }
 
   private applyCapabilities(): void {

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type Browser, type BrowserContext, type Page, chromium } from 'playwright';
@@ -36,11 +36,12 @@ async function step(run: () => Promise<unknown>): Promise<{ command: string; end
 
 describe('live frames', () => {
   it('gives each step the element it touched, in page coordinates', async () => {
+    const startedAt = performance.now();
     const steps = [await step(() => page.fill('#email', 'a@b.c')), await step(async () => {}), await step(() => page.click('#next'))];
 
     await page.waitForTimeout(100);
 
-    const [filled, waited, clicked] = withTargets(context, steps);
+    const [filled, waited, clicked] = withTargets(context, steps, startedAt);
 
     expect(filled.target).toMatchObject({ left: 100, top: 50 });
     expect(waited).not.toHaveProperty('target');
@@ -49,12 +50,27 @@ describe('live frames', () => {
   });
 
   it('forgets touches once they are given out', () => {
-    expect(withTargets(context, [{ endedAt: performance.now() }])).toEqual([{ endedAt: expect.any(Number) }]);
+    expect(withTargets(context, [{ endedAt: performance.now() }], 0)).toEqual([{ endedAt: expect.any(Number) }]);
   });
 
-  it('names the part of the page a viewport picture shows', async () => {
+  it('leaves out what the page touched before the action started', async () => {
+    await step(() => page.evaluate(() => document.querySelector<HTMLInputElement>('#email')!.focus()));
+    const startedAt = performance.now();
+    const steps = [await step(async () => {}), await step(() => page.click('#next'))];
+
+    await page.waitForTimeout(100);
+
+    const [waited, clicked] = withTargets(context, steps, startedAt);
+
+    expect(waited).not.toHaveProperty('target');
+    expect(clicked.target).toMatchObject({ left: 400, top: 2000 });
+  });
+
+  it('hands over a viewport picture and names the part of the page it shows', async () => {
     await page.evaluate(() => scrollTo(0, 700));
-    const area = await viewportScreenshot(page, join(mkdtempSync(join(tmpdir(), 'live-')), 'live.jpg'), { type: 'jpeg' });
+    const path = join(mkdtempSync(join(tmpdir(), 'live-')), 'live.jpg');
+    const { image, area } = await viewportScreenshot(page, path, { type: 'jpeg' });
+    expect(image.equals(readFileSync(path))).toBe(true);
     expect(area).toEqual({ url: page.url(), x: 0, y: 700, width: 1000, height: 600 });
   });
 });

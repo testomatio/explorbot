@@ -4,7 +4,7 @@
 
 ### A run streamed over `--ws` can be drawn, not only read
 
-`--ws` sends a picture of the visible page after every action. Each step that touched an element carries its `target`, the point and the box in page coordinates, so a UI can move a cursor over the picture. A run without `--ws` takes no such pictures.
+`--ws` sends a picture of the visible page after every action, inside the frame, so a UI on another machine can show it. Each step that touched an element carries its `target`, the point and the box in page coordinates, so a UI can move a cursor over the picture. A run without `--ws` takes no such pictures.
 
 ### Changes
 - `--ws` sends a `request` frame for every API call Explorbot makes itself and a `check` frame for every check of an API response, so an `api` run reports its calls without its log being parsed.

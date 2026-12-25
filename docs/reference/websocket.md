@@ -34,7 +34,7 @@ Each type carries the latest truth, so keep the last frame per type — that is 
 
 With `--ws` on, a UI gets what it needs to show the page as it is tested:
 
-- A `screenshot` frame of the visible page follows every `action`, as a JPEG. Its `area` holds the page's `url`, the scroll position `x`, `y`, and the `width` and `height` shown.
+- A `screenshot` frame of the visible page follows every `action`. Its `image` is the picture itself, a base64 JPEG, so a UI on another machine can show it. Its `path` is always the same `live.jpg`, overwritten each time. Its `area` holds the page's `url`, the scroll position `x`, `y`, and the `width` and `height` shown.
 - Each step of an `action` that touched an element has a `target`: the page's `url`, the point `x`, `y` and the element's box `left`, `top`, `width`, `height`, all in page coordinates.
 
 An action's `target` belongs on the picture before it, and the picture after it shows what came of it. Subtract `area.x` and `area.y` to place the point on the picture.

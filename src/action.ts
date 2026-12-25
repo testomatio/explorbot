@@ -9,7 +9,6 @@ import type { PlaywrightRecorder } from './browser-engines/playwright-recorder.t
 import { ConfigParser, outputPath } from './config.js';
 import type { ExplorbotConfig } from './config.js';
 import { Observability } from './observability.ts';
-import { remote } from './remote.ts';
 import type { StateManager } from './state-manager.js';
 import { Stats } from './stats.ts';
 import { browserErrorMessage, isFatalBrowserError, isNavigationTransitionError } from './utils/browser-errors.ts';
@@ -391,14 +390,14 @@ class Action {
   }
 
   private async sendLiveFrame(): Promise<void> {
-    if (!remote.isAttached() || !Stats.capabilities.screenshots) return;
+    if (!Stats.liveFrames || !Stats.capabilities.screenshots) return;
 
     const page = this.playwrightHelper.page;
-    const path = outputPath('states', `live_${Date.now()}.jpg`);
+    const path = outputPath('states', 'live.jpg');
     await page.screencast?.hideOverlays().catch(() => {});
     try {
-      const area = await viewportScreenshot(page, path, { type: 'jpeg', quality: 70, scale: 'css' });
-      tag('data').log('screenshot', { path, area });
+      const { image, area } = await viewportScreenshot(page, path, { type: 'jpeg', quality: 70, scale: 'css' });
+      tag('data').log('screenshot', { path, area, image: image.toString('base64') });
     } catch (err) {
       debugLog('Live frame failed:', err);
     }
@@ -434,6 +433,7 @@ class Action {
     setStepSpanParent(stepSpan);
     const sanitizedCode = verbatim ? codeString : sanitizeCodeBlock(codeString);
     const isPlaywright = !verbatim && hasPlaywrightCommands(sanitizedCode);
+    const startedAt = performance.now();
 
     try {
       debugLog('Executing action:', codeString);
@@ -489,7 +489,7 @@ class Action {
       this.executedSteps = executedSteps;
       this.restorePageTimeout();
       detachResponses();
-      tag('data').log('action', { steps: withTargets(this.playwrightHelper?.browserContext, executedSteps), logs: (settled?.browserLogs || []).map(toBrowserLog), requests: settled?.networkRequests || [] });
+      tag('data').log('action', { steps: withTargets(this.playwrightHelper?.browserContext, executedSteps, startedAt), logs: (settled?.browserLogs || []).map(toBrowserLog), requests: settled?.networkRequests || [] });
       if (settled) await this.sendLiveFrame();
       if (groupId) await this.recorder!.endAction();
       detachSteps();

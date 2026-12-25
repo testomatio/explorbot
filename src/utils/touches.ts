@@ -12,9 +12,9 @@ export async function watchTouches(context: any): Promise<void> {
   }
 }
 
-export function withTargets<T extends { endedAt?: number }>(context: object | undefined, steps: T[]): Array<T & { target?: TouchTarget }> {
+export function withTargets<T extends { endedAt?: number }>(context: object | undefined, steps: T[], startedAt: number): Array<T & { target?: TouchTarget }> {
   const touches = (context && seenBy.get(context)?.splice(0)) || [];
-  let since = 0;
+  let since = performance.timeOrigin + startedAt;
   return steps.map((step) => {
     const until = performance.timeOrigin + (step.endedAt || 0);
     const touch = touches.find(({ at }) => at > since && at <= until);

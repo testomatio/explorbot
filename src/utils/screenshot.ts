@@ -9,13 +9,14 @@ export async function installResizeGuard(context: any): Promise<void> {
   }
 }
 
-export async function viewportScreenshot(page: any, path: string, options: Record<string, unknown> = {}): Promise<ScreenshotArea> {
-  await page.screenshot({ path, ...options });
-  return page.evaluate(() => ({ url: location.href, x: scrollX, y: scrollY, width: innerWidth, height: innerHeight }));
+export async function viewportScreenshot(page: any, path: string, options: Record<string, unknown> = {}): Promise<{ image: Buffer; area: ScreenshotArea }> {
+  const image = await page.screenshot({ path, ...options });
+  const area = await page.evaluate(() => ({ url: location.href, x: scrollX, y: scrollY, width: innerWidth, height: innerHeight }));
+  return { image, area };
 }
 
 export async function fullPageScreenshot(page: any, path: string): Promise<ScreenshotArea | undefined> {
-  if (Screencast.isRecording(page)) return viewportScreenshot(page, path);
+  if (Screencast.isRecording(page)) return (await viewportScreenshot(page, path)).area;
 
   await page
     .evaluate(() => {

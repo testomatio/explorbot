@@ -1,6 +1,7 @@
 import stripAnsi from 'strip-ansi';
 import { type ActivityEntry, addActivityListener } from './activity.ts';
 import { executionController } from './execution-controller.ts';
+import { Stats } from './stats.ts';
 import { type LogDestination, type TaggedLogEntry, addDestination } from './utils/logger.ts';
 
 const QUEUE_CAP = 1000;
@@ -16,8 +17,9 @@ const FLUSH_TIMEOUT_MS = 3000;
  *
  * It **is** a LogDestination — that is the whole integration on the logger's
  * side, messages and `data` alike — and it answers asks by installing itself
- * as the execution controller's input callback. While it is attached, the
- * browser side also sends a picture of the page after every action.
+ * as the execution controller's input callback. Attaching turns on
+ * `Stats.liveFrames`, which asks the browser side for a picture after every
+ * action. Nothing else in explorbot knows it exists.
  */
 export class Remote implements LogDestination {
   private url: string | null = null;
@@ -33,6 +35,7 @@ export class Remote implements LogDestination {
   attach(url: string, command: string): void {
     if (this.url) return;
     this.url = url;
+    Stats.liveFrames = true;
     this.connect();
 
     this.send('hello', { command, cwd: process.cwd(), pid: process.pid });
@@ -111,6 +114,7 @@ export class Remote implements LogDestination {
     await this.flush();
 
     this.url = null;
+    Stats.liveFrames = false;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     // Whoever asks next has nobody to ask — leaving the callback installed would
     // route them into a closed socket and park them until the ask times out.
