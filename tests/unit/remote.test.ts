@@ -10,6 +10,7 @@ import { ConfigParser } from '../../src/config.ts';
 import { executionController } from '../../src/execution-controller.ts';
 import { remote } from '../../src/remote.ts';
 import { StateManager } from '../../src/state-manager.ts';
+import { Stats } from '../../src/stats.ts';
 import { Plan, Test, TestResult } from '../../src/test-plan.ts';
 import { tag } from '../../src/utils/logger.ts';
 
@@ -200,6 +201,32 @@ describe('remote', () => {
     expect(frameOf('research')().path).toEndWith('research/checkout_hash.md');
     expect(frameOf('report')()).toMatchObject({ content: '# Session Analysis' });
     expect(received.filter((f) => f.type === 'log' && f.level === 'data')).toEqual([]);
+  });
+
+  test('a live picture travels inside its frame and reuses one file, only while attached', async () => {
+    ConfigParser.resetForTesting();
+    ConfigParser.setupTestConfig();
+    const area = { url: 'https://shop.test/checkout', x: 0, y: 700, width: 1000, height: 600 };
+    let taken = 0;
+    const action = new Action({} as any, new StateManager(undefined as any, undefined as any)) as any;
+    action.playwrightHelper = { page: { evaluate: async () => area, screenshot: async () => Buffer.from(`picture ${++taken}`) } };
+
+    await action.sendLiveFrame();
+    expect(taken).toBe(0);
+
+    remote.attach(url(), 'explore');
+    await action.sendLiveFrame();
+    await action.sendLiveFrame();
+    await waitFor(() => (received.filter((f) => f.type === 'screenshot').length >= 2 ? true : undefined));
+
+    const pictures = received.filter((f) => f.type === 'screenshot');
+    expect(pictures.map((f) => atob(f.image))).toEqual(['picture 1', 'picture 2']);
+    expect(pictures[0]).toMatchObject({ area });
+    expect(pictures[0].path).toEndWith('states/live.jpg');
+    expect(pictures[1].path).toBe(pictures[0].path);
+
+    await remote.close(0);
+    expect(Stats.liveFrames).toBe(false);
   });
 
   test('a run that can be asked is interactive, whoever installed the callback', () => {

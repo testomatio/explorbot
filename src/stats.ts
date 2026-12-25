@@ -19,6 +19,7 @@ export class Stats {
   static mode?: ExplorbotMode;
   static focus?: string;
   static visionDisabled = false;
+  static liveFrames = false;
   static capabilities: EngineCapabilities = ALL_CAPABILITIES;
   static models: Record<string, TokenUsage> = {};
 
