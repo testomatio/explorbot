@@ -141,7 +141,7 @@ const config: ExplorbotConfig = {
   //   moli: {
   //     endpoint: 'http://127.0.0.1:9222', // attach to a running server; omit to start one
   //     binary: 'moli', // or the MOLI_PATH / LIGHTPANDA_PATH environment variable
-  //     args: ['--lazy'], // arguments of "moli serve" or "lightpanda serve"
+  //     args: ['--realtime'], // arguments of "moli serve" or "lightpanda serve"
   //   },
   // },
 
