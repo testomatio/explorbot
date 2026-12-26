@@ -38,6 +38,7 @@ const SEEDS = join(REG_ROOT, 'seeds');
 const CONFIG_TEMPLATE = join(REG_ROOT, 'fixture', 'explorbot.config.js');
 const VAULT_PLAN = join(SEEDS, 'vault-plan.md');
 const VALID_VARIANTS = ['native', 'aria', 'plain', 'random'];
+const VERDICT_SCORE = 'verdict_review';
 const records = [];
 
 // input/output
@@ -661,6 +662,37 @@ export async function benchModel(model = '', options = { runs: 2, slot: 'base', 
 }
 
 /**
+ * Label the verdict of a test in Langfuse: was the result Explorbot reported right?
+ * @param {string} session - Session name of the test, e.g. BaseUgly76
+ * @param {string} label - correct | false_pass | false_fail | unclear
+ * @param {string} [comment] - Why, for whoever reads the label later
+ */
+export async function score(session, label, comment = '') {
+  const configs = await langfuse('/api/public/score-configs?limit=100');
+  const config = configs.data.find((c) => c.name === VERDICT_SCORE && !c.isArchived);
+  if (!config) {
+    yell(`No ${VERDICT_SCORE} score config in Langfuse`);
+    return;
+  }
+  const labels = config.categories.map((c) => c.label);
+  if (!labels.includes(label)) {
+    yell(`Unknown label "${label}". Use one of: ${labels.join(', ')}`);
+    return;
+  }
+  const traces = await langfuse(`/api/public/traces?${new URLSearchParams({ sessionId: session, fields: 'core', limit: '100' })}`);
+  const tests = traces.data.filter((t) => t.name?.startsWith('test:'));
+  if (!tests.length) {
+    yell(`No test trace found for session ${session}`);
+    return;
+  }
+  for (const trace of tests) {
+    await langfuse('/api/public/scores', { id: `${trace.id}-${VERDICT_SCORE}`, traceId: trace.id, name: VERDICT_SCORE, value: label, comment: comment || undefined, configId: config.id });
+    say(`${label} → ${trace.name}`);
+    say(`${traces.host}${trace.htmlPath}`);
+  }
+}
+
+/**
  * Aggregate archived benchmark runs into a comparison table.
  */
 export async function benchReport() {
@@ -701,6 +733,18 @@ export async function benchReport() {
   writeFileSync(join(BENCH, 'report.md'), markdown);
   console.log(markdown);
   say(`Benchmark report written to ${join(BENCH, 'report.md')}`);
+}
+
+async function langfuse(path, body) {
+  const host = process.env.LANGFUSE_BASE_URL || process.env.LANGFUSE_HOST || 'https://cloud.langfuse.com';
+  const request = { headers: { 'Content-Type': 'application/json', Authorization: `Basic ${btoa(`${process.env.LANGFUSE_PUBLIC_KEY}:${process.env.LANGFUSE_SECRET_KEY}`)}` } };
+  if (body) {
+    request.method = 'POST';
+    request.body = JSON.stringify(body);
+  }
+  const response = await fetch(`${host}${path}`, request);
+  if (!response.ok) throw new Error(`Langfuse ${response.status}: ${await response.text()}`);
+  return { host, ...(await response.json()) };
 }
 
 async function gateBasicScenario(options, scenario) {

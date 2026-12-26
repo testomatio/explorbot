@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-18
+
+### Changes
+- [Tester] With Langfuse tracing on, every finished test attaches a `test_result` score (`passed`, `failed` or `skipped`) to its `test: <scenario>` trace, with the test summary as the comment. The trace output now shows the result, the summary and the notes, so tests can be filtered and charted by verdict in Langfuse.
+## 2026-12-20
+
+### Changes
+- Recommended OpenRouter models: `meta/muse-ember-1.1` for reading and vision, and `deepseek/deepseek-v4.1-flash-1214` instead of `anthropic/claude-haiku-5.5` for planning and test supervision. On the regression scenario it passed every test and costs about a quarter less for planning.
+
 ## 2026-12-23
 
 ### Changes
