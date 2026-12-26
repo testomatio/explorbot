@@ -711,7 +711,6 @@ export default {
 
 Run `bun run format` after each code change
 After big changes run linter: `bun run lint:fix`
-Before each commit run `/changelog` skill to update CHANGELOG.md
 **Never use NodeJS**
 This application is only Bun
 
