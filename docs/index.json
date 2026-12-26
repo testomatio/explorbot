@@ -51,7 +51,11 @@
     {
       "title": "Coverage",
       "dir": "coverage",
-      "pages": [{ "title": "Basics", "file": "coverage/basics.md", "description": "Measure which pages and elements your runs have tested" }, { "title": "Rendering", "file": "coverage/rendering.md", "description": "The coverage file format and recommended ways to show it" }]
+      "pages": [
+        { "title": "Basics", "file": "coverage/basics.md", "description": "Measure which pages and elements your runs have tested" },
+        { "title": "Rendering", "file": "coverage/rendering.md", "description": "The coverage file format and recommended ways to show it" },
+        { "title": "HTML report", "file": "coverage/html-report.md", "description": "What to show, how to build it from coverage.json, and a script to start from" }
+      ]
     },
     {
       "title": "Common workflow",

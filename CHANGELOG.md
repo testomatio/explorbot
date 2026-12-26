@@ -17,7 +17,7 @@
 
 ### Changes
 - `explore`, `freesail`, `test`, `rerun` and the TUI now record which elements they saw and used in `output/coverage/`, with up to five screenshots per page state. Field values, page HTML and requests are not recorded.
-- [Coverage](docs/coverage/basics.md) and [Rendering](docs/coverage/rendering.md) guides: how elements are counted, the format of the coverage file, and how to show it in a pull request, a static page or a spreadsheet.
+- [Coverage](docs/coverage/basics.md), [Rendering](docs/coverage/rendering.md) and [HTML report](docs/coverage/html-report.md) guides: how elements are counted, the format of the coverage file, how to show it in a pull request or a spreadsheet, and how to build an HTML report from it, with a script to start from.
 
 ## 2026-12-21
 

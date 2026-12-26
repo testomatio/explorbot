@@ -8,7 +8,7 @@ npx explorbot explore /settings
 npx explorbot coverage generate      # one coverage file for both runs
 ```
 
-The command prints the percentage and the pages with the most left to test, and writes `coverage.json` with a `screenshots/` folder to `output/reports/coverage/`. Explorbot does not draw a report from it. [Rendering](./rendering.md) describes the format and the recommended ways to show it.
+The command prints the percentage and the pages with the most left to test, and writes `coverage.json` with a `screenshots/` folder to `output/reports/coverage/`. Explorbot does not draw a report from it. [Rendering](./rendering.md) describes the format and the recommended ways to show it, and [HTML Report](./html-report.md) how to build a page from it.
 
 ## Recording
 
