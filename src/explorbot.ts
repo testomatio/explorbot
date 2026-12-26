@@ -28,7 +28,7 @@ import { PlaywrightRecorder } from './browser-engines/playwright-recorder.ts';
 import type { ExplorbotConfig, ReporterConfig } from './config.js';
 import { ConfigParser } from './config.ts';
 import { ExperienceTracker } from './experience-tracker.ts';
-import Explorer from './explorer.ts';
+import Explorer, { type PageObserver } from './explorer.ts';
 import { KnowledgeTracker } from './knowledge-tracker.ts';
 import { Reporter } from './reporter.ts';
 import { StateManager, WebPageState } from './state-manager.ts';
@@ -56,6 +56,7 @@ export interface ExplorBotOptions {
   optionalAi?: boolean;
   reporter?: ReporterConfig;
   attachedBrowser?: Browser;
+  pageObserver?: PageObserver;
   applicationSpec?: string | string[];
   docs?: string[];
 }
@@ -120,6 +121,7 @@ export class ExplorBot {
         reporter: this.reporter(),
         requestStore: this.requestStore(),
         playwrightRecorder: this.playwrightRecorder(),
+        pageObserver: this.options.pageObserver,
       });
       await this.explorer.start();
       if (!this.options.incognito && this.provider) {

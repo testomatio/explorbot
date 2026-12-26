@@ -17,7 +17,7 @@ import type { ExplorbotConfig } from './config.js';
 import { ConfigParser } from './config.js';
 import type { KnowledgeTracker } from './knowledge-tracker.js';
 import type { Reporter } from './reporter.ts';
-import type { StateManager } from './state-manager.js';
+import type { StateManager, WebPageState } from './state-manager.js';
 import { Stats } from './stats.js';
 import { Test } from './test-plan.ts';
 import { BrowserRecoveryError, browserErrorMessage, isFatalBrowserError, isNavigationTransitionError } from './utils/browser-errors.ts';
@@ -52,6 +52,7 @@ class Explorer {
   private reporter: Reporter;
   private requestStore: RequestStore;
   private playwrightRecorder: PlaywrightRecorder;
+  private pageObserver?: PageObserver;
   private engine: BrowserEngine;
   private playwrightHelper: any;
   private _actor!: CodeceptJS.I;
@@ -73,6 +74,7 @@ class Explorer {
     this.reporter = deps.reporter;
     this.requestStore = deps.requestStore;
     this.playwrightRecorder = deps.playwrightRecorder;
+    this.pageObserver = deps.pageObserver;
     this.engine = createBrowserEngine(config, options?.instance);
     this.initializeContainer();
   }
@@ -178,7 +180,13 @@ class Explorer {
   }
 
   action(): Action {
-    return new Action(this._actor, this.stateManager, this.playwrightRecorder, (fn) => this.runWithRecovery('action', fn));
+    return new Action(this._actor, this.stateManager, this.playwrightRecorder, (fn) => this.runWithRecovery('action', fn), this.pageObserver);
+  }
+
+  async observePage(): Promise<void> {
+    if (!this.page || !this.pageObserver) return;
+    await this.waitForPageReadiness();
+    await this.pageObserver.capture(this.page);
   }
 
   async visit(url: string, opts: CaptureOpts = {}): Promise<ActionResult> {
@@ -369,6 +377,7 @@ class Explorer {
 
     if (!attached && caps.newContext) {
       await this.playwrightHelper._createContextPage(this.createBrowserContextOptions());
+      await this.pageObserver?.start(this.playwrightHelper);
       await this.pinBaseQuery();
       if (caps.initScripts) await installResizeGuard(this.playwrightHelper.browserContext);
       return;
@@ -500,7 +509,7 @@ class Explorer {
 
     const { statePush = false, wait, waitForElement, code } = this.knowledgeTracker.getStateParameters(actionResult, ['statePush', 'wait', 'waitForElement', 'code']);
 
-    const action = new Action(this._actor, this.stateManager, this.playwrightRecorder);
+    const action = new Action(this._actor, this.stateManager, this.playwrightRecorder, undefined, this.pageObserver);
 
     if (statePush) {
       await action.execute(`I.executeScript(() => { window.history.pushState({}, '', ${serializedUrl}); window.dispatchEvent(new PopStateEvent('popstate')); })`);
@@ -847,6 +856,12 @@ export interface ExplorerDeps {
   reporter: Reporter;
   requestStore: RequestStore;
   playwrightRecorder: PlaywrightRecorder;
+  pageObserver?: PageObserver;
+}
+
+export interface PageObserver {
+  start(playwrightHelper: any): Promise<void>;
+  capture(page: Page, state?: WebPageState | null): Promise<void>;
 }
 
 export interface Recovery {

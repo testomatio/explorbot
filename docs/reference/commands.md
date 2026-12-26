@@ -18,6 +18,7 @@ Both share the same code, so behavior and options match.
 | Run a saved plan | `npx explorbot test output/plans/plan.md` |
 | List generated runnable tests | `npx explorbot runs` |
 | Re-run generated tests with healing | `npx explorbot rerun output/tests/suite.js --session` |
+| Measure what the runs have covered | `npx explorbot coverage generate` |
 | Teach Explorbot an app-specific fact | `npx explorbot learn /path "note"` |
 
 Inside the TUI, use the matching slash command: `/explore`, `/research`, `/plan`, `/test`, `/runs`, or `/rerun`.
@@ -37,6 +38,8 @@ Inside the TUI, use the matching slash command: `/explore`, `/research`, `/plan`
 | Execute plan tests | `npx explorbot test <planfile> [index]` | `/test [planfile] [scenario\|number\|*]` | Run scenarios |
 | Re-run generated tests | `npx explorbot rerun <file> [index]` | `/rerun <file> [index]` | With AI auto-healing |
 | List generated tests | `npx explorbot runs [file]` | `/runs [file]` | Index + dry-run |
+| Write a coverage file | `npx explorbot coverage generate [sources...]` | — | From recorded sessions, see [coverage](#coverage) |
+| Merge coverage files | `npx explorbot coverage merge <files...> -o <dir>` | — | For example from parallel CI jobs |
 | Store domain knowledge | `npx explorbot learn [url] [note]` | `/learn [note]` | Persisted to `knowledge/` |
 | Show stored knowledge | `npx explorbot knows [url]` | `/knows [url]` | List all or match a URL |
 | List stored experience | `npx explorbot experience [filter]` | `/experience [filter]` | Grouped by URL |
@@ -595,6 +598,24 @@ npx explorbot rerun output/tests/suite.js --session
 Tests without assertions (`I.see`, `I.seeElement`, and so on) are skipped.
 
 See [Rerunning Tests](../web-testing/rerun.md) for the full workflow and healing configuration.
+
+### coverage
+
+Measure which pages, states and interactive elements the recorded runs have tested. No browser and no AI is used.
+
+```bash
+npx explorbot coverage generate                          # every session in output/coverage
+npx explorbot coverage generate WiseFox42 CleverOwl91    # only these sessions
+npx explorbot coverage generate ./other/output           # recordings from another output folder
+npx explorbot coverage merge shards/*/coverage.json --output coverage
+```
+
+| Command | Options |
+|---|---|
+| `generate [sources...]` | `-o, --output <dir>` (default `output/reports/coverage`), `-p, --path <path>`, `-c, --config <path>` |
+| `merge <files...>` | `-o, --output <dir>` (required). Needs no config |
+
+Both write `coverage.json` and `screenshots/` and print a summary. See [Coverage basics](../coverage/basics.md) for how elements are counted and [Rendering](../coverage/rendering.md) for how to show the result.
 
 ## Knowledge Management
 

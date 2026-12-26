@@ -9,9 +9,9 @@ export async function installResizeGuard(context: any): Promise<void> {
   }
 }
 
-export async function fullPageScreenshot(page: any, path: string): Promise<void> {
+export async function fullPageScreenshot(page: any, path: string, options: Record<string, unknown> = {}): Promise<void> {
   if (Screencast.isRecording(page)) {
-    await page.screenshot({ path });
+    await page.screenshot({ ...options, path });
     return;
   }
 
@@ -22,7 +22,7 @@ export async function fullPageScreenshot(page: any, path: string): Promise<void>
     .catch(() => {});
 
   try {
-    await page.screenshot({ path, fullPage: true });
+    await page.screenshot({ ...options, path, fullPage: true });
   } finally {
     await page.evaluate(releaseResizeAfterFrames).catch(() => {});
   }

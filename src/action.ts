@@ -8,6 +8,7 @@ import { clearActivity, setActivity } from './activity.ts';
 import type { PlaywrightRecorder } from './browser-engines/playwright-recorder.ts';
 import { ConfigParser, outputPath } from './config.js';
 import type { ExplorbotConfig } from './config.js';
+import type { PageObserver } from './explorer.ts';
 import { Observability } from './observability.ts';
 import type { StateManager } from './state-manager.js';
 import { Stats } from './stats.ts';
@@ -45,17 +46,19 @@ class Action {
   public lastValue: unknown;
   private recorder?: PlaywrightRecorder;
   private recovery: RecoveryRunner;
+  private pageObserver?: PageObserver;
   private mainDocumentStatus: number | undefined = undefined;
   private networkRequests: NetworkCall[] = [];
   private baseOrigin: string;
 
-  constructor(actor: CodeceptJS.I, stateManager: StateManager, recorder?: PlaywrightRecorder, recovery?: RecoveryRunner) {
+  constructor(actor: CodeceptJS.I, stateManager: StateManager, recorder?: PlaywrightRecorder, recovery?: RecoveryRunner, pageObserver?: PageObserver) {
     this.actor = actor;
     this.stateManager = stateManager;
     this.config = ConfigParser.getInstance().getConfig();
     this.playwrightHelper = container.helpers('Playwright');
     this.recorder = recorder;
     this.recovery = recovery || ((fn) => fn());
+    this.pageObserver = pageObserver;
     this.baseOrigin = URL.parse(this.config.playwright?.url || '')?.origin || '';
   }
 
@@ -203,6 +206,7 @@ class Action {
         }
       }
       this.stateManager.updateState(result, codeBlock);
+      await this.pageObserver?.capture(page, this.stateManager.getCurrentState());
       return result;
     } catch (err) {
       const msg = browserErrorMessage(err);

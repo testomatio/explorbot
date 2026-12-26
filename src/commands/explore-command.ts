@@ -683,6 +683,8 @@ export class ExploreCommand extends BaseCommand {
       });
     }
 
+    sections.push({ label: 'Coverage', commands: [{ label: 'See which elements were tested', command: `${cli} coverage generate` }] });
+
     for (const page of this.explorBot.stateManager().getBlockedPages()) {
       let commands = [{ label: 'Knowledge for this page did not unblock it, update it', command: `${cli} learn ${page.url} "<facts>"` }];
       if (!this.explorBot.knowledgeTracker().getMatchingKnowledge(page.url).length) {

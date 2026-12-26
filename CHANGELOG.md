@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-26
+
+### New CLI Options
+- **`explorbot coverage generate [sources...]`** — Writes a coverage file from the recorded runs: which pages, states and interactive elements were seen, which of them a test used or checked, and what was never touched. Any number of runs add up to one result. Name sessions or output folders to use only those. No browser and no AI is used. The output is `coverage.json` with a `screenshots/` folder, in `output/reports/coverage` unless `--output` names another folder.
+  ```bash
+  explorbot coverage generate                      # every recorded session
+  explorbot coverage generate WiseFox42            # only this session
+  explorbot coverage generate ./other/output       # recordings from another output folder
+  explorbot coverage generate --output coverage    # write to ./coverage
+  ```
+- **`explorbot coverage merge <files...> --output <dir>`** — Merges coverage files, for example from parallel CI jobs. The numbers are the same as for one file generated from all the recordings, and a session found in several files counts once. Needs no config.
+  ```bash
+  explorbot coverage merge shards/*/coverage.json --output coverage
+  ```
+
+### Changes
+- `explore`, `freesail`, `test`, `rerun` and the TUI now record which elements they saw and used in `output/coverage/`, with up to five screenshots per page state. Field values, page HTML and requests are not recorded.
+- [Coverage](docs/coverage/basics.md) and [Rendering](docs/coverage/rendering.md) guides: how elements are counted, the format of the coverage file, and how to show it in a pull request, a static page or a spreadsheet.
+
 ## 2026-12-21
 
 ### New CLI Options
