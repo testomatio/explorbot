@@ -37,6 +37,7 @@ export function createCurlerTools(apiClient: ApiClient, requestState: RequestSto
 
   const commitVerification = (label: string, passed: boolean, failDetail: string) => {
     const activeNote = test.startNote(label);
+    tag('data').log('check', { text: label, passed });
     if (passed) {
       tag('success').log(`${label} passed`);
       activeNote.commit(TestResult.PASSED);
