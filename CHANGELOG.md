@@ -32,6 +32,10 @@
   ```bash
   explorbot api explore /shares/tests --requirements ./requirements
   ```
+- **`--requirements <path>`** — Another name for `--spec` on web commands, so the same flag gives requirements to web and API runs.
+  ```bash
+  explorbot explore /shares --requirements ./requirements
+  ```
 
 ### Changes
 - [API] Test messages in the report (`finish` summary, `stop` reason, recorded notes, final review verdict) are one scannable line with the conclusion first, instead of step-by-step recaps with ids and timestamps.
