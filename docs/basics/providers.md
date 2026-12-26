@@ -56,9 +56,9 @@ Set the recommended models in the exported config:
 ```javascript
 export default {
   ai: {
-    model: openrouter('meta/muse-ember'),
-    visionModel: openrouter('meta/muse-ember'),
-    agenticModel: openrouter('anthropic/claude-haiku-5.5'),
+    model: openrouter('meta/muse-ember-1.1'),
+    visionModel: openrouter('meta/muse-ember-1.1'),
+    agenticModel: openrouter('deepseek/deepseek-v4.1-flash-1214'),
     decisionModel: { provider: 'openrouter', model: '~typesafe/jev-latest' },
     toolChoice: 'auto',
   },

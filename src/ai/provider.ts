@@ -128,6 +128,19 @@ export class Provider {
     await flushTelemetry();
   }
 
+  async score(name: string, value: string, comment?: string): Promise<void> {
+    const traceId = Observability.getSpan()?.spanContext().traceId;
+    if (!this.telemetryEnabled || !traceId) return;
+    const { publicKey, secretKey, baseUrl } = this.config.langfuse!;
+    const response = await fetch(`${baseUrl || 'https://cloud.langfuse.com'}/api/public/scores`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Basic ${btoa(`${publicKey}:${secretKey}`)}` },
+      body: JSON.stringify({ traceId, name, value, comment, dataType: 'CATEGORICAL' }),
+      signal: AbortSignal.timeout(5000),
+    }).catch((error) => debugLog(`Score ${name} was not sent: ${error}`));
+    if (response && !response.ok) debugLog(`Score ${name} was rejected: ${response.status}`);
+  }
+
   getModelForAgent(agentName?: string): any {
     if (!agentName) {
       return this.config.model;
