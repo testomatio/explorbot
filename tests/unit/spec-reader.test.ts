@@ -62,6 +62,11 @@ describe('describeEndpoints', () => {
   it('lists the spec paths behind every endpoint', () => {
     expect(describeEndpoints(schema, ['/info', '/tests'], 'https://beta.testomat.io/api/v2/zyntra').split('\n')).toEqual(['/info', '  GET /api/v2/{project_id}/info', '/tests', '  GET,POST /api/v2/{project_id}/tests', '  GET /api/v2/{project_id}/tests/{id}']);
   });
+
+  it('lists nothing when there are no spec paths', () => {
+    expect(describeEndpoints(undefined, ['/info'])).toBe('');
+    expect(describeEndpoints({}, ['/info'])).toBe('');
+  });
 });
 
 describe('listAllEndpoints', () => {

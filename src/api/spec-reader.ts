@@ -85,6 +85,8 @@ export function resolveEndpoints(schema: any, pattern: string, baseEndpoint?: st
 }
 
 export function describeEndpoints(schema: any, endpoints: string[], baseEndpoint?: string): string {
+  if (!schema?.paths) return '';
+
   const basePath = toBasePath(baseEndpoint);
   const lines: string[] = [];
 

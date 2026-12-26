@@ -15,7 +15,8 @@ export class ExploreCommand extends ApiCommand {
   async execute(endpoint: string): Promise<void> {
     const styles = this.runStyles();
     const endpoints = this.bot.expandEndpoints(endpoint);
-    tag('info').log(`Endpoints from spec (${endpoints.length}):\n${this.bot.describeEndpoints(endpoints)}`);
+    const specEndpoints = this.bot.describeEndpoints(endpoints);
+    if (specEndpoints) tag('info').log(`Endpoints from spec (${endpoints.length}):\n${specEndpoints}`);
 
     for (const [index, target] of endpoints.entries()) {
       if (this.isDone()) break;

@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { ApiBot } from '../../boat/api-tester/src/apibot.ts';
+import { ExploreCommand } from '../../boat/api-tester/src/commands/explore-command.ts';
+import { PlanCommand } from '../../boat/api-tester/src/commands/plan-command.ts';
 import { ApibotConfigParser } from '../../boat/api-tester/src/config.ts';
-import { Plan } from '../../src/test-plan.ts';
+import { Plan, Test } from '../../src/test-plan.ts';
 
 const BASE = 'https://api.example.com/v1';
 const SPEC = { paths: { '/users': {}, '/users/{id}': {}, '/projects/{project_id}/suites': {} } };
@@ -38,6 +40,26 @@ describe('ApiBot without a spec', () => {
 
   it('has no endpoint definition to plan from', () => {
     expect(ApiBot.prototype.getEndpointDefinition.call(fakeBot(undefined), '/users')).toBeUndefined();
+  });
+
+  it('explores and plans an endpoint with no spec paths to list', async () => {
+    const planned: string[] = [];
+    const bot = fakeBot(undefined) as any;
+    bot.savePlan = () => null;
+    bot.runTest = async () => ({ success: true });
+    bot.plan = async (endpoint: string) => {
+      planned.push(endpoint);
+      bot.currentPlan = new Plan('Users');
+      bot.currentPlan.addTest(new Test('list users', 'normal', ['200 OK'], endpoint, []));
+      return bot.currentPlan;
+    };
+
+    const explore = new ExploreCommand(bot);
+    explore.maxTests = 1;
+    await explore.execute('/users');
+    await new PlanCommand(bot).execute('/users');
+
+    expect(planned).toEqual(['/users', '/users']);
   });
 
   it('names a plan after the endpoint, the focus and the style', () => {
