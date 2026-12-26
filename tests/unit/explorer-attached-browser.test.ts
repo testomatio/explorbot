@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { PlaywrightEngine } from '../../src/browser-engines/playwright-engine.ts';
 import Explorer from '../../src/explorer.ts';
 
 function fakePage(url: string, events: string[]) {
@@ -65,6 +66,7 @@ function buildAttachedExplorer() {
     config: { playwright: {} },
     options: { attachedBrowser: browser, session: 'output/session.json' },
     playwrightHelper,
+    engine: new PlaywrightEngine(),
     playwrightRecorder: { start: async () => {}, stop: async () => {} },
     reporter: { finishRun: async () => {} },
     xhrCapture: null,

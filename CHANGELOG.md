@@ -4,6 +4,55 @@
 
 ### Changes
 - Recommended OpenRouter models: `meta/muse-ember-1.1` for reading and vision, and `deepseek/deepseek-v4.1-flash-1214` instead of `anthropic/claude-haiku-5.5` for planning and test supervision. On the regression scenario it passed every test and costs about a quarter less for planning.
+## 2026-12-21
+
+### New CLI Options
+- **`explorbot skills install [name...]`** — Installs the skills that teach a coding agent (Claude Code, Codex, OpenCode) to use Explorbot: `explorbot-fundamentals`, `explorbot-plan`, `explorbot-setup` and `prima`. The skills ship inside the package, so an installed skill always matches the installed Explorbot version. Each one is written as `<name>/SKILL.md` into `.claude/skills` and `.agents/skills`; running it again overwrites the skill files and leaves everything else in those folders alone. Name one skill to install only that one.
+  ```bash
+  explorbot skills                        # print the bundled skills
+  explorbot skills install                # all of them into this project
+  explorbot skills install explorbot-plan # one of them
+  ```
+- **`explorbot skills install --global`** — Installs the skills into the home directory instead of the project, for every project on the machine.
+  ```bash
+  explorbot skills install --global
+  ```
+- **`prima skills install [name...]`** — The same command for the prima CLI: installs the `prima` skill by default, or any other bundled skill by name, with the same `--global`.
+  ```bash
+  prima skills install                    # the prima skill into this project
+  prima skills install --global           # into the home directory
+  prima skills install explorbot-setup    # another bundled skill
+  ```
+
+### New TUI Commands
+- **`/skills`** — Print the skills this version ships.
+  ```
+  /skills
+  ```
+
+### Changes
+- [Prima] The `prima` skill is now one file shipped with the package, in place of the two versions that had drifted apart. `prima skill` and `prima skill --install [local|global]` keep working as aliases of `prima skills install`.
+- The bundled Explorbot skills now cover `freesail`, `runs` and `rerun`, `--focus`, `--max-duration`, `--auth`, `help-json`, `recommended-models`, the docs and API boats, and how to install the skills of the installed version.
+
+## 2026-12-16
+
+### New CLI Options
+- **`--engine <name>`** — Browser engine to drive: `playwright` (default), `moli` or `lightpanda`, lighter browsers that Explorbot starts and drives over the Chrome DevTools Protocol. Environment twin: `EXPLORBOT_ENGINE`, or `defaultEngine` in a config file.
+  ```bash
+  explorbot explore /login --engine moli
+  ```
+- **`--engine-endpoint <url>`** — Attach to a running engine server instead of starting one; the server is left running when the session ends.
+  ```bash
+  explorbot explore /login --engine moli --engine-endpoint http://127.0.0.1:9222
+  ```
+
+### Configuration
+- **`defaultEngine`** — Engine a run uses when neither `--engine` nor `EXPLORBOT_ENGINE` is set. Default: `playwright`.
+- **`engine.<name>`** — Settings of one engine — `endpoint`, `binary`, `args` — read when a run drives it. Default: none.
+
+### Changes
+- [Explorer] The browser comes from an engine. `playwright` behaves exactly as before, including the persistent browser server; `moli` starts a Moli server, drives it over the DevTools Protocol and leaves the rest of a run unchanged. An engine switches off what it cannot do — on Moli nothing is switched off; see [Browser engines](docs/web-testing/engines.md).
+- `bunx bunosh engine:probe --engine <name>` checks an engine against the fixture app (connection, ARIA refs, events, every capability) and writes `output/engine-probe-<engine>.md`.
 
 ## 2026-12-10
 
