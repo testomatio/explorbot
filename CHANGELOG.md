@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-20
+
+### Changes
+- Recommended OpenRouter models: `meta/muse-ember-1.1` for reading and vision, and `deepseek/deepseek-v4.1-flash-1214` instead of `anthropic/claude-haiku-5.5` for planning and test supervision. On the regression scenario it passed every test and costs about a quarter less for planning.
 ## 2026-12-21
 
 ### New CLI Options
