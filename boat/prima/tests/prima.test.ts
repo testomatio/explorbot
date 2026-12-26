@@ -658,6 +658,7 @@ describe('Prima.do', () => {
 
     expect(envelope.ok).toBe(true);
     expect(envelope.failure).toBeUndefined();
+    expect(envelope.verdict).toEqual({ status: 'inconclusive', reason: '1 of 2 instructions unconfirmed' });
     expect(envelope.steps?.at(-1)).toMatchObject({ label: 'download the PDF', unconfirmed: true });
     expect(envelope.steps?.at(-1)?.proof).toContain('without confirming');
   });

@@ -11,9 +11,10 @@ import { createDocsCommands } from '../boat/doc-collector/src/cli.ts';
 import { createPrimaCommands } from '../boat/prima/src/cli.ts';
 import { flushTelemetry } from '../src/ai/provider.js';
 import { HelpJsonCommand } from '../src/commands/help-json-command.js';
-import { authOption, decisionModelOption, knowledgeOption, reporterOption, wsOption } from '../src/commands/options/index.js';
+import { authOption, decisionModelOption, engineEndpointOption, engineOption, knowledgeOption, reporterOption, wsOption } from '../src/commands/options/index.js';
 import { PlanCommand } from '../src/commands/plan-command.js';
 import { RecommendedModelsCommand } from '../src/commands/recommended-models-command.js';
+import { SkillsCommand } from '../src/commands/skills-command.js';
 import { App } from '../src/components/App.js';
 import { StatusPane } from '../src/components/StatusPane.js';
 import { ConfigParser, EXPLORBOT_ENV_VARS, PROVIDERS, outputPath } from '../src/config.js';
@@ -65,7 +66,7 @@ program
     },
   });
 
-const globalOptions = [knowledgeOption, authOption, decisionModelOption, reporterOption, wsOption];
+const globalOptions = [knowledgeOption, authOption, decisionModelOption, reporterOption, wsOption, engineOption, engineEndpointOption];
 for (const option of globalOptions) option.register(program);
 const isGlobalOption = (flags: string) => globalOptions.some((option) => option.flags === flags);
 
@@ -822,6 +823,7 @@ program
   });
 
 RecommendedModelsCommand.register(program);
+SkillsCommand.register(program);
 
 program
   .command('sites')

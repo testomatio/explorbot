@@ -6,6 +6,7 @@ import { parseEnv } from 'node:util';
 import dedent from 'dedent';
 import matter from 'gray-matter';
 import micromatch from 'micromatch';
+import { ENGINE_NAMES, type EngineConfig, type EngineName, validateEngineConfig } from './browser-engines/browser-engine.js';
 import { EXPLORBOT_CONFIG_PATHS, type SiteRecord, findGlobalConfig, globalEnvPath, isGlobalConfigPath, loadSiteConfig, registerSite, resolveSiteTarget } from './global-config.js';
 import { getCliName } from './utils/cli-name.js';
 import { log, tag } from './utils/logger.js';
@@ -256,6 +257,8 @@ interface WebConfig {
 interface ExplorbotConfig {
   web?: WebConfig;
   playwright: PlaywrightConfig;
+  engine?: EngineConfig;
+  defaultEngine?: EngineName;
   ai: AIConfig;
   html?: HtmlConfig;
   action?: ActionConfig;
@@ -299,12 +302,15 @@ export const EXPLORBOT_ENV_VARS: EnvVar[] = [
   { name: 'EXPLORBOT_KNOWLEDGE_FILE', description: 'Path to a knowledge markdown file' },
   { name: 'EXPLORBOT_AUTH', description: 'Auth details in free form (credentials, a token), kept in memory for the run and never written to disk; same as --auth', secret: true },
   { name: 'EXPLORBOT_SPEC', description: 'Docbot application spec directory or index.md, used as page knowledge' },
-  { name: 'EXPLORBOT_API_SPEC', description: 'OpenAPI spec path for the API boat' },
+  { name: 'EXPLORBOT_API_SPEC', description: 'OpenAPI spec path for the API boat. Optional: without a spec the endpoint is learned from its responses' },
   { name: 'EXPLORBOT_API_HEADERS', description: 'Headers sent with every API request, one "Name: value" per line', secret: true },
+  { name: 'EXPLORBOT_FOCUS', description: 'The one thing to test, in free text; only scenarios about it are planned. Same as --focus of the API boat' },
+  { name: 'EXPLORBOT_API_BODY', description: 'Request body to test: inline JSON, or @ plus the path of a JSON file or a Postman collection. Same as --body', secret: true },
   { name: 'EXPLORBOT_NO_BANNER', description: 'Suppress the startup banner, for machine-readable output' },
   { name: 'EXPLORBOT_TELEMETRY', description: 'Tracing as "langfuse=https://<public-key>:<secret-key>@<host>; site=<host-glob>,…", or "off". A boat reads its own prefix first (PRIMA_CLI_TELEMETRY, APIBOT_TELEMETRY)', secret: true },
   { name: 'EXPLORBOT_MAX_DURATION', description: 'Wall-clock budget in minutes for explore, api explore and docs collect; same as --max-duration' },
   { name: 'EXPLORBOT_MAX_TESTS', description: 'API boat: at most this many tests — per plan for plan, in total for explore, from a plan file for test. Same as --max-tests' },
+  { name: 'EXPLORBOT_ENGINE', description: 'Browser engine to drive: playwright (default), moli or lightpanda. Same as --engine' },
   { name: 'EXPLORBOT_STYLES', description: 'API boat: planning styles to use, comma-separated — every listed one for explore, the first for plan. Default: every style. Same as --styles' },
 ];
 
@@ -453,11 +459,13 @@ export class ConfigParser {
         config = await this.enterGlobalMode(config, target);
       }
 
+      this.applyEnvSpec(config);
+      this.applyEnvDecisionModel(config);
+      this.applyEnvEngine(config);
+      validateEngineConfig(config);
       this.config = config;
       this.runtimeTarget = target;
       this.configPath = sourcePath;
-      this.applyEnvSpec(this.config);
-      this.applyEnvDecisionModel(this.config);
 
       // Restore original directory after successful config load
       if (options?.path && originalCwd !== process.cwd()) {
@@ -661,6 +669,13 @@ export class ConfigParser {
     config.ai.decisionModel = { ...config.ai.decisionModel, provider: spec.slice(0, separator), model: spec.slice(separator + 1) };
   }
 
+  private applyEnvEngine(config: ExplorbotConfig): void {
+    const name = process.env.EXPLORBOT_ENGINE;
+    if (!name) return;
+    if (!ENGINE_NAMES.includes(name as EngineName)) throw new Error(`Unknown EXPLORBOT_ENGINE "${name}". Available: ${ENGINE_NAMES.join(', ')}`);
+    config.defaultEngine = name as EngineName;
+  }
+
   private async buildEnvConfig(baseUrl: string | undefined, outputRoot: string): Promise<ExplorbotConfig> {
     const modelSpec = process.env.EXPLORBOT_AI_MODEL;
     let provider = process.env.EXPLORBOT_AI_PROVIDER;
@@ -767,6 +782,7 @@ export class ConfigParser {
   }
 
   public validateConfig(config: ExplorbotConfig): void {
+    validateEngineConfig(config);
     if (!config.ai?.model) {
       throw new Error('Missing required configuration field: ai.model');
     }

@@ -53,6 +53,7 @@ Inside the TUI, use the matching slash command: `/explore`, `/research`, `/plan`
 | List registered sites | `npx explorbot sites` | — | Sites stored in the global installation |
 | Show resolved configuration | `npx explorbot config [url] [--json]` | `/config` | Models, config file, paths and `EXPLORBOT_*` in effect |
 | Show recommended models | `npx explorbot recommended-models [--json]` | `/recommended-models` | Models this version recommends per provider |
+| Install skills for a coding agent | `npx explorbot skills [name...] [--global]` | `/skills` | The skills this version ships, into `.claude/skills` and `.agents/skills` |
 | Describe commands | `npx explorbot help-json [command...]` | — | The command tree as JSON: arguments, options, defaults |
 | Clean generated files | `npx explorbot clean [target]` | `/clean [target]` | Same targets both ways |
 
@@ -71,6 +72,8 @@ Every CLI command that drives a browser accepts these options (`start`, `explore
 | `--headless` | Run browser in headless mode |
 | `--incognito` | Run without recording experiences |
 | `--session [file]` | Save/restore browser session (cookies, localStorage) from file |
+| `--engine <name>` | Browser engine to drive: `playwright` (default), `moli` or `lightpanda` |
+| `--engine-endpoint <url>` | Attach to a running browser engine over CDP instead of starting one |
 
 ### `--base-url`
 
@@ -115,6 +118,15 @@ GH_PAT=$GITHUB_TOKEN npx explorbot test plan.md --reporter markdown,github
 
 It works on every command of `explorbot` and `api`, and can go anywhere on the line.
 
+### `--engine`
+
+Chooses the browser engine for the run: `playwright` (the default, launches Chromium) or `moli` or `lightpanda` (lighter browsers driven over the Chrome DevTools Protocol; see [Browser engines](../web-testing/engines.md)). `EXPLORBOT_ENGINE` does the same from the environment, and `defaultEngine` in the config is the default; the flag wins over both. Each engine reads its own settings from the `engine` block. `--engine-endpoint` attaches to an engine server you started yourself instead of starting one. See [Browser engines](../web-testing/engines.md).
+
+```bash
+npx explorbot explore /login --engine moli
+npx explorbot explore /login --engine moli --engine-endpoint http://127.0.0.1:9222
+```
+
 ### `--session`
 
 Saves browser state (cookies, localStorage, sessionStorage) to a JSON file. The next run restores the session, so you skip login and setup steps.
@@ -154,12 +166,15 @@ EXPLORBOT_AI_PROVIDER=openrouter \
 | `EXPLORBOT_KNOWLEDGE_FILE` | Path to a knowledge markdown file |
 | `EXPLORBOT_AUTH` | Auth details in free form (credentials, a token), kept in memory for the run and never written to disk; same as --auth |
 | `EXPLORBOT_SPEC` | Docbot application spec directory or index.md, used as page knowledge |
-| `EXPLORBOT_API_SPEC` | OpenAPI spec path for the API boat |
+| `EXPLORBOT_API_SPEC` | OpenAPI spec path for the API boat. Optional: without a spec the endpoint is learned from its responses |
 | `EXPLORBOT_API_HEADERS` | Headers sent with every API request, one "Name: value" per line |
+| `EXPLORBOT_FOCUS` | The one thing to test, in free text; only scenarios about it are planned. Same as --focus of the API boat |
+| `EXPLORBOT_API_BODY` | Request body to test: inline JSON, or @ plus the path of a JSON file or a Postman collection. Same as --body |
 | `EXPLORBOT_NO_BANNER` | Suppress the startup banner, for machine-readable output |
 | `EXPLORBOT_TELEMETRY` | Tracing as "langfuse=https://<public-key>:<secret-key>@<host>; site=<host-glob>,…", or "off". A boat reads its own prefix first (PRIMA_CLI_TELEMETRY, APIBOT_TELEMETRY) |
 | `EXPLORBOT_MAX_DURATION` | Wall-clock budget in minutes for explore, api explore and docs collect; same as --max-duration |
 | `EXPLORBOT_MAX_TESTS` | API boat: at most this many tests — per plan for plan, in total for explore, from a plan file for test. Same as --max-tests |
+| `EXPLORBOT_ENGINE` | Browser engine to drive: playwright (default), moli or lightpanda. Same as --engine |
 | `EXPLORBOT_STYLES` | API boat: planning styles to use, comma-separated — every listed one for explore, the first for plan. Default: every style. Same as --styles |
 <!-- END env -->
 
@@ -721,7 +736,8 @@ Run it as `npx explorbot prima <command>` or through the standalone `prima` bin.
 | `prima status --purpose <text>` | Show the current page and every command run with that purpose, with its verdict |
 | `prima report` | Turn every command of a session into one html and markdown report |
 | `prima config` | Show the AI models prima runs on and the config file they come from |
-| `prima skill` | Print the skill that teaches a coding agent to use prima; `--install [local\|global]` writes it for Claude Code, Codex and OpenCode |
+| `prima skills [name...]` | Install the bundled skills for Claude Code, Codex and OpenCode — the `prima` skill by default; `--global` writes them into the home directory |
+| `prima skill` | Print the `prima` skill; `--install [local|global]` installs it. Alias of `prima skills install` |
 | `prima browser {start [url]\|stop\|clear}` | Open or close the playwright-cli session prima drives; both run `playwright-cli`. `start` reports the session when one is already open and keeps one profile per directory; `clear` removes it |
 
 ### Choosing a command
@@ -1023,6 +1039,21 @@ Registered sites (2):
   other.example.com  https://other.example.com  last run 2026-09-01 10:00
                      inherits global config
 ```
+
+### `npx explorbot skills [name...]`
+
+Install the skills that teach a coding agent — Claude Code, Codex, OpenCode — to use this CLI. The skills ship inside the package, so an installed skill always describes the version that is installed. Without arguments, or with `skills list`, print the bundled skills.
+
+```bash
+npx explorbot skills                       # print the bundled skills
+npx explorbot skills install                # all of them into this project
+npx explorbot skills install explorbot-plan # one of them
+npx explorbot skills install --global       # into the home directory
+```
+
+Each skill lands twice: as `<name>/SKILL.md` under `.claude/skills` and under `.agents/skills`. Re-running the install overwrites the skill files and leaves anything else in those folders alone. An unknown name, or a package that bundles no skills, exits `1`.
+
+`npx explorbot prima skills install` does the same for the `prima` skill only; `npx explorbot prima skills install explorbot-fundamentals` installs any other bundled skill.
 
 ### `npx explorbot clean [target]`
 

@@ -2,7 +2,7 @@
 
 Explorbot tests REST APIs the same way it tests web apps: it plans scenarios, runs them, and reports results — no test scripts. Two AI agents do the work.
 
-**Chief** reads your endpoint, its OpenAPI spec, and any [knowledge](../workflow/knowledge.md) you've written, then plans test scenarios: what to send, and what a correct response looks like.
+**Chief** reads your endpoint — its live responses, its OpenAPI spec when you have one — and any [knowledge](../workflow/knowledge.md) you've written, then plans test scenarios: what to send, and what a correct response looks like.
 
 **Curler** takes each scenario and executes it as real HTTP requests, checking the responses with assertions.
 
@@ -29,7 +29,7 @@ export default {
 ```
 
 - **`baseEndpoint`** (required) — the base URL prepended to every request. Test steps use relative paths like `/users`; Curler adds the base for you.
-- **`spec`** (required) — one or more OpenAPI specs, given as HTTP(S) URLs or local file paths, in YAML or JSON. Chief uses the spec to plan; Curler uses it to look up schemas. Both agents refuse to run without one.
+- **`spec`** (optional) — one or more OpenAPI specs, given as HTTP(S) URLs or local file paths, in YAML or JSON. Chief uses the spec to plan; Curler uses it to look up schemas. Without one, Explorbot learns the endpoint from its responses — see [Without a spec](#without-a-spec).
 - **`headers`** — sent with every request. This is where API keys and auth tokens go. `-H "Name: value"` on the command line and `EXPLORBOT_API_HEADERS` add to them without a config file.
 
 See the [full configuration reference](../reference/configuration.md) for every option and [providers](../basics/providers.md) for choosing an AI model.
@@ -58,7 +58,7 @@ A matching `teardown` hook runs after all tests finish — use it to clean up da
 
 ### Without a config file
 
-Chief and Curler need three things: where the API is, what its spec says, and how to authenticate. Pass all three on the command line and no config file is needed:
+Chief and Curler need two things: where the API is, and how to authenticate. A spec helps, and you can pass all of it on the command line, so no config file is needed:
 
 ```bash
 npx explorbot api explore https://api.example.com/v1 \
@@ -75,13 +75,25 @@ npx explorbot api plan /users \
   -H "Authorization: Bearer $TOKEN"
 ```
 
-Each flag has an environment twin — `EXPLORBOT_URL`, `EXPLORBOT_API_SPEC` and `EXPLORBOT_API_HEADERS` — and the flag wins when both are set. `-H` is repeatable and takes one `Name: value` per use; the variable takes one per line. Headers land on every request, the startup health check included, and merge over any `headers` a config file sets. `--knowledge` adds to the facts `EXPLORBOT_KNOWLEDGE` and `EXPLORBOT_KNOWLEDGE_FILE` bring in rather than replacing them. Configure your models once with `npx explorbot init --global` and every run stores its plans and requests per host under `~/.explorbot/sites/<host>/`, so a later `api test` against the same API picks up where the last one left off. Knowledge given on the command line lasts for the run; `api know` is what writes it down.
+Each flag has an environment twin — `EXPLORBOT_URL`, `EXPLORBOT_API_SPEC`, `EXPLORBOT_API_HEADERS`, `EXPLORBOT_FOCUS` and `EXPLORBOT_API_BODY` — and the flag wins when both are set. `-H` is repeatable and takes one `Name: value` per use; the variable takes one per line. Headers land on every request, the startup health check included, and merge over any `headers` a config file sets. `--knowledge` adds to the facts `EXPLORBOT_KNOWLEDGE` and `EXPLORBOT_KNOWLEDGE_FILE` bring in rather than replacing them. Configure your models once with `npx explorbot init --global` and every run stores its plans and requests per host under `~/.explorbot/sites/<host>/`, so a later `api test` against the same API picks up where the last one left off. Knowledge given on the command line lasts for the run; `api know` is what writes it down.
 
 The base endpoint keeps its path prefix: given `https://api.example.com/v1`, steps stay relative (`/users`) and Curler sends them to `https://api.example.com/v1/users`. `api test`, which takes a plan file rather than an endpoint, reads the base from the flag or the variable.
 
+### Without a spec
+
+No OpenAPI file? Give a concrete endpoint and drop `--spec`:
+
+```bash
+npx explorbot api explore /users --endpoint https://api.example.com/v1 -H "Authorization: Bearer $TOKEN"
+```
+
+Chief asks the endpoint what it has — a `GET` for sample records, an `OPTIONS` for the methods it announces — and plans from that, your knowledge, and standard REST conventions. Curler checks each response against the shape it observes. The rules protecting existing data stay the same: records found in the API are read-only, and a scenario creates what it changes.
+
+A spec still earns its keep: it lists every endpoint and method, carries request and response schemas, and lets `explore` take a pattern. Without one, a pattern or a path parameter has nothing to be filled from, so `plan` and `explore` stop and say so instead of sending requests to a literal `{id}`. A parameter the base endpoint already answers is taken from there: with `--endpoint https://api.example.com/v1/acme`, `/v1/{project_id}/runs` is planned as `/runs`. Pass the rest as it really looks: `/users`, `/users/42`.
+
 ### A dedicated API project
 
-If you don't have a web `explorbot.config.js`, run `npx explorbot api init`. It asks for your base endpoint, spec, and a one-line description of the API, then writes a standalone `apibot.config.js` (with an `ai` and `api` section) plus `output/` and `knowledge/` directories. When both files exist, `apibot.config.*` takes precedence over `explorbot.config.*`.
+If you don't have a web `explorbot.config.js`, run `npx explorbot api init`. It asks for your base endpoint, an OpenAPI spec (optional), and a one-line description of the API, then writes a standalone `apibot.config.js` (with an `ai` and `api` section) plus `output/` and `knowledge/` directories. When both files exist, `apibot.config.*` takes precedence over `explorbot.config.*`.
 
 ## Your first run
 
@@ -91,7 +103,7 @@ The minimal loop is plan, then test. Point Chief at an endpoint:
 npx explorbot api plan /users
 ```
 
-On startup Explorbot does a health check — a `GET /` against your base endpoint — so a bad URL or token fails immediately. Then Chief fetches sample data, reads the spec, and writes scenarios to `output/plans/users.md`. Hand that file to Curler:
+On startup Explorbot does a health check — a `GET /` against your base endpoint — so a bad URL or token fails immediately. Then Chief fetches sample data, reads the spec when there is one, and writes scenarios to `output/plans/users.md`. Hand that file to Curler:
 
 ```bash
 npx explorbot api test output/plans/users.md

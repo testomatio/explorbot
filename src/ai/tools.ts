@@ -504,6 +504,9 @@ export function createRefTools({ explorer, stateManager }: ToolDeps, task: Task)
         Prefer this over click() whenever the element you want carries a ref. A ref names one exact element, so it
         cannot match several by mistake and never needs disambiguating — it is the fastest way to click.
         Only pass a ref that appears in the page context you were given. Never invent or guess one.
+        When the target is named by its text or label, only a ref listed with that name is it — an unnamed element near
+        where you expected it is not a stand-in. If no ref carries that name, use click() with the role and name, which
+        searches the live page. Unnamed refs fit only targets described by their icon or position.
         If it reports the ref is gone, the page has been rebuilt: get fresh context and use the new ref.
       `,
       inputSchema: z.object({
@@ -527,7 +530,13 @@ export function createRefTools({ explorer, stateManager }: ToolDeps, task: Task)
 
         if (!(await action.attempt(run, `Click ${element}`))) {
           activeNote.commit(TestResult.FAILED);
-          return failedToolResult('clickRef', `Ref ${ref} could not be clicked: ${errorText(action.lastError)}`, {
+          const error = errorText(action.lastError);
+          if (String(action.lastError).includes('intercepts pointer events')) {
+            return failedToolResult('clickRef', `Ref ${ref} exists but is covered by another element, so the click never reached it: ${error}`, {
+              suggestion: 'Do not click this ref again. A covered element is usually not the one the user sees: look for another element with the same or a similar name outside the covered area, or close the layer covering it first.',
+            });
+          }
+          return failedToolResult('clickRef', `Ref ${ref} could not be clicked: ${error}`, {
             suggestion: 'The ref may belong to an older version of the page. Get fresh context and use the ref it gives, or fall back to click() with a locator.',
           });
         }

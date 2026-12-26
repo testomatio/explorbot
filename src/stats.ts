@@ -1,3 +1,4 @@
+import { ALL_CAPABILITIES, type EngineCapabilities } from './browser-engines/browser-engine.ts';
 import { uniqExplorationName } from './utils/unique-names.ts';
 
 interface TokenUsage {
@@ -18,6 +19,7 @@ export class Stats {
   static mode?: ExplorbotMode;
   static focus?: string;
   static visionDisabled = false;
+  static capabilities: EngineCapabilities = ALL_CAPABILITIES;
   static models: Record<string, TokenUsage> = {};
 
   static recordTokens(_agent: string, model: string, usage: TokenUsage): void {
