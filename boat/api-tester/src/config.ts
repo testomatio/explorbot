@@ -357,6 +357,10 @@ export function maxTestsOption(flag?: string): number | undefined {
   return value;
 }
 
+export function requirementsOption(flag?: string): string | undefined {
+  return flag || process.env.EXPLORBOT_SPEC || undefined;
+}
+
 export function stylesOption(flag?: string): string[] | undefined {
   const names = (flag || process.env.EXPLORBOT_STYLES || '').split(',').map((name) => name.trim().toLowerCase());
   const styles = names.filter(Boolean);
@@ -386,6 +390,7 @@ interface ApibotRunOptions {
   body?: string;
   maxTests?: number;
   styles?: string[];
+  requirements?: string;
 }
 
 export type { ApibotConfig, ApiConfig, HookFn, ApibotRunOptions };
