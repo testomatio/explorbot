@@ -267,15 +267,18 @@ Set the recommended models in the exported config:
 ```javascript
 export default {
   ai: {
-    model: mistral('mistral-small-latest'),
-    visionModel: mistral('mistral-small-latest'),
-    agenticModel: mistral('mistral-large-latest'),
+    model: mistral('mistral-5-nano'),
+    visionModel: mistral('mistral-5-flash'),
+    agenticModel: mistral('mistral-5-flash'),
+    reasoning: { model: 'low' },
   },
 };
 ```
 <!-- END provider:mistral -->
 
-Mistral Small covers the token-heavy `model` and `visionModel` roles — it accepts image input, so it can read screenshots. Mistral Large, the larger multimodal flagship, handles the low-volume `agenticModel`. The `-latest` aliases track Mistral's newest release of each, so recommendations keep up as models ship.
+Mistral 5 Nano covers the token-heavy `model` role. Mistral 5 Flash handles the low-volume `visionModel` and `agenticModel` roles — it accepts image input, so it can read screenshots.
+
+Both are reasoning models in public preview, and their reasoning cannot be turned off. By default they reason at high effort, which makes the high-volume `model` role slow, so `reasoning` lowers it for Nano. Flash keeps its default for planning. The `low` level needs `@ai-sdk/mistral` 4.0.106 or newer.
 
 ### Poolside
 
@@ -420,6 +423,8 @@ export default {
   },
 };
 ```
+
+To set the effort for a whole model role instead, use `ai.reasoning`, for example `reasoning: { model: 'low' }`. A per-agent `reasoning` wins over it.
 
 See [Configuration](../reference/configuration.md) for every per-agent option.
 

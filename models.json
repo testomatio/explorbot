@@ -26,9 +26,10 @@
     "agenticModel": "claude-haiku-5-5"
   },
   "mistral": {
-    "model": "mistral-small-latest",
-    "visionModel": "mistral-small-latest",
-    "agenticModel": "mistral-large-latest"
+    "model": "mistral-5-nano",
+    "visionModel": "mistral-5-flash",
+    "agenticModel": "mistral-5-flash",
+    "reasoning": { "model": "low" }
   },
   "google": {
     "model": "gemini-3.1-flash-lite",

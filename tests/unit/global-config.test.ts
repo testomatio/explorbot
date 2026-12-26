@@ -640,6 +640,19 @@ describe('explorbot init', () => {
     expect(readFileSync(join(home, '.explorbot', '.env'), 'utf8')).toContain('GROQ_API_KEY=test-key');
   });
 
+  it('writes the recommended reasoning effort into the global config', async () => {
+    const originalRecommended = (ConfigParser as any).recommended;
+    (ConfigParser as any).recommended = { mistral: { model: 'mistral-5-nano', reasoning: { model: 'low' } } };
+
+    try {
+      await runInit({ global: true, provider: 'mistral', apiKey: 'test-key' });
+    } finally {
+      (ConfigParser as any).recommended = originalRecommended;
+    }
+
+    expect(readFileSync(join(home, '.explorbot', 'config.js'), 'utf8')).toContain('reasoning: {"model":"low"}');
+  });
+
   it('uses an explicit provider locally when a project path is given', async () => {
     await runInit({ path: workDir, provider: 'anthropic' });
 
