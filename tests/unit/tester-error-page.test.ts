@@ -48,6 +48,7 @@ describe('Tester error page handling', () => {
       getSystemPromptForAgent: () => '',
       startConversation,
       invokeConversation: mock(async () => null),
+      score: mock(async () => {}),
     };
     const researcher: any = {
       research: mock(async () => ''),

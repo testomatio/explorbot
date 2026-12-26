@@ -16,6 +16,7 @@ import { createDebug, tag } from '../utils/logger.ts';
 import { loop } from '../utils/loop.ts';
 import { compactErrorMessage } from '../utils/strings.ts';
 import { isSamePageIgnoringQuery } from '../utils/url-matcher.ts';
+import { redactSecrets } from '../utils/secrets.ts';
 import type { Agent, AgentDeps } from './agent.ts';
 import type { Conversation } from './conversation.ts';
 import { createExplicitTools, normalizeExplicitTools, parseExplicitToolsRequest } from './explicit-tools.ts';
@@ -177,7 +178,12 @@ export class Tester extends TaskAgent implements Agent {
           expected: task.expected,
         },
       },
-      async () => this.runTestSession(task, initialState, conversation, { offFailedRequest }, { ...opts, startOnCurrentPage })
+      async () => {
+        const outcome = await this.runTestSession(task, initialState, conversation, { offFailedRequest }, { ...opts, startOnCurrentPage });
+        Observability.getSpan()?.setAttribute('langfuse.trace.output', redactSecrets(JSON.stringify({ result: task.result, summary: task.summary, notes: task.getPrintableNotes() })));
+        if (task.result) await this.provider.score('test_result', task.result, redactSecrets(task.summary));
+        return outcome;
+      }
     );
   }
 
