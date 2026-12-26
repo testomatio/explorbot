@@ -126,6 +126,22 @@ describe('Chief with aimock', () => {
     expect(extractPromptText(planning)).toContain('test one specific thing: "archived notes"');
   });
 
+  it('takes sample data for a nested endpoint from its collection', async () => {
+    const requested: string[] = [];
+    const apiClient = {
+      request: async ({ path }: { path: string }) => {
+        requested.push(path);
+        return { status: 200, responseBody: [{ id: 7, title: 'First note' }] };
+      },
+    };
+    const chief = new Chief(provider as any, config, apiClient as any);
+
+    await chief.plan('/notes/{id}/archive');
+
+    expect(requested).toEqual(['/notes', '/notes/7']);
+    expect(extractPromptText(mock.getLastRequest())).toContain('Records found in /notes: 1');
+  });
+
   it('keeps only as many scenarios as the limit allows', async () => {
     const chief = new Chief(provider as any, config, null);
 

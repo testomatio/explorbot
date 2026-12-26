@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-27
+
+### Changes
+- `api explore` takes several endpoints separated by commas. Each one is a path or a pattern.
+  ```bash
+  explorbot api explore '/users,/posts,/projects/acme/*' --max-tests 20
+  ```
+- `api explore` over several collections goes level by level: every collection first, then the endpoints nested below them, so `/items/{id}/add` runs after `/users` and gets a plan of its own. Within a level the order is random. A single endpoint is still planned in every style, with everything nested under it.
+- `--max-tests` in `api explore` is split evenly between the endpoints it covers. Before, the first endpoints in the spec used the whole limit.
+- [Chief] Sample data for a nested endpoint comes from its collection, so `/items/{id}/add` is planned with ids of real items.
+
 ## 2026-12-23
 
 ### Configuration

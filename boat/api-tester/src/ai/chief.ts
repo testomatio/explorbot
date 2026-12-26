@@ -198,10 +198,11 @@ export class Chief extends ChiefBase {
   private async collectSampleData(endpoint: string, hasSpec = true): Promise<string> {
     if (!this.apiClient) return '';
 
-    tag('info').log(`Collecting sample data for ${endpoint}`);
+    const [collection] = endpoint.split('/{');
+    tag('info').log(`Collecting sample data for ${collection}`);
 
     try {
-      const listResult = await this.apiClient.request({ method: 'GET', path: endpoint });
+      const listResult = await this.apiClient.request({ method: 'GET', path: collection });
       const methods = hasSpec ? '' : await this.allowedMethods(endpoint);
       if (listResult.error || listResult.status >= 400) {
         tag('warning').log(`Sample data fetch failed: ${listResult.error || listResult.status}`);
@@ -220,7 +221,7 @@ export class Chief extends ChiefBase {
 
       let detailItem = sampleItem;
       if (idField && items.length > 0) {
-        const detailResult = await this.apiClient.request({ method: 'GET', path: `${endpoint}/${sampleItem[idField]}` });
+        const detailResult = await this.apiClient.request({ method: 'GET', path: `${collection}/${sampleItem[idField]}` });
         if (!detailResult.error && detailResult.status < 400) {
           const detailBody = detailResult.responseBody;
           if (detailBody?.data) detailItem = detailBody.data;
@@ -230,7 +231,7 @@ export class Chief extends ChiefBase {
 
       const lines: string[] = [];
       if (methods) lines.push(methods);
-      lines.push(`Records found: ${body.meta?.total || items.length}`);
+      lines.push(`Records found in ${collection}: ${body.meta?.total || items.length}`);
       lines.push(`Fields: ${fields.join(', ')}`);
 
       const ids: string[] = [];

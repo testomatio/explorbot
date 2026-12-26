@@ -39,13 +39,13 @@ export async function loadSpec(specPaths: string[], outputDir: string): Promise<
   return result.schema;
 }
 
-export function extractEndpointDefinition(schema: any, endpoint: string, baseEndpoint?: string): string {
+export function extractEndpointDefinition(schema: any, endpoint: string, baseEndpoint?: string, ownPathsOnly = false): string {
   if (!schema?.paths) {
     throw new Error('OpenAPI spec has no paths defined');
   }
 
   const basePath = toBasePath(baseEndpoint);
-  const matched = collectEndpointPaths(schema, basePath, endpoint);
+  const matched = collectEndpointPaths(schema, basePath, endpoint, ownPathsOnly);
 
   if (!Object.keys(matched).length) {
     const available = listNormalizedPaths(schema, basePath);
@@ -82,6 +82,31 @@ export function resolveEndpoints(schema: any, pattern: string, baseEndpoint?: st
   }
 
   return endpoints;
+}
+
+export function resolveNestedEndpoints(schema: any, collections: string[], baseEndpoint?: string): string[][] {
+  const basePath = toBasePath(baseEndpoint);
+  const levels: string[][] = [];
+
+  for (const collection of collections) {
+    const depth = toSegments(collection).length;
+    const below = Object.keys(collectEndpointPaths(schema, basePath, collection)).map((specPath) => toSegments(stripBasePath(specPath, basePath)).slice(depth));
+    const known = new Set(below.map((segments) => segments.join('/')));
+
+    for (const segments of below) {
+      const level = segments.filter((segment) => !segment.startsWith('{')).length;
+      if (!level) continue;
+
+      const resource = segments.slice(0, segments.findLastIndex((segment) => !segment.startsWith('{')) + 1).join('/');
+      let nested = segments.join('/');
+      if (known.has(resource)) nested = resource;
+
+      levels[level - 1] ||= [];
+      levels[level - 1].push(`${collection}/${nested}`);
+    }
+  }
+
+  return levels.filter(Boolean).map((level) => [...new Set(level)]);
 }
 
 export function searchEndpoints(schema: any, query: string, baseEndpoint?: string): string {
@@ -189,13 +214,17 @@ function stripBasePath(specPath: string, basePath: string): string {
   return `/${specSegments.slice(i).join('/')}`;
 }
 
-function collectEndpointPaths(schema: any, basePath: string, endpoint: string): Record<string, any> {
+function collectEndpointPaths(schema: any, basePath: string, endpoint: string, ownPathsOnly = false): Record<string, any> {
   const normalized = Object.keys(schema.paths).map((specPath) => stripBasePath(specPath, basePath));
   const roots = resolveEndpoint(normalized, endpoint);
+  const depth = toSegments(endpoint).length;
 
-  if (!roots.length) return collectMatchingPaths(schema, basePath, (path) => matchesEndpoint(path, endpoint));
-
-  return collectMatchingPaths(schema, basePath, (path) => roots.some((root) => path === root || path.startsWith(`${root}/`)));
+  return collectMatchingPaths(schema, basePath, (path) => {
+    const below = toSegments(path).slice(depth);
+    if (ownPathsOnly && below.some((segment) => !segment.startsWith('{'))) return false;
+    if (!roots.length) return matchesEndpoint(path, endpoint);
+    return roots.some((root) => path === root || path.startsWith(`${root}/`));
+  });
 }
 
 function resolveEndpoint(specPaths: string[], endpoint: string): string[] {

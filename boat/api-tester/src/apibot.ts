@@ -2,7 +2,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { AIProvider } from '../../../src/ai/provider.ts';
 import { RequestStore } from '../../../src/api/request-store.ts';
-import { extractEndpointDefinition, loadSpec, resolveEndpoints, searchEndpoints } from '../../../src/api/spec-reader.ts';
+import { extractEndpointDefinition, loadSpec, resolveEndpoints, resolveNestedEndpoints, searchEndpoints } from '../../../src/api/spec-reader.ts';
 import { KnowledgeTracker } from '../../../src/knowledge-tracker.ts';
 import { Reporter } from '../../../src/reporter.ts';
 import { Plan, type Test } from '../../../src/test-plan.ts';
@@ -114,7 +114,7 @@ export class ApiBot {
     return (this.agents.curler ||= this.createAgent(({ ai, apiClient, requestState, knowledge }) => new Curler(ai, apiClient, requestState, this.reporter, knowledge)));
   }
 
-  async plan(target: string, opts: { style?: string; fresh?: boolean } = {}): Promise<Plan> {
+  async plan(target: string, opts: { style?: string; fresh?: boolean; maxTests?: number; ownPathsOnly?: boolean } = {}): Promise<Plan> {
     if (opts.fresh) {
       this.currentPlan = undefined;
       this.agents.chief = undefined;
@@ -122,14 +122,14 @@ export class ApiBot {
 
     const endpoint = this.resolveEndpoint(target);
     const chief = this.agentChief();
-    const specDefinition = this.tryGetEndpointDefinition(endpoint);
+    const specDefinition = this.tryGetEndpointDefinition(endpoint, opts.ownPathsOnly);
     this.currentPlan = await chief.plan(endpoint, {
       style: opts.style,
       specDefinition,
       hasSpec: !!this.apiSpec,
       focus: this.options.focus,
       sampleRequests: this.sampleRequests,
-      maxTests: this.options.maxTests,
+      maxTests: opts.maxTests || this.options.maxTests,
     });
     const savedPath = this.savePlan();
     if (savedPath) {
@@ -206,24 +206,33 @@ export class ApiBot {
     return this.requestState;
   }
 
-  getEndpointDefinition(endpoint: string): string | undefined {
+  getEndpointDefinition(endpoint: string, ownPathsOnly?: boolean): string | undefined {
     if (!this.apiSpec) return undefined;
-    return extractEndpointDefinition(this.apiSpec, endpoint, this.config.api.baseEndpoint);
+    return extractEndpointDefinition(this.apiSpec, endpoint, this.config.api.baseEndpoint, ownPathsOnly);
   }
 
-  expandEndpoints(pattern: string): string[] {
-    const endpoint = this.resolveEndpoint(pattern);
-    if (!this.apiSpec) return [endpoint];
-    return resolveEndpoints(this.apiSpec, endpoint, this.config.api.baseEndpoint);
+  expandEndpoints(list: string): string[][] {
+    const patterns = list
+      .split(',')
+      .map((pattern) => pattern.trim())
+      .filter(Boolean)
+      .map((pattern) => this.resolveEndpoint(pattern));
+    if (!patterns.length) throw new Error('No endpoint given');
+    if (!this.apiSpec) return [[...new Set(patterns)]];
+
+    const endpoints = patterns.flatMap((pattern) => resolveEndpoints(this.apiSpec, pattern, this.config.api.baseEndpoint));
+    const collections = [...new Set(endpoints)];
+    if (collections.length === 1) return [collections];
+    return [collections, ...resolveNestedEndpoints(this.apiSpec, collections, this.config.api.baseEndpoint)];
   }
 
   searchSpec(query: string): string {
     return searchEndpoints(this.apiSpec, query, this.config.api.baseEndpoint);
   }
 
-  tryGetEndpointDefinition(endpoint: string): string | undefined {
+  tryGetEndpointDefinition(endpoint: string, ownPathsOnly?: boolean): string | undefined {
     try {
-      return this.getEndpointDefinition(endpoint);
+      return this.getEndpointDefinition(endpoint, ownPathsOnly);
     } catch (e) {
       tag('warning').log(e instanceof Error ? e.message : 'Could not extract spec for endpoint');
       return undefined;

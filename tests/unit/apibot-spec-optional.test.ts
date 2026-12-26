@@ -12,7 +12,7 @@ function fakeBot(apiSpec: any, focus?: string): ApiBot {
   return Object.setPrototypeOf(bot, ApiBot.prototype) as ApiBot;
 }
 
-function expand(apiSpec: any, pattern: string): string[] {
+function expand(apiSpec: any, pattern: string): string[][] {
   return ApiBot.prototype.expandEndpoints.call(fakeBot(apiSpec), pattern);
 }
 
@@ -22,8 +22,13 @@ describe('ApiBot without a spec', () => {
   });
 
   it('takes the endpoint as given, relative to the base endpoint', () => {
-    expect(expand(undefined, '/users')).toEqual(['/users']);
-    expect(expand(undefined, `${BASE}/users/7`)).toEqual(['/users/7']);
+    expect(expand(undefined, '/users')).toEqual([['/users']]);
+    expect(expand(undefined, `${BASE}/users/7`)).toEqual([['/users/7']]);
+  });
+
+  it('takes several endpoints separated by commas', () => {
+    expect(expand(undefined, '/users, /posts,/users')).toEqual([['/users', '/posts']]);
+    expect(() => expand(undefined, ' , ')).toThrow('No endpoint given');
   });
 
   it('refuses a pattern or a parameter it has nothing to fill from', () => {
@@ -32,8 +37,8 @@ describe('ApiBot without a spec', () => {
   });
 
   it('keeps resolving patterns against a spec when there is one', () => {
-    expect(expand(SPEC, '/users')).toEqual(['/users']);
-    expect(expand(SPEC, '/users/*')).toEqual(['/users']);
+    expect(expand(SPEC, '/users')).toEqual([['/users']]);
+    expect(expand(SPEC, '/users/*')).toEqual([['/users']]);
   });
 
   it('has no endpoint definition to plan from', () => {

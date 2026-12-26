@@ -60,7 +60,7 @@ export function createApiCommands(name = 'api'): Command {
     });
   });
 
-  addCommonOptions(cmd.command('explore <endpoint>').description('Full cycle: plan, execute tests, re-plan. Use * to cover many endpoints, or the base endpoint for all of them'))
+  addCommonOptions(cmd.command('explore <endpoint>').description('Full cycle: plan, execute tests, re-plan. Use * or a comma-separated list to cover many endpoints, or the base endpoint for all of them'))
     .option('--max-tests <count>', 'Maximum number of tests to run (env: EXPLORBOT_MAX_TESTS)')
     .option('--max-duration <minutes>', 'Wall-clock budget in minutes for the whole run; wraps up before the limit is hit (env: EXPLORBOT_MAX_DURATION)')
     .action(async (endpoint, options) => {

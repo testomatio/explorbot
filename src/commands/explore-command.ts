@@ -11,6 +11,7 @@ import { getCliName } from '../utils/cli-name.ts';
 import { BlockedError, ErrorPageError, getStateErrorPageError } from '../utils/error-page.ts';
 import { tag } from '../utils/logger.js';
 import { type NextStepSection, printNextSteps, relativeToCwd } from '../utils/next-steps.ts';
+import { shuffle } from '../utils/shuffle.ts';
 import { keepSiteUrls, readSitemap } from '../utils/sitemap.ts';
 import { parseSpecPairs } from '../utils/spec.ts';
 import { safeFilename } from '../utils/strings.ts';
@@ -228,14 +229,11 @@ export class ExploreCommand extends BaseCommand {
       matchingOldTests = matchingOldTests.filter((t) => this.priorityFilter!.has(t.priority));
     }
     const pickBy = cfg.pickBy ?? 'priority';
-    const orderedOldTests = matchingOldTests.slice();
+    let orderedOldTests = matchingOldTests.slice();
     if (pickBy === 'priority') {
       orderedOldTests.sort((a, b) => (PRIORITY_ORDER[a.priority] ?? 99) - (PRIORITY_ORDER[b.priority] ?? 99));
     } else if (pickBy === 'random') {
-      for (let i = orderedOldTests.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [orderedOldTests[i], orderedOldTests[j]] = [orderedOldTests[j], orderedOldTests[i]];
-      }
+      orderedOldTests = shuffle(orderedOldTests);
     }
 
     let pickCount = orderedOldTests.length;

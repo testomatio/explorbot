@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { extractEndpointDefinition, listAllEndpoints, resolveEndpoints } from '../../src/api/spec-reader.ts';
+import { extractEndpointDefinition, listAllEndpoints, resolveEndpoints, resolveNestedEndpoints } from '../../src/api/spec-reader.ts';
 
 const schema = {
   paths: {
@@ -47,6 +47,11 @@ describe('extractEndpointDefinition', () => {
 
   it('strips the base endpoint path', () => {
     expect(matchedPaths('/zyntra/tests', 'https://beta.testomat.io/api/v2')).toEqual(['/api/v2/{project_id}/tests', '/api/v2/{project_id}/tests/{id}']);
+  });
+
+  it('leaves nested endpoints out when only its own paths are wanted', () => {
+    const own = extractEndpointDefinition(nested, '/projects', undefined, true);
+    expect(Object.keys(JSON.parse(own))).toEqual(['/projects', '/projects/{id}']);
   });
 
   it('throws when a segment is missing', () => {
@@ -99,5 +104,25 @@ describe('resolveEndpoints', () => {
 
   it('returns one endpoint when a literal path and a templated one fill in the same', () => {
     expect(resolveEndpoints(nested, '/projects/acme/tests/latest')).toEqual(['/projects/acme/tests/latest']);
+  });
+});
+
+describe('resolveNestedEndpoints', () => {
+  it('groups the endpoints below a collection by level', () => {
+    expect(resolveNestedEndpoints(nested, ['/projects'])).toEqual([['/projects/{id}/tests', '/projects/{id}/suites'], ['/projects/{id}/tests/latest']]);
+  });
+
+  it('keeps the parameters a pattern filled in', () => {
+    expect(resolveNestedEndpoints(nested, ['/projects/acme/tests', '/projects/acme/suites'])).toEqual([['/projects/acme/tests/latest']]);
+  });
+
+  it('gives only endpoints whose definition can be found', () => {
+    const levels = resolveNestedEndpoints(schema, ['/info', '/tests', '/suites', '/runs'], 'https://beta.testomat.io/api/v2/zyntra');
+    expect(levels).toEqual([['/suites/markdown_import', '/runs/{id}/stats/{dimension}']]);
+    for (const endpoint of levels.flat()) expect(matchedPaths(endpoint, 'https://beta.testomat.io/api/v2/zyntra')).toHaveLength(1);
+  });
+
+  it('gives nothing for flat collections', () => {
+    expect(resolveNestedEndpoints(schema, ['/info', '/tests'], 'https://beta.testomat.io/api/v2/zyntra')).toEqual([]);
   });
 });

@@ -1,12 +1,13 @@
 import figureSet from 'figures';
 import { tag } from '../../../../src/utils/logger.ts';
+import { shuffle } from '../../../../src/utils/shuffle.ts';
 import type { TimeBudget } from '../../../../src/utils/time-budget.ts';
 import { getStyles } from '../ai/chief/styles.ts';
 import { ApiCommand } from './api-command.ts';
 
 export class ExploreCommand extends ApiCommand {
   name = 'explore';
-  description = 'Full cycle: plan, execute tests, re-plan. Use * to cover many endpoints, or the base endpoint for all of them';
+  description = 'Full cycle: plan, execute tests, re-plan. Use * or a comma-separated list to cover many endpoints, or the base endpoint for all of them';
   result: ExploreResult = { tests: 0, passed: 0, failed: 0 };
   maxTests?: number;
   budget?: TimeBudget;
@@ -14,17 +15,20 @@ export class ExploreCommand extends ApiCommand {
 
   async execute(endpoint: string): Promise<void> {
     const styles = this.runStyles();
-    const endpoints = this.bot.expandEndpoints(endpoint);
+    const endpoints = this.bot.expandEndpoints(endpoint).flatMap((level) => shuffle(level));
+    const ownPathsOnly = endpoints.length > 1;
 
     for (const [index, target] of endpoints.entries()) {
       if (this.isDone()) break;
       let runStyles = [styles[index % styles.length]];
       if (endpoints.length === 1) runStyles = styles;
+      let maxTests = this.maxTests;
+      if (maxTests) maxTests = Math.ceil((maxTests - this.result.tests) / (endpoints.length - index));
       if (endpoints.length > 1) tag('info').log(`Endpoint ${index + 1}/${endpoints.length}: ${target}`);
 
       for (const style of runStyles) {
         if (this.isDone()) break;
-        await this.runStyle(target, style);
+        await this.runStyle(target, { style, maxTests, ownPathsOnly });
       }
       if (this.isDone()) break;
     }
@@ -44,10 +48,11 @@ export class ExploreCommand extends ApiCommand {
     return wanted;
   }
 
-  private async runStyle(endpoint: string, style: string): Promise<void> {
+  private async runStyle(endpoint: string, opts: { style: string; maxTests?: number; ownPathsOnly: boolean }): Promise<void> {
+    const { style } = opts;
     tag('info').log(`Planning style: ${style}`);
 
-    const plan = await this.bot.plan(endpoint, { style, fresh: true });
+    const plan = await this.bot.plan(endpoint, { ...opts, fresh: true });
     if (!plan?.tests.length) {
       tag('warning').log(`No tests generated for style: ${style}`);
       return;
