@@ -68,6 +68,12 @@
 - [Prima] The `prima` skill is now one file shipped with the package, in place of the two versions that had drifted apart. `prima skill` and `prima skill --install [local|global]` keep working as aliases of `prima skills install`.
 - The bundled Explorbot skills now cover `freesail`, `runs` and `rerun`, `--focus`, `--max-duration`, `--auth`, `help-json`, `recommended-models`, the docs and API boats, and how to install the skills of the installed version.
 
+## 2026-12-19
+
+### Changes
+- [API] With an OpenAPI spec, `api explore` and `api plan` list the endpoints they are about to test before planning starts, each with the spec paths and methods it matched. A pattern like `*` prints one block per endpoint, so a path that matched the wrong spec entries is visible before any request is sent.
+- [API] An `api` run stops at startup when the base endpoint redirects to the same host over another protocol (for example `http://` to `https://`). Following that redirect drops the `Authorization` header and turns `POST` requests into `GET`, so every test failed with 403. The error names the base endpoint to use instead.
+
 ## 2026-12-16
 
 ### New CLI Options

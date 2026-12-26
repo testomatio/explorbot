@@ -13,6 +13,7 @@ function fakeBot(endpoints: string[], planned: Planned[], results: boolean[] = [
   let attempt = 0;
   return {
     expandEndpoints: () => endpoints,
+    describeEndpoints: () => endpoints.join('\n'),
     getOptions: () => options,
     plan: async (endpoint: string, opts: { style: string }) => {
       planned.push({ endpoint, style: opts.style });

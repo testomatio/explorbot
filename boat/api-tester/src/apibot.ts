@@ -2,7 +2,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { AIProvider } from '../../../src/ai/provider.ts';
 import { RequestStore } from '../../../src/api/request-store.ts';
-import { extractEndpointDefinition, loadSpec, resolveEndpoints, searchEndpoints } from '../../../src/api/spec-reader.ts';
+import { describeEndpoints, extractEndpointDefinition, loadSpec, resolveEndpoints, searchEndpoints } from '../../../src/api/spec-reader.ts';
 import { KnowledgeTracker } from '../../../src/knowledge-tracker.ts';
 import { Reporter } from '../../../src/reporter.ts';
 import { Plan, type Test } from '../../../src/test-plan.ts';
@@ -80,11 +80,20 @@ export class ApiBot {
     tag('info').log(`Connecting to ${baseUrl}`);
     if (headerSummary) tag('info').log(`Headers: ${headerSummary}`);
 
-    const result = await this.apiClient.request({ method: 'GET', path: '/' });
+    const result = await this.apiClient.request({ method: 'GET', path: '/', redirect: 'manual' });
 
     if (result.error) {
       tag('error').log(`Connection failed: ${result.error}`);
       throw new Error(`Cannot connect to ${baseUrl}: ${result.error}`);
+    }
+
+    const base = new URL(baseUrl);
+    const target = URL.parse(result.responseHeaders.location || '', baseUrl);
+    if (target && target.hostname === base.hostname && target.protocol !== base.protocol) {
+      const from = base.origin;
+      base.protocol = target.protocol;
+      base.port = target.port;
+      throw new Error(`${from} redirects to ${target.origin}, and the Authorization header is dropped on the way. Set the base endpoint to ${base.href}`);
     }
 
     tag('success').log(`Connected to ${baseUrl} (${result.status} ${result.statusText})`);
@@ -215,6 +224,11 @@ export class ApiBot {
     const endpoint = this.resolveEndpoint(pattern);
     if (!this.apiSpec) return [endpoint];
     return resolveEndpoints(this.apiSpec, endpoint, this.config.api.baseEndpoint);
+  }
+
+  describeEndpoints(endpoints: string[]): string {
+    const paths = endpoints.map((endpoint) => this.configParser.resolveEndpointPath(endpoint));
+    return describeEndpoints(this.apiSpec, paths, this.config.api.baseEndpoint);
   }
 
   searchSpec(query: string): string {
