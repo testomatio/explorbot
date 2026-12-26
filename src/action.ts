@@ -5,17 +5,19 @@ import { container, recorder } from 'codeceptjs';
 import * as codeceptjs from 'codeceptjs';
 import { ActionResult, type FocusedElement, type NetworkCall } from './action-result.js';
 import { clearActivity, setActivity } from './activity.ts';
+import type { PlaywrightRecorder } from './browser-engines/playwright-recorder.ts';
 import { ConfigParser, outputPath } from './config.js';
 import type { ExplorbotConfig } from './config.js';
 import { Observability } from './observability.ts';
-import type { PlaywrightRecorder } from './playwright-recorder.ts';
 import type { StateManager } from './state-manager.js';
+import { Stats } from './stats.ts';
 import { browserErrorMessage, isFatalBrowserError, isNavigationTransitionError } from './utils/browser-errors.ts';
 import { captureHtmlForSnapshot, htmlCombinedSnapshot, minifyHtml } from './utils/html.js';
 import { createDebug, setStepSpanParent, tag } from './utils/logger.js';
 import { Overlay, OverlayPage } from './utils/overlay.js';
 import { sleep, waitForPageReadiness } from './utils/page-readiness.ts';
 import type { Region } from './utils/region.js';
+import { fullPageScreenshot } from './utils/screenshot.ts';
 import { isInternalStep } from './utils/step-analyzer.ts';
 import { safeFilename } from './utils/strings.ts';
 import { isAppRequest } from './utils/url-matcher.js';
@@ -58,13 +60,14 @@ class Action {
   }
 
   async saveScreenshot(): Promise<string | undefined> {
+    if (!Stats.capabilities.screenshots) return undefined;
     const currentState = this.stateManager.getCurrentState();
     if (currentState?.screenshotFile) return currentState.screenshotFile;
 
     const stateHash = currentState?.hash || 'screenshot';
     const filename = `${stateHash}_${Date.now()}.png`;
     try {
-      await (this.actor as any).saveScreenshot(filename);
+      await fullPageScreenshot(this.playwrightHelper.page, outputPath('states', filename));
       if (currentState) currentState.screenshotFile = filename;
       tag('data').log('screenshot', { path: outputPath('states', filename) });
       return filename;
@@ -110,12 +113,13 @@ class Action {
       const statesDir = outputPath('states');
       fs.mkdirSync(statesDir, { recursive: true });
 
+      if (!Stats.capabilities.screenshots) includeScreenshot = false;
+
       if (includeScreenshot) {
         const filename = safeFilename(`${stateHash}_${timestamp}`, '.png');
         const screenshotPath = join(statesDir, filename);
         await page?.screencast?.hideOverlays().catch(() => {});
-        screenshotFile = await page
-          ?.screenshot({ path: screenshotPath, fullPage: true })
+        screenshotFile = await fullPageScreenshot(page, screenshotPath)
           .then(() => {
             tag('data').log('screenshot', { path: screenshotPath });
             return filename;
@@ -347,6 +351,7 @@ class Action {
    */
   private async captureIframeSnapshots(mainHtml: string): Promise<Array<{ src: string; html: string; id?: string }>> {
     const iframeSnapshots: Array<{ src: string; html: string }> = [];
+    if (!Stats.capabilities.iframes) return iframeSnapshots;
 
     if (!/<iframe/i.test(mainHtml)) {
       return iframeSnapshots;

@@ -448,6 +448,35 @@ export async function regressionReport() {
 }
 
 /**
+ * Browser engine probe: runs a fixed checklist against a browser engine and reports which
+ * Explorbot features that engine can carry. Explorbot drives Moli and Lightpanda through the
+ * Playwright API over CDP, and each of them implements a different subset of it (screenshots,
+ * screencast, storage state, iframes...). This is how we know which switches to turn off:
+ *
+ * - run it when adding an engine or after bumping an engine version
+ * - it starts the fixture app and the engine (or attaches to --endpoint), then tries every
+ *   navigation, ARIA-ref, event and recording API Explorbot relies on
+ * - output is a pass/fail table in the terminal and output/engine-probe-<engine>.md
+ * - the required probes decide go/no-go: the process exits 1 when one of them fails
+ * - the capability probes fill the engine capabilities table in docs/web-testing/engines.md
+ *   and the capabilities constants in src/browser-engines/capabilities.ts
+ *
+ * With --engine playwright it doubles as the baseline and runs on Chromium.
+ * @param {object} options
+ * @param {string} [options.engine=moli] - playwright|moli|lightpanda
+ * @param {string} [options.endpoint] - attach to a running engine instead of starting one
+ * @param {string} [options.binary] - engine binary, overrides MOLI_PATH / LIGHTPANDA_PATH
+ * @param {string} [options.args] - engine serve arguments, space separated (moli default: --lazy)
+ */
+export async function engineProbe(options = { engine: 'moli', endpoint: '', args: '', binary: '' }) {
+  const args = ['scripts/engine-probe.ts', '--engine', options.engine];
+  if (options.endpoint) args.push('--endpoint', options.endpoint);
+  if (options.binary) args.push('--moli', options.binary);
+  if (options.args) args.push(`--engine-args=${options.args}`);
+  await task(`engine:probe (${options.engine})`, () => shell`bun ${args}`);
+}
+
+/**
  * Serve the Trackly fixture app for manual inspection.
  * @param {object} options
  * @param {number} [options.port=8899]

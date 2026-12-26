@@ -9,7 +9,7 @@ npx tsc -p tsconfig.build.json --noCheck
 
 bun run scripts/build-types.ts
 
-for dir in rules assets/sample-files; do
+for dir in rules skills assets/sample-files; do
   if [ -d "$dir" ]; then
     mkdir -p "$DIST_DIR/$dir"
     cp -r "$dir"/. "$DIST_DIR/$dir/"

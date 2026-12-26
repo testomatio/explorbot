@@ -32,6 +32,7 @@
     "boat/prima/package.json",
     "boat/prima/README.md",
     "rules/",
+    "skills/",
     "assets/sample-files/",
     "models.json"
   ],
@@ -121,8 +122,8 @@
     "ora-classic": "^5.4.2",
     "parse5": "^8.0.0",
     "pixelmatch": "^7.2.0",
-    "playwright": "^1.63",
-    "playwright-core": "^1.63",
+    "playwright": "^1.65.2",
+    "playwright-core": "^1.65.2",
     "pngjs": "^7.0.0",
     "react": "^19.1.1",
     "sambanova-ai-provider": "^1.2.2",
