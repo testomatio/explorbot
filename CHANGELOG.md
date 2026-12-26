@@ -20,6 +20,13 @@
 - [API] Test messages in the report (`finish` summary, `stop` reason, recorded notes, final review verdict) are one scannable line with the conclusion first, instead of step-by-step recaps with ids and timestamps.
 - [API] The final review no longer fails a test whose main goal was reached when the only failures are minor; it names them in the summary instead.
 - Recommended OpenRouter models: `meta/muse-ember-1.1` for reading and vision, and `deepseek/deepseek-v4.1-flash-1214` instead of `anthropic/claude-haiku-5.5` for planning and test supervision. On the regression scenario it passed every test and costs about a quarter less for planning.
+
+## 2026-12-23
+
+### Changes
+- [Planner] A blocked page, one that shows what prevents access instead of the content its URL is for, is now reported before it is researched. Before, the page was researched first and only then found to be blocked. Planning with a focus still researches the page first, so the blocking page itself can be tested on purpose.
+- [Researcher] A page section without a meaningful class, role or id can now be located by its semantic tag, such as `main`, `header` or `aside`. Before, such sections were often reported as broken, and the page was researched up to three times.
+
 ## 2026-12-21
 
 ### New CLI Options
