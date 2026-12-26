@@ -152,6 +152,8 @@ These are **data formats**: written and read back inside the runtime loop (knowl
 | Session report | `output/reports/<mode>-<name>.md`, session-analyst.ts | fixed h2 sections: Coverage / What works / Defects / UX issues / Execution Issues, then a code-built `## States` mermaid flowchart |
 | Generated tests | `output/tests/*.js`, historian | runnable CodeceptJS only — rerun consumes it as a new run's input, not as internal state |
 | Screenshots / screencast | `output/…`, action.ts / historian | PNG / video files |
+| Coverage recording | `output/coverage/<sessionName>.jsonl` + `<sessionName>/*.jpg`, `boat/coverage` recorder.ts | fields defined in `boat/coverage/src/schema.ts`; append-only JSON records (`session`, `inventory`, `state`, `hit`, `test`, `plan`); never page HTML, request data or field values |
+| Coverage file | `output/reports/coverage/coverage.json` + `screenshots/`, `boat/coverage` coverage-file.ts | fields defined in `boat/coverage/src/schema.ts`; JSON built from any number of recordings, or merged from other coverage files; no AI, no HTML — `docs/coverage/rendering.md` describes the format and how to show it |
 
 Artifacts follow looser rules than data formats: no envelope checklist applies. The only invariants are their owners (one writer each) and that generated tests stay runnable CodeceptJS.
 
@@ -669,6 +671,13 @@ explorbot rerun output/tests/suite.js 3      # run test #3 only
 explorbot rerun output/tests/suite.js 1-5    # run tests 1 through 5
 explorbot rerun output/tests/suite.js 1,3,7  # run specific tests
 explorbot rerun output/tests/suite.js --session  # with session persistence
+```
+
+### Measure coverage:
+```bash
+explorbot coverage generate                  # coverage.json from every recorded session
+explorbot coverage generate WiseFox42        # only this session
+explorbot coverage merge shards/*/coverage.json --output coverage  # merge coverage files
 ```
 
 ## Configuration

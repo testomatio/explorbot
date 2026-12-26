@@ -7,6 +7,8 @@ import { Command, Help } from 'commander';
 import { render } from 'ink';
 import React from 'react';
 import { createApiCommands } from '../boat/api-tester/src/cli.ts';
+import { createCoverageCommands } from '../boat/coverage/src/cli.ts';
+import { CoverageRecorder } from '../boat/coverage/src/recorder.ts';
 import { createDocsCommands } from '../boat/doc-collector/src/cli.ts';
 import { createPrimaCommands } from '../boat/prima/src/cli.ts';
 import { flushTelemetry } from '../src/ai/provider.js';
@@ -114,6 +116,7 @@ function buildExplorBotOptions(from: string | undefined, options: CLIOptions): E
     session: options.session,
     applicationSpec: spec,
     docs: options.docs,
+    pageObserver: new CoverageRecorder(),
   } as ExplorBotOptions;
 }
 
@@ -978,6 +981,7 @@ program.commandsGroup(GROUPS.tools);
 
 program.addCommand(createApiCommands('api'));
 program.addCommand(createDocsCommands('docs'));
+program.addCommand(createCoverageCommands('coverage'));
 program.addCommand(createPrimaCommands('prima'));
 
 const envHelp = () => {

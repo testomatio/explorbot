@@ -106,6 +106,11 @@ export class Rerunner extends TaskAgent implements Agent {
       console.log(chalk.red(`    ${figureSet.cross} ${step.toCode()} — ${error?.message || 'failed'}`));
     };
 
+    const onStepAfter = () => {
+      if (codeceptjs.recorder.session.running) return;
+      codeceptjs.recorder.add('observe page', () => this.explorer.observePage());
+    };
+
     const onTestPassed = (mochaTest: any) => {
       const task = testMap.get(mochaTest.id || mochaTest.title);
       if (!task) return;
@@ -126,6 +131,7 @@ export class Rerunner extends TaskAgent implements Agent {
     const { dispatcher } = codeceptjs.event;
     dispatcher.on('test.before', onTestBefore);
     dispatcher.on('step.start', onStepStarted);
+    dispatcher.on('step.after', onStepAfter);
     dispatcher.on('step.passed', onStepPassed);
     dispatcher.on('step.failed', onStepFailed);
     dispatcher.on('test.passed', onTestPassed);
@@ -170,6 +176,7 @@ export class Rerunner extends TaskAgent implements Agent {
     } finally {
       dispatcher.off('test.before', onTestBefore);
       dispatcher.off('step.start', onStepStarted);
+      dispatcher.off('step.after', onStepAfter);
       dispatcher.off('step.passed', onStepPassed);
       dispatcher.off('step.failed', onStepFailed);
       dispatcher.off('test.passed', onTestPassed);
