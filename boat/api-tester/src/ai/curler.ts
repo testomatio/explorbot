@@ -7,10 +7,11 @@ import { Observability } from '../../../../src/observability.ts';
 import type { Reporter } from '../../../../src/reporter.ts';
 import { type Test, TestResult } from '../../../../src/test-plan.ts';
 import { createDebug, tag } from '../../../../src/utils/logger.ts';
+import { RulesLoader } from '../../../../src/utils/rules-loader.ts';
 import { loop } from '../../../../src/utils/loop.ts';
 import type { ApiClient } from '../api-client.ts';
 import { type SampleRequests } from '../sample-request.ts';
-import { createCurlerTools } from './curler-tools.ts';
+import { REPORT_MESSAGE_RULE, createCurlerTools } from './curler-tools.ts';
 
 const debugLog = createDebug('explorbot:curler');
 
@@ -39,7 +40,7 @@ export class Curler {
     test.start();
     await this.reporter.reportTestStart();
 
-    const conversation = this.provider.startConversation(this.buildSystemPrompt(opts.hasSpec), 'curler', this.provider.getAgenticModel('curler'));
+    const conversation = this.provider.startConversation(this.buildSystemPrompt(opts.hasSpec, test.startUrl), 'curler', this.provider.getAgenticModel('curler'));
     const tools = createCurlerTools(this.apiClient, this.requestState, test, opts.searchSpec);
 
     const knowledge = test.startUrl && this.knowledgeTracker?.renderEndpointKnowledge(test.startUrl);
@@ -179,10 +180,10 @@ export class Curler {
     tag('info').log('Running final review...');
 
     const schema = z.object({
-      summary: z.string().describe('One-line summary of test results'),
-      goalsAchieved: z.boolean().describe('Whether the main test goals were accomplished'),
+      summary: z.string().describe(REPORT_MESSAGE_RULE),
+      goalsAchieved: z.boolean().describe('Whether the main goal of the scenario was accomplished; an expected outcome that deviates only in a minor way does not make this false'),
       failuresCritical: z.boolean().describe('Whether any assertion failures are critical enough to fail the test'),
-      details: z.string().describe('Brief explanation of what passed, what failed, and why failures are or are not critical'),
+      details: z.string().describe('What failed and why it is or is not critical, in at most two short sentences of plain product words'),
     });
 
     const model = this.provider.getAgenticModel('curler');
@@ -190,7 +191,7 @@ export class Curler {
       [
         {
           role: 'system',
-          content: this.buildFinalReviewSystemPrompt(),
+          content: this.buildFinalReviewSystemPrompt(test.startUrl),
         },
         {
           role: 'user',
@@ -294,7 +295,7 @@ export class Curler {
     return prompt;
   }
 
-  private buildSystemPrompt(hasSpec = true): string {
+  private buildSystemPrompt(hasSpec = true, url = ''): string {
     let noSpecNote = '';
     if (!hasSpec) {
       noSpecNote = dedent`
@@ -345,10 +346,12 @@ export class Curler {
       - If a scenario-owned target cannot be created, use stop rather than risking existing data
       </rules>
       ${noSpecNote}
+
+      ${RulesLoader.loadRules('curler', ['report-message'], url)}
     `;
   }
 
-  private buildFinalReviewSystemPrompt(): string {
+  private buildFinalReviewSystemPrompt(url: string): string {
     return dedent`
       You evaluate API test results.
       Analyze notes and request log to determine if test goals were achieved.
@@ -371,6 +374,10 @@ export class Curler {
 
       Critical failures: 500+ errors, data not saved in positive tests, invalid data accidentally created in negative tests, broken CRUD operations.
       Minor failures: optional fields missing, cosmetic differences, extra fields in response, different-than-expected 4xx code.
+
+      A test fails only when its main goal was not reached or a failure is critical. Minor failures keep the test passing; name them in the summary.
+
+      ${RulesLoader.loadRules('curler', ['report-message'], url)}
     `;
   }
 }

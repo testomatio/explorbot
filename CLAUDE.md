@@ -711,7 +711,6 @@ export default {
 
 Run `bun run format` after each code change
 After big changes run linter: `bun run lint:fix`
-Before each commit run `/changelog` skill to update CHANGELOG.md
 **Never use NodeJS**
 This application is only Bun
 
@@ -750,6 +749,14 @@ bun run format       # Format code with Biome
 bun run lint:fix     # Fix linting issues
 bun run check:fix    # Run all Biome checks and fixes
 ```
+
+### Property-based tests
+
+Prefer property-based tests with fast-check in `tests/pbt/` over example-based unit tests when a rule should hold across many inputs or sequences of actions. Good candidates include state transitions, parser round trips, normalization, and overlay detection near size or visibility thresholds.
+
+- State the invariant first. Generate valid inputs with shared generators from `tests/pbt/generators.ts`. For stateful behavior, compare each step with a simple independent model.
+- Use a focused unit test when a single example fully describes the behavior. Keep browser layout and AI interactions in integration tests.
+- Run `bun run test:pbt` separately from `bun run test:unit`. To reproduce a failure, set `PBT_SEED` to the reported seed and `PBT_RUNS` to the original run count. Use the shrunk counterexample to diagnose the bug and keep the general property as the regression test.
 
 ### Agent Integration Tests
 

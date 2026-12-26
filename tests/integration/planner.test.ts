@@ -377,6 +377,28 @@ describe('Planner with aimock', () => {
     expect(getRegisteredPlan('/tasks/board')).toBeFalsy();
   });
 
+  it('reports a blocked page before researching it', async () => {
+    let researched = 0;
+    const researcher = {
+      research: async () => {
+        researched++;
+        return taskBoardUiMap;
+      },
+    };
+    provider.setJudge({ assert: async () => true } as any);
+    planner = new Planner({ ...createMockDeps(), ai: provider } as any, researcher as any);
+
+    const error = await planner.plan().catch((e) => e);
+
+    expect(error).toBeInstanceOf(PlanningBlockedError);
+    expect(error.url).toBe('/tasks/board');
+    expect(researched).toBe(0);
+    expect(mock.getRequests().length).toBe(0);
+
+    await planner.plan('login');
+    expect(researched).toBe(1);
+  });
+
   it('asks again with the format problems when the plan markdown is malformed', async () => {
     const isRetry = (req: any) => extractPromptText({ body: req }).includes('does not match the required format');
     mock.clearFixtures();
@@ -566,7 +588,7 @@ describe('Planner with aimock', () => {
   });
 
   it('arms explicit tools when the decision model says the scenario needs them', async () => {
-    provider.setJudge({ assert: async () => true } as any);
+    provider.setJudge({ assert: async (statement: string) => statement.includes('non-standard interaction') } as any);
 
     const plan = await planner.plan();
 

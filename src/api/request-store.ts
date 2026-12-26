@@ -1,5 +1,6 @@
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
+import { tag } from '../utils/logger.ts';
 import { generalizeUrl, isDynamicSegment } from '../utils/url-matcher.ts';
 import { RequestResult } from './request-result.ts';
 
@@ -53,6 +54,7 @@ export class RequestStore {
   addMadeRequest(result: RequestResult): void {
     this.madeRequests.push(result);
     result.save(this.outputDir);
+    tag('data').log('request', { method: result.method, path: result.path, status: result.status, timing: result.timing, error: result.error });
   }
 
   getCapturedRequests(): RequestResult[] {

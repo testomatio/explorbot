@@ -8,6 +8,7 @@ import {
   type ApiConfig as BaseApiConfig,
   ConfigMissingError,
   EXPLORBOT_CONFIG_PATHS,
+  applyRecommendedReasoning,
   createModel,
   envConfigRequested,
   materializeKnowledge,
@@ -277,6 +278,7 @@ export class ApibotConfigParser {
       api,
       dirs: { output: '.', knowledge: 'knowledge' },
     };
+    applyRecommendedReasoning(this.config.ai, modelSpec || provider!, 'model');
     resolveLangfuse(this.config.ai, baseEndpoint);
     this.configPath = path.join(outputRoot, 'apibot.config.js');
     this.validateConfig(this.config);

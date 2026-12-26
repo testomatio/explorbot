@@ -50,6 +50,11 @@ jobs:
     - name: Verify prima CLI on Node.js
       run: node dist/boat/prima/bin/prima-cli.js --help
 
+    - name: Verify bundled skills in both CLIs
+      run: |
+        node dist/bin/explorbot-cli.js skills list | grep -q "^  prima"
+        node dist/boat/prima/bin/prima-cli.js skills list | grep -q "^  prima"
+
     - name: Set version from tag
       id: check
       run: |

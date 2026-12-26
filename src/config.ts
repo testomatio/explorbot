@@ -6,6 +6,7 @@ import { parseEnv } from 'node:util';
 import dedent from 'dedent';
 import matter from 'gray-matter';
 import micromatch from 'micromatch';
+import { ENGINE_NAMES, type EngineConfig, type EngineName, validateEngineConfig } from './browser-engines/browser-engine.js';
 import { EXPLORBOT_CONFIG_PATHS, type SiteRecord, findGlobalConfig, globalEnvPath, isGlobalConfigPath, loadSiteConfig, registerSite, resolveSiteTarget } from './global-config.js';
 import { getCliName } from './utils/cli-name.js';
 import { log, tag } from './utils/logger.js';
@@ -96,7 +97,7 @@ interface AgentConfig extends HooksConfig {
   systemPrompt?: string;
   rules?: RuleEntry[];
   providerOptions?: Record<string, any>;
-  reasoning?: 'provider-default' | 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
+  reasoning?: ReasoningEffort;
   toolChoice?: ToolChoice;
 }
 
@@ -208,6 +209,7 @@ interface AIConfig {
   retryDelay?: number;
   maxParallelRequests?: number;
   toolChoice?: ToolChoice;
+  reasoning?: RoleReasoning;
   agents?: AgentsConfig;
 }
 
@@ -256,6 +258,8 @@ interface WebConfig {
 interface ExplorbotConfig {
   web?: WebConfig;
   playwright: PlaywrightConfig;
+  engine?: EngineConfig;
+  defaultEngine?: EngineName;
   ai: AIConfig;
   html?: HtmlConfig;
   action?: ActionConfig;
@@ -307,6 +311,7 @@ export const EXPLORBOT_ENV_VARS: EnvVar[] = [
   { name: 'EXPLORBOT_TELEMETRY', description: 'Tracing as "langfuse=https://<public-key>:<secret-key>@<host>; site=<host-glob>,…", or "off". A boat reads its own prefix first (PRIMA_CLI_TELEMETRY, APIBOT_TELEMETRY)', secret: true },
   { name: 'EXPLORBOT_MAX_DURATION', description: 'Wall-clock budget in minutes for explore, api explore and docs collect; same as --max-duration' },
   { name: 'EXPLORBOT_MAX_TESTS', description: 'API boat: at most this many tests — per plan for plan, in total for explore, from a plan file for test. Same as --max-tests' },
+  { name: 'EXPLORBOT_ENGINE', description: 'Browser engine to drive: playwright (default), moli or lightpanda. Same as --engine' },
   { name: 'EXPLORBOT_STYLES', description: 'API boat: planning styles to use, comma-separated — every listed one for explore, the first for plan. Default: every style. Same as --styles' },
 ];
 
@@ -340,7 +345,7 @@ export type {
 
 export class ConfigParser {
   private static instance: ConfigParser;
-  private static recommended: Record<string, Record<string, string>> | null = null;
+  private static recommended: Record<string, RecommendedModels> | null = null;
   private config: ExplorbotConfig | null = null;
   private configPath: string | null = null;
   private runtimeTarget: string | null = null;
@@ -367,7 +372,7 @@ export class ConfigParser {
     }
   }
 
-  public static recommendedModels(): Record<string, Record<string, string>> {
+  public static recommendedModels(): Record<string, RecommendedModels> {
     ConfigParser.recommended ||= JSON.parse(readFileSync(new URL('../models.json', import.meta.url), 'utf8'));
     return ConfigParser.recommended!;
   }
@@ -455,11 +460,13 @@ export class ConfigParser {
         config = await this.enterGlobalMode(config, target);
       }
 
+      this.applyEnvSpec(config);
+      this.applyEnvDecisionModel(config);
+      this.applyEnvEngine(config);
+      validateEngineConfig(config);
       this.config = config;
       this.runtimeTarget = target;
       this.configPath = sourcePath;
-      this.applyEnvSpec(this.config);
-      this.applyEnvDecisionModel(this.config);
 
       // Restore original directory after successful config load
       if (options?.path && originalCwd !== process.cwd()) {
@@ -663,6 +670,13 @@ export class ConfigParser {
     config.ai.decisionModel = { ...config.ai.decisionModel, provider: spec.slice(0, separator), model: spec.slice(separator + 1) };
   }
 
+  private applyEnvEngine(config: ExplorbotConfig): void {
+    const name = process.env.EXPLORBOT_ENGINE;
+    if (!name) return;
+    if (!ENGINE_NAMES.includes(name as EngineName)) throw new Error(`Unknown EXPLORBOT_ENGINE "${name}". Available: ${ENGINE_NAMES.join(', ')}`);
+    config.defaultEngine = name as EngineName;
+  }
+
   private async buildEnvConfig(baseUrl: string | undefined, outputRoot: string): Promise<ExplorbotConfig> {
     const modelSpec = process.env.EXPLORBOT_AI_MODEL;
     let provider = process.env.EXPLORBOT_AI_PROVIDER;
@@ -692,7 +706,7 @@ export class ConfigParser {
       agents: { historian: screencast ? { enabled: true, screencast } : { enabled: false } },
     };
 
-    let recommended: Record<string, string> = {};
+    let recommended: RecommendedModels = {};
     if (provider) recommended = ConfigParser.recommendedModels()[provider] || {};
 
     const visionSpec = process.env.EXPLORBOT_VISION_MODEL;
@@ -705,6 +719,10 @@ export class ConfigParser {
 
     if (recommended.decisionModel) ai.decisionModel = { provider: provider!, model: recommended.decisionModel };
     ai.toolChoice = recommended.toolChoice as ToolChoice;
+
+    applyRecommendedReasoning(ai, modelSpec || provider!, 'model');
+    applyRecommendedReasoning(ai, visionSpec || provider!, 'visionModel');
+    applyRecommendedReasoning(ai, agenticSpec || provider!, 'agenticModel');
 
     const dirs = { knowledge: 'knowledge', experience: 'experience', output: 'output' };
     if (process.env.EXPLORBOT_OUTPUT) dirs.output = '.';
@@ -769,6 +787,7 @@ export class ConfigParser {
   }
 
   public validateConfig(config: ExplorbotConfig): void {
+    validateEngineConfig(config);
     if (!config.ai?.model) {
       throw new Error('Missing required configuration field: ai.model');
     }
@@ -847,6 +866,11 @@ export async function resolveModel(spec: string, role: ModelRole = 'model'): Pro
   return createModel(spec, modelId);
 }
 
+export function applyRecommendedReasoning(ai: AIConfig, spec: string, role: ModelRole): void {
+  const effort = ConfigParser.recommendedModels()[spec]?.reasoning?.[role];
+  if (effort) ai.reasoning = { [role]: effort, ...ai.reasoning };
+}
+
 export function missingModelRoles(provider: string): ModelRole[] {
   const recommended = ConfigParser.recommendedModels()[provider] || {};
   return MODEL_ROLES.filter((role) => !recommended[role]);
@@ -918,7 +942,9 @@ export async function resolveConfigModels(ai?: AIConfig): Promise<void> {
   if (!ai) return;
 
   for (const role of MODEL_ROLES) {
-    if (typeof ai[role] === 'string') ai[role] = await resolveModel(ai[role], role);
+    if (typeof ai[role] !== 'string') continue;
+    applyRecommendedReasoning(ai, ai[role], role);
+    ai[role] = await resolveModel(ai[role], role);
   }
 
   await fillRecommendedModels(ai);
@@ -940,6 +966,7 @@ async function fillRecommendedModels(ai: AIConfig): Promise<void> {
   for (const role of MODEL_ROLES) {
     if (ai[role]) continue;
     if (!recommended[role]) continue;
+    applyRecommendedReasoning(ai, provider, role);
     ai[role] = await resolveModel(provider, role);
   }
 
@@ -1098,6 +1125,12 @@ function parseTelemetry(raw: string | undefined, siteUrl?: string) {
 type ModelRole = 'model' | 'visionModel' | 'agenticModel';
 
 type ToolChoice = 'auto' | 'required' | 'none';
+
+type ReasoningEffort = 'provider-default' | 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
+
+type RoleReasoning = Partial<Record<ModelRole, ReasoningEffort>>;
+
+type RecommendedModels = Partial<Record<ModelRole | 'decisionModel' | 'toolChoice', string>> & { reasoning?: RoleReasoning };
 
 interface RunBase {
   origin: string;

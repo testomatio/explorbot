@@ -11,6 +11,8 @@ import type { ApiClient } from '../api-client.ts';
 
 const { expect } = createRequire(import.meta.url)('expect');
 
+export const REPORT_MESSAGE_RULE = 'Message the user reads in the test report. Follow <report_message>.';
+
 const readResponseData = (responseFile: string) => {
   return JSON.parse(readFileSync(responseFile, 'utf8'));
 };
@@ -35,6 +37,7 @@ export function createCurlerTools(apiClient: ApiClient, requestState: RequestSto
 
   const commitVerification = (label: string, passed: boolean, failDetail: string) => {
     const activeNote = test.startNote(label);
+    tag('data').log('check', { text: label, passed });
     if (passed) {
       tag('success').log(`${label} passed`);
       activeNote.commit(TestResult.PASSED);
@@ -258,7 +261,7 @@ export function createCurlerTools(apiClient: ApiClient, requestState: RequestSto
         Use status "success" for achieved outcomes, "fail" for failures.
       `,
       inputSchema: z.object({
-        note: z.string().describe('Observation or finding'),
+        note: z.string().describe(REPORT_MESSAGE_RULE),
         status: z.enum(['success', 'fail']).optional().describe('Outcome status'),
       }),
       execute: async ({ note, status }) => {
@@ -283,7 +286,7 @@ export function createCurlerTools(apiClient: ApiClient, requestState: RequestSto
         Mark the test as complete. Use when all test goals are achieved.
       `,
       inputSchema: z.object({
-        summary: z.string().describe('Summary of what was tested and results'),
+        summary: z.string().describe(REPORT_MESSAGE_RULE),
       }),
       execute: async ({ summary }) => {
         test.summary = summary;
@@ -299,7 +302,7 @@ export function createCurlerTools(apiClient: ApiClient, requestState: RequestSto
         Abort the test. Use when the scenario cannot be completed.
       `,
       inputSchema: z.object({
-        reason: z.string().describe('Why the test cannot continue'),
+        reason: z.string().describe(`Why the test cannot continue. ${REPORT_MESSAGE_RULE}`),
       }),
       execute: async ({ reason }) => {
         test.summary = `Test stopped: ${reason}`;
