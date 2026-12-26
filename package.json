@@ -149,6 +149,7 @@
     "bunosh": "^0.4.0",
     "ink-testing-library": "^4.0.0",
     "langwatch": "^0.10.0",
+    "lintobot": "^0.2.6",
     "msw": "^2.11.3",
     "typescript": "^5.0.0",
     "vitest": "^3.2.4"

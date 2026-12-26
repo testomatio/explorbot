@@ -1,0 +1,82 @@
+# What good code and good prompts look like in this project, from CLAUDE.md and the prompt-audit skill.
+# A finding is a hint to look, not a verdict. Check your changes: bunx lintobot --diff
+
+model: openrouter/typesafe/jev-1.14
+
+files:
+  # ─── CODE ───
+
+  - pattern: ["{src,bin}/**/*.{ts,tsx}", "boat/*/{src,bin}/**/*.ts"]
+    except: "src/ai/rules.ts"
+    rules:
+      - "no locators, URLs or labels of one specific website"
+      - "no regex or keyword lists that judge the meaning of page text or AI answers"
+      - "no regex to parse URLs, HTML, JSON or YAML"
+      - "no markdown parsed by hand instead of mdq()":
+          except: "src/utils/mdq/**"
+      - "no new Researcher(), new Navigator() or other agent constructors":
+          except: ["src/explorbot.ts", "boat/*/src/{apibot,docbot,prima}.ts"]
+      - "no conditional object spreads like ...(x ? { a } : {})"
+      - "no try/catch inside another try/catch"
+      - "no duplicated code": { error: false }
+      - "no comments that restate the code": { error: false }
+      - "no ternary operators": { error: false }
+      - "no function names with And, like saveAndClose": { error: false }
+      - "guard clauses with early return instead of if/else": { error: false }
+
+  # agents
+  - pattern: ["src/ai/**/*.ts", "boat/*/src/ai/**/*.ts"]
+    except: ["src/ai/rules.ts", "src/ai/provider.ts", "src/ai/judge-provider.ts"]
+    rules:
+      - "no reading of process.env or ConfigParser"
+      - "no browser launched outside Explorer"
+      - "no file or shell tools given to the model":
+          except: ["src/ai/{captain,scout,odysseus}.ts", "src/ai/{captain,scout,odysseus}/**", "src/ai/sandbox.ts"]
+
+  # agents that work from ARIA and research only
+  - pattern:
+      - "src/ai/{planner,captain,historian,session-analyst,experience-compactor,quartermaster,scout,odysseus}.ts"
+      - "src/ai/{planner,captain,historian,scout,odysseus}/**/*.ts"
+    rules:
+      - "no full page HTML in prompts"
+
+  # tools
+  - pattern: ["src/ai/**/*{tool,tools}.ts", "boat/api-tester/src/ai/**/*tools.ts"]
+    rules:
+      - "tools only define a schema, delegate the work and shape the result": { error: false }
+
+  # data
+  - pattern: "src/{state-manager,knowledge-tracker,experience-tracker,config,global-config}.ts"
+    rules:
+      - "no calls to AI models or agents"
+      - "no guessing what a page or a text is about"
+
+  # TUI and CLI
+  - pattern: "src/components/**/*.tsx"
+    rules:
+      - "components only display data and handle input"
+  - pattern: ["bin/*.ts", "boat/*/bin/*.ts", "boat/*/src/cli.ts"]
+    rules:
+      - "command handlers only create the bot, run a command class and stop"
+
+  # ─── PROMPTS ───
+
+  - pattern: ["rules/**/*.md", "src/ai/**/*.ts", "boat/*/src/ai/**/*.ts"]
+    rules:
+      - "no prompt text about one specific website or one past failure"
+      - "no prompt rule that enumerates cases one principle already covers"
+      - "no prompt that prefers CSS or XPath over ARIA locators"
+      - "no instruction repeated in the prompts": { error: false }
+      - "no filler words in prompts": { error: false, warning: 0.85 }
+
+  - pattern: ["rules/**/*.md", "src/ai/rules.ts"]
+    rules:
+      - "no prompt instructions that contradict each other": { whole: true }
+
+  - pattern: "rules/*/styles/*.md"
+    rules:
+      - "no ready-made test scenarios for one feature"
+
+  - pattern: ["src/ai/**/*{tool,tools}.ts", "boat/api-tester/src/ai/**/*tools.ts"]
+    rules:
+      - "every tool description says what the tool is for and when to use it": { whole: true }
