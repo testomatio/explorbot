@@ -125,7 +125,15 @@ The endpoint may be a pattern. `*` stands for one path segment, and a pattern al
 npx explorbot api explore '/projects/acme/*'
 ```
 
-Explorbot explores collections, not raw paths: `/users/{id}` and `/users/{id}/posts` fold into `/users`, whose spec lookup brings them along anyway. When a pattern matches several collections the planning styles spread across them, one style per collection, so covering a whole API stays one plan per collection rather than one per style.
+To name the endpoints yourself, separate them with commas. Each item can be a path or a pattern:
+
+```bash
+npx explorbot api explore '/users,/posts,/projects/acme/*'
+```
+
+Explorbot explores collections, not raw paths: `/users/{id}` folds into `/users`. With a single collection, everything nested under it, like `/users/{id}/posts`, is part of the same plan.
+
+When there are several collections, Explorbot goes level by level: first every collection, then the endpoints nested one level below them, then the next level. So `/items/{id}/add` runs after both `/items` and `/users`, in a plan of its own. Within a level the order is random. Planning styles spread across the plans, one style each, and `--max-tests` is [split evenly between them](./planning.md#limit-the-number-of-tests).
 
 Pass `/` to take every collection in the spec. The path parameters have to come from somewhere, so put them in the base endpoint.
 

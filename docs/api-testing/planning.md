@@ -88,6 +88,8 @@ EXPLORBOT_STYLES=normal npx explorbot api explore /users
 npx explorbot api explore /users --max-tests 5
 ```
 
+When `explore` covers several collections, the limit is split evenly between all of them and their nested endpoints. Collections go first, nested endpoints after them, in random order within each level. With 20 tests, 8 endpoints get 2–3 tests each. Out of 50, only 20 run, with one test each: collections first, then random nested endpoints with what is left. Repeated runs reach different parts of the API.
+
 ## Replan from scratch or add to a plan
 
 By default a `plan` run generates a fresh set of scenarios. When a plan already exists in the same run, Chief compares against it and adds only new, non-duplicate scenarios — it won't re-propose behavior it already covered, even under a different style. Pass `--fresh` to discard the in-progress plan and start clean:
