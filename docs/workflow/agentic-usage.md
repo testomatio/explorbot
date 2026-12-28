@@ -60,7 +60,7 @@ No `init`, no config file, no project directory, no model IDs to look up. These 
 | `EXPLORBOT_KNOWLEDGE` | no | Inline knowledge text, applied to every page |
 | `EXPLORBOT_KNOWLEDGE_FILE` | no | Path to a knowledge markdown file |
 | `EXPLORBOT_AUTH` | no | Auth details in free form (credentials, a token), kept in memory for the run and never written to disk; same as --auth |
-| `EXPLORBOT_SPEC` | no | Docbot application spec directory or index.md, used as page knowledge |
+| `EXPLORBOT_SPEC` | no | Docbot application spec directory or index.md, used as page knowledge. For the API boat, a folder of requirements read when planning; same as --requirements |
 | `EXPLORBOT_API_SPEC` | no | OpenAPI spec path for the API boat. Optional: without a spec the endpoint is learned from its responses |
 | `EXPLORBOT_API_HEADERS` | no | Headers sent with every API request, one "Name: value" per line |
 | `EXPLORBOT_FOCUS` | no | The one thing to test, in free text; only scenarios about it are planned. Same as --focus of the API boat |
@@ -69,6 +69,7 @@ No `init`, no config file, no project directory, no model IDs to look up. These 
 | `EXPLORBOT_TELEMETRY` | no | Tracing as "langfuse=https://<public-key>:<secret-key>@<host>; site=<host-glob>,…", or "off". A boat reads its own prefix first (PRIMA_CLI_TELEMETRY, APIBOT_TELEMETRY) |
 | `EXPLORBOT_MAX_DURATION` | no | Wall-clock budget in minutes for explore, api explore and docs collect; same as --max-duration |
 | `EXPLORBOT_MAX_TESTS` | no | API boat: at most this many tests — per plan for plan, in total for explore, from a plan file for test. Same as --max-tests |
+| `EXPLORBOT_ENGINE` | no | Browser engine to drive: playwright (default), moli or lightpanda. Same as --engine |
 | `EXPLORBOT_STYLES` | no | API boat: planning styles to use, comma-separated — every listed one for explore, the first for plan. Default: every style. Same as --styles |
 <!-- END env -->
 

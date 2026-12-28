@@ -26,7 +26,8 @@
         { "title": "Automated tests", "file": "web-testing/automated-tests.md", "description": "The runnable test files you keep" },
         { "title": "Rerun", "file": "web-testing/rerun.md", "description": "Re-run generated tests with AI healing" },
         { "title": "Agents", "file": "web-testing/agents.md", "description": "What each agent does under the hood" },
-        { "title": "Hooks", "file": "web-testing/hooks.md", "description": "Run your own code before or after an agent" }
+        { "title": "Hooks", "file": "web-testing/hooks.md", "description": "Run your own code before or after an agent" },
+        { "title": "Browser engines", "file": "web-testing/engines.md", "description": "Drive Chromium through Playwright or a lighter engine such as Moli" }
       ]
     },
     {
@@ -77,6 +78,7 @@
       "pages": [
         { "title": "Contributing", "file": "contributing/contributing.md", "description": "How to contribute" },
         { "title": "Observability", "file": "contributing/observability.md", "description": "Trace and debug AI calls" },
+        { "title": "Evals", "file": "contributing/evals.md", "description": "Measure agent quality with Langfuse scores" },
         { "title": "Testing", "file": "contributing/testing.md", "description": "Run the test suite" },
         { "title": "AI integration tests", "file": "contributing/ai-integration-tests.md", "description": "How agent tests work" },
         { "title": "Regression tests", "file": "contributing/regression-tests.md", "description": "The real-AI e2e harness" },

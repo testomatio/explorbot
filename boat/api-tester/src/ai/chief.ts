@@ -67,7 +67,7 @@ export class Chief extends ChiefBase {
     this.knowledgeTracker = knowledgeTracker;
   }
 
-  async plan(endpoint: string, opts?: { style?: string; specDefinition?: string; hasSpec?: boolean; focus?: string; sampleRequests?: SampleRequests; maxTests?: number }): Promise<Plan> {
+  async plan(endpoint: string, opts?: { style?: string; specDefinition?: string; requirements?: string; hasSpec?: boolean; focus?: string; sampleRequests?: SampleRequests; maxTests?: number }): Promise<Plan> {
     tag('info').log(`Planning API tests for ${endpoint}`);
     if (opts?.style) tag('info').log(`Planning style: ${opts.style}`);
     if (opts?.focus) tag('step').log(`Focusing on ${opts.focus}`);
@@ -90,6 +90,16 @@ export class Chief extends ChiefBase {
           </api_spec>
 
           NOTE: The spec may show absolute paths (e.g. /api/) but the base URL is ${this.config.api.baseEndpoint}.
+        `);
+      }
+
+      if (opts?.requirements) {
+        conversation.addUserText(dedent`
+          <requirements>
+          ${opts.requirements}
+          </requirements>
+
+          What the product's requirements say about this endpoint. Plan scenarios that check these rules and behaviors, within the focus when one is given. Request shapes still come from the API spec, the supplied requests and real responses.
         `);
       }
 

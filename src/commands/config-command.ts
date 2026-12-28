@@ -66,6 +66,7 @@ export class ConfigCommand extends BaseCommand {
       siteConfig: siteConfigPath,
       url: config.playwright?.url || config.web?.url || config.api?.baseEndpoint || '',
       browser: config.playwright?.browser || '',
+      engine: config.defaultEngine || 'playwright',
       headless: !config.playwright?.show,
       dirs,
       models,
@@ -91,7 +92,9 @@ export class ConfigCommand extends BaseCommand {
     if (data.browser) {
       let window = 'visible';
       if (data.headless) window = 'headless';
-      general.push(['browser', `${data.browser}, ${window}`]);
+      let browser = `${data.browser}, ${window}`;
+      if (data.engine !== 'playwright') browser += ` (engine: ${data.engine})`;
+      general.push(['browser', browser]);
     }
     for (const [name, dir] of Object.entries(data.dirs)) general.push([name, dir]);
     section('Config', general);
@@ -133,6 +136,7 @@ export interface ConfigData {
   siteConfig: string;
   url: string;
   browser: string;
+  engine: string;
   headless: boolean;
   dirs: Record<string, string>;
   models: Record<string, string>;
@@ -144,6 +148,7 @@ export interface ConfigData {
 interface SummarizedConfig {
   ai?: AIConfig;
   playwright?: { url?: string; browser?: string; show?: boolean };
+  engine?: { name?: string };
   web?: { url?: string };
   api?: { baseEndpoint?: string };
   dirs?: Record<string, string>;

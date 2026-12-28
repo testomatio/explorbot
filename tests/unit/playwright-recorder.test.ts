@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { PlaywrightRecorder, type TraceCall, parseTrace, renderAssertion, renderCall } from '../../src/playwright-recorder.ts';
+import { PlaywrightRecorder, type TraceCall, parseTrace, renderAssertion, renderCall } from '../../src/browser-engines/playwright-recorder.ts';
 
 function ndjson(...events: any[]): string {
   return events.map((e) => JSON.stringify(e)).join('\n');

@@ -9,10 +9,15 @@ export async function installResizeGuard(context: any): Promise<void> {
   }
 }
 
-export async function fullPageScreenshot(page: any, path: string): Promise<void> {
+export async function viewportScreenshot(page: any, path: string, options: Record<string, unknown> = {}): Promise<{ image: Buffer; area: ScreenshotArea }> {
+  const image = await page.screenshot({ path, ...options });
+  return { image, area: await viewportArea(page) };
+}
+
+export async function fullPageScreenshot(page: any, path: string): Promise<ScreenshotArea | undefined> {
   if (Screencast.isRecording(page)) {
     await Screencast.screenshot(page, path);
-    return;
+    return viewportArea(page);
   }
 
   await page
@@ -26,6 +31,10 @@ export async function fullPageScreenshot(page: any, path: string): Promise<void>
   } finally {
     await page.evaluate(releaseResizeAfterFrames).catch(() => {});
   }
+}
+
+function viewportArea(page: any): Promise<ScreenshotArea> {
+  return page.evaluate(() => ({ url: location.href, x: scrollX, y: scrollY, width: innerWidth, height: innerHeight }));
 }
 
 function guardResizeListeners(): void {
@@ -68,4 +77,12 @@ function releaseResizeAfterFrames(): Promise<void> {
     requestAnimationFrame(() => requestAnimationFrame(release));
     setTimeout(release, 200);
   });
+}
+
+export interface ScreenshotArea {
+  url: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }

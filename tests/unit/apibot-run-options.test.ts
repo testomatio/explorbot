@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { Chief } from '../../boat/api-tester/src/ai/chief.ts';
-import { maxTestsOption, stylesOption } from '../../boat/api-tester/src/config.ts';
+import { maxTestsOption, requirementsOption, stylesOption } from '../../boat/api-tester/src/config.ts';
 
-const ENV_KEYS = ['EXPLORBOT_MAX_TESTS', 'EXPLORBOT_STYLES'];
+const ENV_KEYS = ['EXPLORBOT_MAX_TESTS', 'EXPLORBOT_STYLES', 'EXPLORBOT_SPEC'];
 
 describe('apibot run options', () => {
   let saved: Record<string, string | undefined> = {};
@@ -43,6 +43,13 @@ describe('apibot run options', () => {
     expect(stylesOption(' , ')).toBeUndefined();
   });
 
+  it('takes the requirements folder from the flag, else EXPLORBOT_SPEC', () => {
+    expect(requirementsOption()).toBeUndefined();
+    process.env.EXPLORBOT_SPEC = '/wiki';
+    expect(requirementsOption()).toBe('/wiki');
+    expect(requirementsOption('./requirements')).toBe('./requirements');
+  });
+
   it('refuses a test limit that is not a positive number', () => {
     expect(() => maxTestsOption('many')).toThrow('--max-tests needs a positive number, got "many"');
     expect(() => maxTestsOption('0')).toThrow('--max-tests needs a positive number');
@@ -68,5 +75,31 @@ describe('Chief test limit', () => {
       .join('\n');
 
     expect(prompt).toContain('Create 3-10 API testing scenarios');
+  });
+});
+
+describe('Chief requirements', () => {
+  async function planPrompt(requirements?: string): Promise<string> {
+    let sent: any[] = [];
+    const provider = {
+      getAgenticModel: () => ({}),
+      generateObject: async (messages: any[]) => {
+        sent = messages;
+        return { object: { planName: 'Shares', scenarios: [{ scenario: 'share a test', priority: 'normal', expectedOutcomes: ['201'], steps: [] }] } };
+      },
+    };
+    const chief = new Chief(provider as any, { api: { baseEndpoint: 'https://api.example.test' } } as any);
+    await chief.plan('/shares/tests', { style: 'normal', requirements });
+    return sent.map((message: any) => (typeof message.content === 'string' ? message.content : JSON.stringify(message.content))).join('\n');
+  }
+
+  it('plans with what the requirements say about the endpoint', async () => {
+    const prompt = await planPrompt('A shared test link expires after 7 days.');
+    expect(prompt).toContain('<requirements>');
+    expect(prompt).toContain('A shared test link expires after 7 days.');
+  });
+
+  it('adds no requirements block without them', async () => {
+    expect(await planPrompt()).not.toContain('<requirements>');
   });
 });

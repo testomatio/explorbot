@@ -101,7 +101,85 @@
 - [Prima] Recordings made with `--video` remember the element each step clicked or filled, and `video --list` marks those steps with `element`.
 - [Prima] `video` refuses a command number followed by other characters, such as `0002x`, instead of reading it as `0002`.
 - [Prima] `video --only` says which value is not a command number instead of reporting a missing recording.
-- [Prima] The installed skill explains how to make a presentation video. Run `prima-cli skill --install` to update it.
+- [Prima] The `prima` skill explains how to make a presentation video. Run `prima-cli skills install` to update it.
+
+## 2026-12-23
+
+### Configuration
+- **`ai.reasoning`** — Default reasoning effort per model role, for example `{ model: 'low' }`. Roles: `model`, `visionModel`, `agenticModel`. An agent's own `reasoning` wins. Default: unset, or the recommended effort when the models come from `ai.recommendedModels` or `EXPLORBOT_AI_PROVIDER`.
+
+### Changes
+- [Provider] Mistral recommendations moved to `mistral-5-nano` for `model` and `mistral-5-flash` for `visionModel` and `agenticModel`. Nano runs at low reasoning effort by default.
+- [Provider] A `low` reasoning effort now reaches Mistral 5 models. It was sent as `high` before.
+- `recommended-models` shows the recommended reasoning effort, and `init --global` writes it into the config.
+
+## 2026-12-18
+
+### Changes
+- [Tester] With Langfuse tracing on, every finished test attaches a `test_result` score (`passed`, `failed` or `skipped`) to its `test: <scenario>` trace, with the test summary as the comment. The trace output now shows the result, the summary and the notes, so tests can be filtered and charted by verdict in Langfuse.
+
+## 2026-12-24
+
+### A run streamed over `--ws` can be drawn, not only read
+
+`--ws` sends a picture of the visible page after every action, inside the frame, so a UI on another machine can show it. Each step that touched an element carries its `target`, the point and the box in page coordinates, so a UI can move a cursor over the picture. A run without `--ws` takes no such pictures.
+
+### Changes
+- `--ws` sends a `request` frame for every API call Explorbot makes itself and a `check` frame for every check of an API response, so an `api` run reports its calls without its log being parsed.
+- `screenshot` frames name the `area` of the page they show when it is not the whole page.
+
+## 2026-12-20
+
+### New CLI Options
+- **`api --requirements <path>`** — A folder of markdown requirements, a requirements workspace or a Docbot spec. Before Chief plans an endpoint, Scout finds what the folder says about it, and Chief plans scenarios that check those rules. Environment twin: `EXPLORBOT_SPEC`.
+  ```bash
+  explorbot api explore /shares/tests --requirements ./requirements
+  ```
+- **`--requirements <path>`** — Another name for `--spec` on web commands, so the same flag gives requirements to web and API runs.
+  ```bash
+  explorbot explore /shares --requirements ./requirements
+  ```
+
+### Changes
+- [API] Test messages in the report (`finish` summary, `stop` reason, recorded notes, final review verdict) are one scannable line with the conclusion first, instead of step-by-step recaps with ids and timestamps.
+- [API] The final review no longer fails a test whose main goal was reached when the only failures are minor; it names them in the summary instead.
+- Recommended OpenRouter models: `meta/muse-ember-1.1` for reading and vision, and `deepseek/deepseek-v4.1-flash-1214` instead of `anthropic/claude-haiku-5.5` for planning and test supervision. On the regression scenario it passed every test and costs about a quarter less for planning.
+
+## 2026-12-23
+
+### Changes
+- [Planner] A blocked page, one that shows what prevents access instead of the content its URL is for, is now reported before it is researched. Before, the page was researched first and only then found to be blocked. Planning with a focus still researches the page first, so the blocking page itself can be tested on purpose.
+- [Researcher] A page section without a meaningful class, role or id can now be located by its semantic tag, such as `main`, `header` or `aside`. Before, such sections were often reported as broken, and the page was researched up to three times.
+
+## 2026-12-21
+
+### New CLI Options
+- **`explorbot skills install [name...]`** — Installs the skills that teach a coding agent (Claude Code, Codex, OpenCode) to use Explorbot: `explorbot-fundamentals`, `explorbot-plan`, `explorbot-setup` and `prima`. The skills ship inside the package, so an installed skill always matches the installed Explorbot version. Each one is written as `<name>/SKILL.md` into `.claude/skills` and `.agents/skills`; running it again overwrites the skill files and leaves everything else in those folders alone. Name one skill to install only that one.
+  ```bash
+  explorbot skills                        # print the bundled skills
+  explorbot skills install                # all of them into this project
+  explorbot skills install explorbot-plan # one of them
+  ```
+- **`explorbot skills install --global`** — Installs the skills into the home directory instead of the project, for every project on the machine.
+  ```bash
+  explorbot skills install --global
+  ```
+- **`prima skills install [name...]`** — The same command for the prima CLI: installs the `prima` skill by default, or any other bundled skill by name, with the same `--global`.
+  ```bash
+  prima skills install                    # the prima skill into this project
+  prima skills install --global           # into the home directory
+  prima skills install explorbot-setup    # another bundled skill
+  ```
+
+### New TUI Commands
+- **`/skills`** — Print the skills this version ships.
+  ```
+  /skills
+  ```
+
+### Changes
+- [Prima] The `prima` skill is now one file shipped with the package, in place of the two versions that had drifted apart. `prima skill` and `prima skill --install [local|global]` keep working as aliases of `prima skills install`.
+- The bundled Explorbot skills now cover `freesail`, `runs` and `rerun`, `--focus`, `--max-duration`, `--auth`, `help-json`, `recommended-models`, the docs and API boats, and how to install the skills of the installed version.
 
 ## 2026-12-16
 
@@ -110,6 +188,18 @@
   ```bash
   prima-cli video --purpose "checkout" --caption 0001.1="Add to cart" --caption 0001.4="Check the total"
   ```
+- **`--engine <name>`** — Browser engine to drive: `playwright` (default), `moli` or `lightpanda`, lighter browsers that Explorbot starts and drives over the Chrome DevTools Protocol. Environment twin: `EXPLORBOT_ENGINE`, or `defaultEngine` in a config file.
+  ```bash
+  explorbot explore /login --engine moli
+  ```
+- **`--engine-endpoint <url>`** — Attach to a running engine server instead of starting one; the server is left running when the session ends.
+  ```bash
+  explorbot explore /login --engine moli --engine-endpoint http://127.0.0.1:9222
+  ```
+
+### Configuration
+- **`defaultEngine`** — Engine a run uses when neither `--engine` nor `EXPLORBOT_ENGINE` is set. Default: `playwright`.
+- **`engine.<name>`** — Settings of one engine — `endpoint`, `binary`, `args` — read when a run drives it. Default: none.
 
 ### Changes
 - [Prima] Recording a video is faster. Each recorded command no longer re-encodes its clip when it ends, joining takes less time, and key presses are shown for a quarter of a second per action instead of half. Session screencasts show actions for the same shorter time.
@@ -126,6 +216,8 @@
 - [Prima] `do` no longer tends to repeat a click that already worked, which closed the menu it had just opened. When a click by ref does undo the previous one, the step says so.
 - [Prima] `do` is told not to put page refs into form code and selectors, which made the first attempt at filling a form fail.
 - Short labels (up to 5 characters) inside links, buttons and other controls are no longer missing from the page HTML the AI reads.
+- [Explorer] The browser comes from an engine. `playwright` behaves exactly as before, including the persistent browser server; `moli` starts a Moli server, drives it over the DevTools Protocol and leaves the rest of a run unchanged. An engine switches off what it cannot do — on Moli nothing is switched off; see [Browser engines](docs/web-testing/engines.md).
+- `bunx bunosh engine:probe --engine <name>` checks an engine against the fixture app (connection, ARIA refs, events, every capability) and writes `output/engine-probe-<engine>.md`.
 
 ## 2026-12-10
 

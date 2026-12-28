@@ -38,6 +38,7 @@ const SEEDS = join(REG_ROOT, 'seeds');
 const CONFIG_TEMPLATE = join(REG_ROOT, 'fixture', 'explorbot.config.js');
 const VAULT_PLAN = join(SEEDS, 'vault-plan.md');
 const VALID_VARIANTS = ['native', 'aria', 'plain', 'random'];
+const VERDICT_SCORE = 'verdict_review';
 const records = [];
 
 // input/output
@@ -150,6 +151,7 @@ function syncProviderDocs(check) {
       .map(([role, id]) => {
         if (role === 'decisionModel') return `    decisionModel: { provider: '${provider}', model: '${id}' },`;
         if (role === 'toolChoice') return `    toolChoice: '${id}',`;
+        if (role === 'reasoning') return `    reasoning: { ${Object.entries(id).map(([slot, effort]) => `${slot}: '${effort}'`).join(', ')} },`;
         return `    ${role}: ${provider}('${id}'),`;
       })
       .join('\n');
@@ -447,6 +449,35 @@ export async function regressionReport() {
 }
 
 /**
+ * Browser engine probe: runs a fixed checklist against a browser engine and reports which
+ * Explorbot features that engine can carry. Explorbot drives Moli and Lightpanda through the
+ * Playwright API over CDP, and each of them implements a different subset of it (screenshots,
+ * screencast, storage state, iframes...). This is how we know which switches to turn off:
+ *
+ * - run it when adding an engine or after bumping an engine version
+ * - it starts the fixture app and the engine (or attaches to --endpoint), then tries every
+ *   navigation, ARIA-ref, event and recording API Explorbot relies on
+ * - output is a pass/fail table in the terminal and output/engine-probe-<engine>.md
+ * - the required probes decide go/no-go: the process exits 1 when one of them fails
+ * - the capability probes fill the engine capabilities table in docs/web-testing/engines.md
+ *   and the capabilities constants in src/browser-engines/capabilities.ts
+ *
+ * With --engine playwright it doubles as the baseline and runs on Chromium.
+ * @param {object} options
+ * @param {string} [options.engine=moli] - playwright|moli|lightpanda
+ * @param {string} [options.endpoint] - attach to a running engine instead of starting one
+ * @param {string} [options.binary] - engine binary, overrides MOLI_PATH / LIGHTPANDA_PATH
+ * @param {string} [options.args] - engine serve arguments, space separated (moli default: --realtime)
+ */
+export async function engineProbe(options = { engine: 'moli', endpoint: '', args: '', binary: '' }) {
+  const args = ['scripts/engine-probe.ts', '--engine', options.engine];
+  if (options.endpoint) args.push('--endpoint', options.endpoint);
+  if (options.binary) args.push('--moli', options.binary);
+  if (options.args) args.push(`--engine-args=${options.args}`);
+  await task(`engine:probe (${options.engine})`, () => shell`bun ${args}`);
+}
+
+/**
  * Serve the Trackly fixture app for manual inspection.
  * @param {object} options
  * @param {number} [options.port=8899]
@@ -632,6 +663,37 @@ export async function benchModel(model = '', options = { runs: 2, slot: 'base', 
 }
 
 /**
+ * Label the verdict of a test in Langfuse: was the result Explorbot reported right?
+ * @param {string} session - Session name of the test, e.g. BaseUgly76
+ * @param {string} label - correct | false_pass | false_fail | unclear
+ * @param {string} [comment] - Why, for whoever reads the label later
+ */
+export async function score(session, label, comment = '') {
+  const configs = await langfuse('/api/public/score-configs?limit=100');
+  const config = configs.data.find((c) => c.name === VERDICT_SCORE && !c.isArchived);
+  if (!config) {
+    yell(`No ${VERDICT_SCORE} score config in Langfuse`);
+    return;
+  }
+  const labels = config.categories.map((c) => c.label);
+  if (!labels.includes(label)) {
+    yell(`Unknown label "${label}". Use one of: ${labels.join(', ')}`);
+    return;
+  }
+  const traces = await langfuse(`/api/public/traces?${new URLSearchParams({ sessionId: session, fields: 'core', limit: '100' })}`);
+  const tests = traces.data.filter((t) => t.name?.startsWith('test:'));
+  if (!tests.length) {
+    yell(`No test trace found for session ${session}`);
+    return;
+  }
+  for (const trace of tests) {
+    await langfuse('/api/public/scores', { id: `${trace.id}-${VERDICT_SCORE}`, traceId: trace.id, name: VERDICT_SCORE, value: label, comment: comment || undefined, configId: config.id });
+    say(`${label} → ${trace.name}`);
+    say(`${traces.host}${trace.htmlPath}`);
+  }
+}
+
+/**
  * Aggregate archived benchmark runs into a comparison table.
  */
 export async function benchReport() {
@@ -672,6 +734,18 @@ export async function benchReport() {
   writeFileSync(join(BENCH, 'report.md'), markdown);
   console.log(markdown);
   say(`Benchmark report written to ${join(BENCH, 'report.md')}`);
+}
+
+async function langfuse(path, body) {
+  const host = process.env.LANGFUSE_BASE_URL || process.env.LANGFUSE_HOST || 'https://cloud.langfuse.com';
+  const request = { headers: { 'Content-Type': 'application/json', Authorization: `Basic ${btoa(`${process.env.LANGFUSE_PUBLIC_KEY}:${process.env.LANGFUSE_SECRET_KEY}`)}` } };
+  if (body) {
+    request.method = 'POST';
+    request.body = JSON.stringify(body);
+  }
+  const response = await fetch(`${host}${path}`, request);
+  if (!response.ok) throw new Error(`Langfuse ${response.status}: ${await response.text()}`);
+  return { host, ...(await response.json()) };
 }
 
 async function gateBasicScenario(options, scenario) {

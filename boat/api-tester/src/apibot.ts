@@ -1,8 +1,11 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { AIProvider } from '../../../src/ai/provider.ts';
+import { Scout, ScoutQuery } from '../../../src/ai/scout.ts';
+import { loadScoutCorpus } from '../../../src/ai/scout/tools.ts';
 import { RequestStore } from '../../../src/api/request-store.ts';
 import { extractEndpointDefinition, loadSpec, resolveEndpoints, searchEndpoints } from '../../../src/api/spec-reader.ts';
+import { resolveSpecBundlePath } from '../../../src/application-spec.ts';
 import { KnowledgeTracker } from '../../../src/knowledge-tracker.ts';
 import { Reporter } from '../../../src/reporter.ts';
 import { Plan, type Test } from '../../../src/test-plan.ts';
@@ -114,6 +117,20 @@ export class ApiBot {
     return (this.agents.curler ||= this.createAgent(({ ai, apiClient, requestState, knowledge }) => new Curler(ai, apiClient, requestState, this.reporter, knowledge)));
   }
 
+  agentScout(): Scout | null {
+    const requirements = this.options.requirements;
+    if (!requirements) return null;
+    if (this.config.ai?.agents?.scout?.enabled === false) return null;
+
+    return (this.agents.scout ||= this.createAgent(({ ai }) => {
+      const dir = resolveSpecBundlePath(requirements);
+      if (!dir) throw new Error(`Requirements not found: ${requirements}`);
+      const corpus = loadScoutCorpus([dir]);
+      if (!corpus.files.length) tag('warning').log(`No markdown files in requirements: ${dir}`);
+      return new Scout(ai, corpus);
+    }));
+  }
+
   async plan(target: string, opts: { style?: string; fresh?: boolean } = {}): Promise<Plan> {
     if (opts.fresh) {
       this.currentPlan = undefined;
@@ -123,9 +140,11 @@ export class ApiBot {
     const endpoint = this.resolveEndpoint(target);
     const chief = this.agentChief();
     const specDefinition = this.tryGetEndpointDefinition(endpoint);
+    const requirements = await this.collectRequirements(endpoint);
     this.currentPlan = await chief.plan(endpoint, {
       style: opts.style,
       specDefinition,
+      requirements,
       hasSpec: !!this.apiSpec,
       focus: this.options.focus,
       sampleRequests: this.sampleRequests,
@@ -234,6 +253,19 @@ export class ApiBot {
     const endpoint = this.configParser.resolveEndpointPath(target);
     if (!this.apiSpec && (endpoint.includes('{') || endpoint.includes('*'))) throw new Error(noSpecMessage(endpoint));
     return endpoint;
+  }
+
+  private async collectRequirements(endpoint: string): Promise<string> {
+    const scout = this.agentScout();
+    if (!scout) return '';
+
+    const query = new ScoutQuery({ url: `${this.config.api.baseEndpoint}${endpoint}`, title: `API endpoint ${endpoint}`, feature: `the ${endpoint} API endpoint` });
+    if (this.options.focus) query.feature = `${this.options.focus}, in ${query.feature}`;
+
+    return scout.collectDocs(query).catch((error: Error) => {
+      tag('warning').log(`Scout failed, planning without requirements: ${error.message}`);
+      return '';
+    });
   }
 
   private generatePlanFilename(suffix?: string): string {
