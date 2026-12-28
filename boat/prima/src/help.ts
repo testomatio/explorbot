@@ -28,6 +28,7 @@ export class PrimaHelp {
         ${cli} do "<step>" "<step>" --purpose "<goal>" --video
         ${cli} check "<outcome>" --expected "<result>" --purpose "<goal>" --video
         ${cli} video --purpose "<goal>"     join the recordings into one video
+        ${cli} video --purpose "<goal>" --style presentation   a video to show: title, captions, check results
         ${cli} status --purpose "<goal>"    current page and every command of that goal
     `);
   }
@@ -42,9 +43,10 @@ export class PrimaHelp {
       ${cli} ux [focus]                                UX review
       ${cli} browser stop                              close browser
 
-      do/check options:
+      do/check/pw options:
         --purpose "<name>"   group commands into one session, report and video
         --video              record video; needs --purpose and ffmpeg
+        --blur <selector>    with --video: blur names, photos and other personal details
 
       ${cli} state                    page as it is: overlay, aria, html, screenshot (no AI)
       ${cli} verify "<statement>"     assert a statement, no actions

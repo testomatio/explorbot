@@ -1,0 +1,18 @@
+[package]
+name = "prima-video"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "Elastic-2.0"
+
+[dependencies]
+fframes = { version = "=1.5.0", features = ["compile-time-svgtree", "cli", "build-portable"] }
+minijinja = { version = "2", features = ["deserialization"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ttf-parser = "0.25"
+
+[workspace]
+
+[profile.release]
+strip = true

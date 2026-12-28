@@ -125,7 +125,7 @@ describe.skipIf(!hasFfmpeg)('VideoEditor steps', () => {
       [
         clip('overlay-source', 'testsrc=size=320x240', {
           segments: [
-            { start: 0, end: 2, overlay: ["console error: 100% it's broken: {x}"], alert: true },
+            { start: 0, end: 2, events: [{ source: 'console', error: true, text: "console error: 100% it's broken: {x}" }], alert: true },
             { start: 2, end: 3 },
           ],
         }),
@@ -135,5 +135,130 @@ describe.skipIf(!hasFfmpeg)('VideoEditor steps', () => {
 
     expect(used).toHaveLength(1);
     expect(existsSync(output)).toBe(true);
+  });
+
+  test('finds where a recording stands still and cuts each wait down to a beat', () => {
+    const waiting = path.join(dir, 'still-spans.webm');
+    spawnSync('ffmpeg', [
+      '-v',
+      'error',
+      '-y',
+      '-f',
+      'lavfi',
+      '-i',
+      'testsrc=size=320x240:rate=30:duration=1',
+      '-f',
+      'lavfi',
+      '-i',
+      'color=c=white:size=320x240:rate=30:duration=3',
+      '-f',
+      'lavfi',
+      '-i',
+      'testsrc2=size=320x240:rate=30:duration=1',
+      '-filter_complex',
+      '[0][1][2]concat=n=3:v=1',
+      '-c:v',
+      'libvpx',
+      waiting,
+    ]);
+    const editor = new VideoEditor();
+    const stills = editor.stills(waiting, duration(waiting));
+
+    expect(stills).toHaveLength(1);
+    expect(stills[0][0]).toBeCloseTo(1, 0);
+    expect(stills[0][1]).toBeCloseTo(4, 0);
+
+    const transition = { kind: 'slide', seconds: 0.5 };
+    const parts = editor.withoutStills([{ start: 0, end: 5, caption: 'Pay', hold: 2, transition }], [[1, 4]]);
+    expect(parts).toEqual([
+      { start: 0, end: 1.3, caption: 'Pay', hold: 0, transition },
+      { start: 3.75, end: 5, caption: 'Pay', hold: 2 },
+    ]);
+  });
+
+  test('a wait at the start or the end of a segment keeps only the beat next to the motion', () => {
+    const editor = new VideoEditor();
+
+    expect(editor.withoutStills([{ start: 2, end: 6 }], [[1, 4]])).toEqual([{ start: 3.75, end: 6 }]);
+    expect(editor.withoutStills([{ start: 0, end: 6 }], [[3, 9]])).toEqual([{ start: 0, end: 3.6 }]);
+    expect(editor.withoutStills([{ start: 0, end: 6 }], [[3, 3.8]])).toEqual([{ start: 0, end: 6 }]);
+    expect(editor.withoutStills([{ start: 0, end: 0.4 }], [[0, 9]])).toEqual([{ start: 0, end: 0.4 }]);
+  });
+
+  test('a piece left out hands its hold to the piece kept before it', () => {
+    const editor = new VideoEditor();
+    const clip: VideoClip = {
+      number: '0001',
+      title: 'do',
+      file: 'a.webm',
+      segments: [
+        { start: 0, end: 2, step: 1 },
+        { start: 2, end: 2.004, step: 1, hold: 1.5 },
+        { start: 2.004, end: 4, step: 2 },
+      ],
+    };
+
+    expect(editor.playedSegments(clip, 10)).toEqual([
+      { start: 0, end: 2, step: 1, hold: 1.5 },
+      { start: 2.004, end: 4, step: 2 },
+    ]);
+    expect(
+      editor.withoutStills(
+        [
+          { start: 0, end: 2 },
+          { start: 2, end: 2.03, hold: 1.5 },
+        ],
+        []
+      )
+    ).toEqual([{ start: 0, end: 2, hold: 1.5 }]);
+    expect(
+      editor.withoutStills(
+        [
+          { start: 0, end: 4, caption: 'Pay' },
+          { start: 4, end: 5, caption: 'Pay', hold: 1 },
+        ],
+        [[2, 9]]
+      )
+    ).toEqual([{ start: 0, end: 2.6, caption: 'Pay', hold: 1 }]);
+  });
+
+  test('the moments a page only showed it was loading are cut out: the piece after a cut has no transition, and the hold stays at the end', () => {
+    const editor = new VideoEditor();
+    const transition = { kind: 'fade', seconds: 0.4 };
+    const clip: VideoClip = {
+      number: '0001',
+      title: 'do',
+      file: 'a.webm',
+      segments: [
+        { start: 0, end: 4, step: 1, caption: 'Open', hold: 1, transition },
+        { start: 4, end: 6, step: 2, hold: 2 },
+      ],
+      loading: [
+        [1, 2.5],
+        [5.98, 7],
+      ],
+    };
+
+    expect(editor.playedSegments(clip, 10)).toEqual([
+      { start: 0, end: 1, step: 1, caption: 'Open', hold: 0, transition },
+      { start: 2.5, end: 4, step: 1, caption: 'Open', hold: 1 },
+      { start: 4, end: 5.98, step: 2, hold: 2 },
+    ]);
+    expect(editor.playedSegments({ ...clip, loading: [[0, 1]] }, 10)[0]).toEqual({ start: 1, end: 4, step: 1, caption: 'Open', hold: 1, transition });
+    expect(editor.playedSegments({ ...clip, loading: [[0.02, 1]] }, 10)[0]).toEqual({ start: 1, end: 4, step: 1, caption: 'Open', hold: 1, transition });
+  });
+
+  test('steps that only go on showing the same still picture are left out unless they bring a caption', () => {
+    const steps = [
+      { start: 0, end: 4, caption: 'Pay' },
+      { start: 4, end: 5, caption: 'Pay' },
+      { start: 5, end: 6, caption: 'Paid' },
+      { start: 6, end: 7, caption: 'Paid' },
+    ];
+
+    expect(new VideoEditor().withoutStills(steps, [[2, 9]])).toEqual([
+      { start: 0, end: 2.6, caption: 'Pay' },
+      { start: 5, end: 5.6, caption: 'Paid' },
+    ]);
   });
 });

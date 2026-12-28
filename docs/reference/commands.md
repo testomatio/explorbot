@@ -150,6 +150,7 @@ EXPLORBOT_AI_PROVIDER=openrouter \
 | `EXPLORBOT_OUTPUT` | Output root for states, plans, research, and reports. Defaults to the site dir under ~/.explorbot/sites |
 | `EXPLORBOT_EPHEMERAL` | Keep no state between runs — output goes to a fresh temp directory instead of the site dir |
 | `EXPLORBOT_SCREENCAST` | Record a video of every test; same as ai.agents.historian.screencast in a config file. "true", or a size like 1280x720 |
+| `EXPLORBOT_VIDEO_RENDERER` | Prima: path of a prima-video binary to use for "prima video --style" instead of downloading one |
 | `EXPLORBOT_KNOWLEDGE` | Inline knowledge text, applied to every page |
 | `EXPLORBOT_KNOWLEDGE_FILE` | Path to a knowledge markdown file |
 | `EXPLORBOT_AUTH` | Auth details in free form (credentials, a token), kept in memory for the run and never written to disk; same as --auth |
@@ -829,6 +830,9 @@ A few commands add their own:
 | Command | Option | Description |
 |---|---|---|
 | `check` | `--expected <outcome>` | An outcome the run must reach; repeat the flag for several |
+| `do`, `check`, `pw` | `--video` | Record the command for `prima video`; needs `--purpose` and `ffmpeg` |
+| `do`, `check`, `pw` | `--blur <selector>` | With `--video`: blur what a CSS selector matches for the whole recording, such as names and photos of people; repeatable |
+| `browser start` | `--scale <factor>` | Draw this many device pixels per page pixel, so recordings come out that much larger and stay sharp when a styled video zooms in |
 | `ask` | `--no-vision` | Answer from page structure only, without a screenshot |
 | `research` | `--data` | Include data extraction in the map |
 | `research` | `--deep` | Expand hidden elements for a deeper map |

@@ -6,7 +6,7 @@ on:
 
 jobs:
   publish:
-    if: ${{ !startsWith(github.event.release.tag_name, 'mdq-') }}
+    if: ${{ !startsWith(github.event.release.tag_name, 'mdq-') && !startsWith(github.event.release.tag_name, 'prima-video-') }}
     runs-on: ubuntu-latest
 
     permissions:

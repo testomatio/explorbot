@@ -22,6 +22,17 @@ export function commandNumber(position: number): string {
   return position.toString(16).padStart(4, '0');
 }
 
+export function commandPosition(value: string): number {
+  const text = value.trim().toLowerCase();
+  const position = Number.parseInt(text, 16);
+  if (!position || commandNumber(position) !== text.padStart(4, '0')) throw new Error(`"${value}" is not a command number, e.g. 0002 or 2`);
+  return position;
+}
+
+export function commandPositions(values: string[]): number[] {
+  return values.flatMap((value) => value.split(',')).map(commandPosition);
+}
+
 export function latestSessionFile(): string | null {
   const dir = sessionsDir();
   if (!existsSync(dir)) return null;

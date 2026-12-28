@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { ConfigParser } from '../../../src/config.ts';
@@ -7,6 +7,8 @@ import { SettledExpectation } from '../../../src/test-plan.ts';
 import { type EnvelopeData, renderEnvelope } from '../src/envelope.ts';
 import { Prima } from '../src/prima.ts';
 import { VideoEditor } from '../src/video-editor.ts';
+import { VideoProject } from '../src/video-project.ts';
+import { VideoRenderer } from '../src/video-renderer.ts';
 import { latestSessionFile, purposeFile, readSession, recordCommand, sessionFile, sessionsDir } from '../src/session-log.ts';
 
 const session = { key: 'default', endpoint: 'ws://127.0.0.1:5000/one', title: 'prima session "default"' };
@@ -163,6 +165,51 @@ describe('prima purpose log', () => {
     expect(edited.caption).toBe('Whole flow');
     expect(edited.segments?.map((segment) => segment.caption)).toEqual([undefined, 'Add = to cart', 'Add = to cart', 'Pay']);
     expect(plain.segments).toEqual([{ start: 0, end: Number.POSITIVE_INFINITY }]);
+  });
+
+  test('a styled video shows the latest result of each check, failed ones included', async () => {
+    const prima = new Prima({ purpose: 'checkout flow' });
+    spyOn(prima as any, 'loadRecordedConfig').mockResolvedValue({});
+    const root = mkdtempSync(path.join(tmpdir(), 'prima-recording-'));
+    spyOn(prima as any, 'statusDir').mockImplementation((hash: any) => path.join(root, hash));
+    const video = path.join(root, 'video.webm');
+    writeFileSync(video, '');
+    const check = (hash: string, ...expectations: SettledExpectation[]) => {
+      mkdirSync(path.join(root, hash));
+      prima.record(envelope({ ok: false, status: hash, expectations }), 100);
+    };
+    prima.record(envelope({ artifacts: { aria: '', html: '', video } }), 100);
+    check('first', new SettledExpectation('the total updates', 'failed', 'still 0'), new SettledExpectation('the order is paid', 'failed', 'no receipt'));
+    check('second', new SettledExpectation('the total updates', 'passed', 'shows 450'));
+    const spies = [
+      spyOn(VideoEditor.prototype, 'byMotion').mockImplementation((clips) => ({ used: clips, still: [] })),
+      spyOn(VideoEditor, 'requireFfmpeg').mockReturnValue(undefined),
+      spyOn(VideoRenderer.prototype, 'ensure').mockResolvedValue('/bin/prima-video'),
+      spyOn(VideoRenderer.prototype, 'render').mockReturnValue(undefined),
+    ];
+    const sized = (width: number, height: number) => ({ title: '', subtitle: '', end: [], clips: [{ number: '0001', file: '0001.webm', width, height, segments: [] }], checks: [] });
+    const write = spyOn(VideoProject.prototype, 'write').mockReturnValueOnce(sized(1440, 900)).mockReturnValue(sized(1280, 720));
+
+    const output = await prima.video({ style: 'presentation' });
+    const filled = await prima.video({ style: 'presentation', title: 'Paid in one click', subtitle: 'No second form', end: ['Shop', 'shop.example'], evidence: ['0002'] });
+    const [all, one] = write.mock.calls;
+    const unknown = prima.video({ style: 'presentation', evidence: ['0001'] });
+    await expect(unknown).rejects.toThrow('No check results for #0001');
+    for (const spy of [...spies, write]) spy.mockRestore();
+
+    expect(output).toContain('evidence: 2 checks, 1 passed');
+    expect(output).toContain('#0001 1440x900');
+    expect(filled).not.toContain('not 16:9');
+    expect(all[0]).toEqual({ title: 'checkout flow', subtitle: '', end: [] });
+    expect(all[2]).toEqual([
+      { number: '0003', text: 'the total updates', status: 'passed', evidence: 'shows 450' },
+      { number: '0002', text: 'the order is paid', status: 'failed', evidence: 'no receipt' },
+    ]);
+    expect(one[0]).toEqual({ title: 'Paid in one click', subtitle: 'No second form', end: ['Shop', 'shop.example'] });
+    expect(one[2].map((result) => [result.text, result.status])).toEqual([
+      ['the total updates', 'failed'],
+      ['the order is paid', 'failed'],
+    ]);
   });
 
   test('video --only names the numbers that have no recording', async () => {

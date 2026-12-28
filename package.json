@@ -29,6 +29,7 @@
     "boat/doc-collector/package.json",
     "boat/prima/src/**/*.ts",
     "boat/prima/bin/**/*.ts",
+    "boat/prima/video-template/",
     "boat/prima/package.json",
     "boat/prima/README.md",
     "rules/",

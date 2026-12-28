@@ -1,0 +1,45 @@
+{# The end card, one line of --end each: the first is large, the second medium, the rest small, on the
+   cover colors of the theme. Over the last screen of the app, which comes down from the full frame to
+   the foot of the card and rounds its corners on the way. #}
+<g>
+{% set cover = theme.cover %}
+<defs>
+  <radialGradient id="end-light" cx="0.5" cy="0.5" r="0.5">
+    <stop offset="0" stop-color="{{ cover.light }}" stop-opacity="0.75" />
+    <stop offset="1" stop-color="{{ cover.light }}" stop-opacity="0" />
+  </radialGradient>
+  <radialGradient id="end-deep" cx="0.5" cy="0.5" r="0.5">
+    <stop offset="0" stop-color="{{ cover.deep }}" stop-opacity="0.8" />
+    <stop offset="1" stop-color="{{ cover.deep }}" stop-opacity="0" />
+  </radialGradient>
+</defs>
+<rect width="1920" height="1080" fill="{{ cover.paper }}" />
+<circle cx="{{ ease_in_out(t, 0, seconds, 120, 300) }}" cy="-60" r="780" fill="url(#end-light)" />
+<circle cx="{{ ease_in_out(t, 0, seconds, 1900, 1740) }}" cy="240" r="860" fill="url(#end-deep)" />
+{% set came = scene.previous == 'flow' %}
+{% set g = ease_in_out(t, 0, 1.5, 1, 0) if came else 0 %}
+{% if clip %}
+{% set full = fit(clip) %}
+{% set w = 1440 %}
+{% set peek = {"x": (1920 - w) / 2, "y": 860 + ease(t, 1.5, seconds, 0, 40), "width": w, "height": w * clip.height / clip.width} %}
+{% set view = mix(peek, full, g) %}
+<g opacity="{{ 1 if came else ease(t, 0, 0.4, 0, 1) }}">
+  <clipPath id="end-screen"><rect x="{{ view.x|round }}" y="{{ view.y|round }}" width="{{ view.width|round }}" height="{{ view.height|round }}" rx="{{ 24 * (1 - g) }}" /></clipPath>
+  <rect x="{{ view.x - 2 }}" y="{{ view.y - 2 }}" width="{{ view.width + 4 }}" height="{{ view.height + 4 }}" rx="{{ 26 * (1 - g) }}" fill="{{ cover.frame }}" opacity="{{ 1 - g }}" />
+  <image href="clip" x="{{ view.x|round }}" y="{{ view.y|round }}" width="{{ view.width|round }}" height="{{ view.height|round }}" clip-path="url(#end-screen)" />
+</g>
+{% endif %}
+{% set styles = [theme.title, theme.end_line, theme.subtitle] %}
+{% set start = 0.8 if came else 0.1 %}
+<g transform="translate(0 {{ ease(t, start, seconds, 0, -24) }})">
+  {% set top = 300 if clip else 440 %}
+  {% for line in end %}
+  {% set style = styles[[loop.index0, 2]|min] %}
+  {% set y = top + [loop.index0, 1]|min * 130 + [loop.index0 - 1, 0]|max * 76 %}
+  {% set at = start + loop.index0 * 0.12 %}
+  <g opacity="{{ ease(t, at, at + 0.35, 0, 1) }}" transform="translate(0 {{ spring(t, at, 36, 0) }})">
+    <text x="960" y="{{ y }}" text-anchor="middle" font-family="{{ style.font }}" font-size="{{ style.size }}" font-weight="{{ style.weight }}" letter-spacing="{{ -2 if loop.first else 0 }}" fill="{{ cover.ink if loop.index0 < 2 else cover.muted }}">{{ wrap(line, 1600, style, 1)[0] }}</text>
+  </g>
+  {% endfor %}
+</g>
+</g>

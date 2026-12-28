@@ -467,7 +467,7 @@ class Action {
       this.executedSteps = executedSteps;
       this.restorePageTimeout();
       detachResponses();
-      tag('data').log('action', { steps: executedSteps, logs: (settled?.browserLogs || []).map(toBrowserLog), requests: settled?.networkRequests || [] });
+      tag('data').log('action', { url: settled?.url, steps: executedSteps, logs: (settled?.browserLogs || []).map(toBrowserLog), requests: settled?.networkRequests || [] });
       if (groupId) await this.recorder!.endAction();
       detachSteps();
       if (stepSpan) {

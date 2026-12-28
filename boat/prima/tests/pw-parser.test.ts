@@ -22,7 +22,14 @@ describe('isFunctionExpression', () => {
 describe('toCodeceptWrapper', () => {
   test('calls the function from an async wrapper the native helper API accepts', () => {
     const code = toCodeceptWrapper("({ page }) => page.click('text=Login')");
-    expect(code).toBe("return I.usePlaywrightTo('pw', async (playwright) => (({ page }) => page.click('text=Login'))(playwright))");
+    expect(code).toStartWith("return I.usePlaywrightTo('pw', async (playwright) =>");
+    expect(code).toContain("(({ page }) => page.click('text=Login'))(Object.assign(Object.create(playwright), { caption }))");
+  });
+
+  test('gives the function a caption that is drawn as a dark plate', () => {
+    const code = toCodeceptWrapper('({ caption }) => caption("Open the cart")');
+    expect(code).toContain('const caption = async (text)');
+    expect(code).toContain('rgba(27,28,32,0.88)');
   });
 
   test('returns the expression result so the caller can read it', () => {

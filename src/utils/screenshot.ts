@@ -11,7 +11,7 @@ export async function installResizeGuard(context: any): Promise<void> {
 
 export async function fullPageScreenshot(page: any, path: string): Promise<void> {
   if (Screencast.isRecording(page)) {
-    await page.screenshot({ path });
+    await Screencast.screenshot(page, path);
     return;
   }
 
