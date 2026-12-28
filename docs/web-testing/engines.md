@@ -21,7 +21,7 @@ export default {
     moli: {
       // endpoint: 'http://127.0.0.1:9222', // attach to a running server; omit to start one
       // binary: 'moli', // or the MOLI_PATH environment variable
-      // args: ['--lazy'],
+      // args: ['--realtime'],
     },
   },
   // ...
@@ -36,12 +36,12 @@ Download the Moli binary for Linux, macOS or Windows from the [Moli releases](ht
 
 ## Start or attach
 
-Without an endpoint, Explorbot starts `moli serve --lazy --host 127.0.0.1 --port <free port>` for the run, streams its stderr into the debug log, and stops it when the session ends. A browser restart reconnects to the same server; if the server died, a new one is started.
+Without an endpoint, Explorbot starts `moli serve --realtime --host 127.0.0.1 --port <free port>` for the run, streams its stderr into the debug log, and stops it when the session ends. A browser restart reconnects to the same server; if the server died, a new one is started.
 
 With `--engine-endpoint <url>` (or the engine's `endpoint`), Explorbot attaches to a server you started yourself and leaves it running:
 
 ```bash
-moli serve --lazy --host 127.0.0.1 --port 9222 &
+moli serve --realtime --host 127.0.0.1 --port 9222 &
 npx explorbot explore /login --engine moli --engine-endpoint http://127.0.0.1:9222
 ```
 
@@ -49,7 +49,7 @@ Nothing answers at that endpoint: the run stops with an error rather than silent
 
 ## Capabilities
 
-Probed on Moli 1.1.32 with `--lazy` (the `bunx bunosh engine:probe` checklist below):
+Probed on Moli 1.1.35 with `--realtime` (the `bunx bunosh engine:probe` checklist below):
 
 | Capability | Playwright (Chromium) | Moli |
 |---|---|---|
@@ -74,12 +74,12 @@ An engine without a capability degrades instead of failing: no screenshots or co
 bunx bunosh engine:probe --engine playwright
 bunx bunosh engine:probe --engine moli
 bunx bunosh engine:probe --engine moli --endpoint http://127.0.0.1:9222
-bunx bunosh engine:probe --engine moli --args "--lazy --resource --image --font"
+bunx bunosh engine:probe --engine moli --args "--realtime --resource --image --font"
 ```
 
 ## What to expect
 
-Same commands, plans, reports and tools as on Chromium. On one site with the same models (saucedemo.com, three tests), Moli finished the tests in 1m 6s against 1m 39s on Chromium and spent 28% fewer tokens; the browser itself starts in about 220 ms instead of 650 ms.
+Same commands, plans, reports and tools as on Chromium. On one site with the same models (saucedemo.com, three tests, Moli on `--lazy`), Moli finished the tests in 1m 6s against 1m 39s on Chromium and spent 28% fewer tokens; the browser itself starts in about 220 ms instead of 650 ms.
 
 ## Lightpanda
 

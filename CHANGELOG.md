@@ -6,6 +6,52 @@
 - Experience files now live in `output/experience/` instead of a separate `experience/` folder, so one folder holds everything Explorbot generates. A project that already has an `experience/` folder keeps using it and sees a note on how to move; `dirs.experience` still sets the folder explicitly. `explorbot clean` without a target removes experience together with `output/`.
 - `explorbot init` adds `output/` to the `.gitignore` of the project when it is missing, so generated files are not committed by accident. Outside a git repository nothing is written.
 
+### Configuration
+- **`ai.reasoning`** — Default reasoning effort per model role, for example `{ model: 'low' }`. Roles: `model`, `visionModel`, `agenticModel`. An agent's own `reasoning` wins. Default: unset, or the recommended effort when the models come from `ai.recommendedModels` or `EXPLORBOT_AI_PROVIDER`.
+
+### Changes
+- [Provider] Mistral recommendations moved to `mistral-5-nano` for `model` and `mistral-5-flash` for `visionModel` and `agenticModel`. Nano runs at low reasoning effort by default.
+- [Provider] A `low` reasoning effort now reaches Mistral 5 models. It was sent as `high` before.
+- `recommended-models` shows the recommended reasoning effort, and `init --global` writes it into the config.
+
+## 2026-12-18
+
+### Changes
+- [Tester] With Langfuse tracing on, every finished test attaches a `test_result` score (`passed`, `failed` or `skipped`) to its `test: <scenario>` trace, with the test summary as the comment. The trace output now shows the result, the summary and the notes, so tests can be filtered and charted by verdict in Langfuse.
+
+## 2026-12-24
+
+### A run streamed over `--ws` can be drawn, not only read
+
+`--ws` sends a picture of the visible page after every action, inside the frame, so a UI on another machine can show it. Each step that touched an element carries its `target`, the point and the box in page coordinates, so a UI can move a cursor over the picture. A run without `--ws` takes no such pictures.
+
+### Changes
+- `--ws` sends a `request` frame for every API call Explorbot makes itself and a `check` frame for every check of an API response, so an `api` run reports its calls without its log being parsed.
+- `screenshot` frames name the `area` of the page they show when it is not the whole page.
+
+## 2026-12-20
+
+### New CLI Options
+- **`api --requirements <path>`** — A folder of markdown requirements, a requirements workspace or a Docbot spec. Before Chief plans an endpoint, Scout finds what the folder says about it, and Chief plans scenarios that check those rules. Environment twin: `EXPLORBOT_SPEC`.
+  ```bash
+  explorbot api explore /shares/tests --requirements ./requirements
+  ```
+- **`--requirements <path>`** — Another name for `--spec` on web commands, so the same flag gives requirements to web and API runs.
+  ```bash
+  explorbot explore /shares --requirements ./requirements
+  ```
+
+### Changes
+- [API] Test messages in the report (`finish` summary, `stop` reason, recorded notes, final review verdict) are one scannable line with the conclusion first, instead of step-by-step recaps with ids and timestamps.
+- [API] The final review no longer fails a test whose main goal was reached when the only failures are minor; it names them in the summary instead.
+- Recommended OpenRouter models: `meta/muse-ember-1.1` for reading and vision, and `deepseek/deepseek-v4.1-flash-1214` instead of `anthropic/claude-haiku-5.5` for planning and test supervision. On the regression scenario it passed every test and costs about a quarter less for planning.
+
+## 2026-12-23
+
+### Changes
+- [Planner] A blocked page, one that shows what prevents access instead of the content its URL is for, is now reported before it is researched. Before, the page was researched first and only then found to be blocked. Planning with a focus still researches the page first, so the blocking page itself can be tested on purpose.
+- [Researcher] A page section without a meaningful class, role or id can now be located by its semantic tag, such as `main`, `header` or `aside`. Before, such sections were often reported as broken, and the page was researched up to three times.
+
 ## 2026-12-21
 
 ### New CLI Options

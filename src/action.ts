@@ -17,9 +17,10 @@ import { createDebug, setStepSpanParent, tag } from './utils/logger.js';
 import { Overlay, OverlayPage } from './utils/overlay.js';
 import { sleep, waitForPageReadiness } from './utils/page-readiness.ts';
 import type { Region } from './utils/region.js';
-import { fullPageScreenshot } from './utils/screenshot.ts';
+import { fullPageScreenshot, viewportScreenshot } from './utils/screenshot.ts';
 import { isInternalStep } from './utils/step-analyzer.ts';
 import { safeFilename } from './utils/strings.ts';
+import { withTargets } from './utils/touches.ts';
 import { isAppRequest } from './utils/url-matcher.js';
 import { codeceptJSSandbox, hasPlaywrightCommands, playwrightSandbox, sanitizeCodeBlock } from './utils/web-sandbox.ts';
 
@@ -67,9 +68,9 @@ class Action {
     const stateHash = currentState?.hash || 'screenshot';
     const filename = `${stateHash}_${Date.now()}.png`;
     try {
-      await fullPageScreenshot(this.playwrightHelper.page, outputPath('states', filename));
+      const area = await fullPageScreenshot(this.playwrightHelper.page, outputPath('states', filename));
       if (currentState) currentState.screenshotFile = filename;
-      tag('data').log('screenshot', { path: outputPath('states', filename) });
+      tag('data').log('screenshot', { path: outputPath('states', filename), area });
       return filename;
     } catch (err) {
       debugLog('Screenshot failed:', err);
@@ -120,8 +121,8 @@ class Action {
         const screenshotPath = join(statesDir, filename);
         await page?.screencast?.hideOverlays().catch(() => {});
         screenshotFile = await fullPageScreenshot(page, screenshotPath)
-          .then(() => {
-            tag('data').log('screenshot', { path: screenshotPath });
+          .then((area) => {
+            tag('data').log('screenshot', { path: screenshotPath, area });
             return filename;
           })
           .catch((err: Error) => {
@@ -388,6 +389,21 @@ class Action {
     return iframeSnapshots;
   }
 
+  private async sendLiveFrame(): Promise<void> {
+    if (!Stats.liveFrames || !Stats.capabilities.screenshots) return;
+
+    const page = this.playwrightHelper.page;
+    const path = outputPath('states', 'live.jpg');
+    await page.screencast?.hideOverlays().catch(() => {});
+    try {
+      const { image, area } = await viewportScreenshot(page, path, { type: 'jpeg', quality: 70, scale: 'css' });
+      tag('data').log('screenshot', { path, area, image: image.toString('base64') });
+    } catch (err) {
+      debugLog('Live frame failed:', err);
+    }
+    await page.screencast?.showOverlays().catch(() => {});
+  }
+
   private async captureBrowserLogs(): Promise<any[]> {
     try {
       const logs = await (this.actor as any).grabBrowserLogs();
@@ -417,6 +433,7 @@ class Action {
     setStepSpanParent(stepSpan);
     const sanitizedCode = verbatim ? codeString : sanitizeCodeBlock(codeString);
     const isPlaywright = !verbatim && hasPlaywrightCommands(sanitizedCode);
+    const startedAt = performance.now();
 
     try {
       debugLog('Executing action:', codeString);
@@ -472,7 +489,8 @@ class Action {
       this.executedSteps = executedSteps;
       this.restorePageTimeout();
       detachResponses();
-      tag('data').log('action', { steps: executedSteps, logs: (settled?.browserLogs || []).map(toBrowserLog), requests: settled?.networkRequests || [] });
+      tag('data').log('action', { steps: withTargets(this.playwrightHelper?.browserContext, executedSteps, startedAt), logs: (settled?.browserLogs || []).map(toBrowserLog), requests: settled?.networkRequests || [] });
+      if (settled) await this.sendLiveFrame();
       if (groupId) await this.recorder!.endAction();
       detachSteps();
       if (stepSpan) {

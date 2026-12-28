@@ -59,7 +59,7 @@ No `init`, no config file, no project directory, no model IDs to look up. These 
 | `EXPLORBOT_KNOWLEDGE` | no | Inline knowledge text, applied to every page |
 | `EXPLORBOT_KNOWLEDGE_FILE` | no | Path to a knowledge markdown file |
 | `EXPLORBOT_AUTH` | no | Auth details in free form (credentials, a token), kept in memory for the run and never written to disk; same as --auth |
-| `EXPLORBOT_SPEC` | no | Docbot application spec directory or index.md, used as page knowledge |
+| `EXPLORBOT_SPEC` | no | Docbot application spec directory or index.md, used as page knowledge. For the API boat, a folder of requirements read when planning; same as --requirements |
 | `EXPLORBOT_API_SPEC` | no | OpenAPI spec path for the API boat. Optional: without a spec the endpoint is learned from its responses |
 | `EXPLORBOT_API_HEADERS` | no | Headers sent with every API request, one "Name: value" per line |
 | `EXPLORBOT_FOCUS` | no | The one thing to test, in free text; only scenarios about it are planned. Same as --focus of the API boat |

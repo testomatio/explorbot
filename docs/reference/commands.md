@@ -71,6 +71,7 @@ Every CLI command that drives a browser accepts these options (`start`, `explore
 | `-s, --show` | Show browser window |
 | `--headless` | Run browser in headless mode |
 | `--incognito` | Run without recording experiences |
+| `--requirements <path>`, `--spec <path>` | Requirements to plan from: a folder of markdown, or a [Docbot application spec](../workflow/application-spec.md) directory or its `index.md` (repeatable). Two names for one option, same as `EXPLORBOT_SPEC`. Not in `docs collect` |
 | `--session [file]` | Save/restore browser session (cookies, localStorage) from file |
 | `--engine <name>` | Browser engine to drive: `playwright` (default), `moli` or `lightpanda` |
 | `--engine-endpoint <url>` | Attach to a running browser engine over CDP instead of starting one |
@@ -165,7 +166,7 @@ EXPLORBOT_AI_PROVIDER=openrouter \
 | `EXPLORBOT_KNOWLEDGE` | Inline knowledge text, applied to every page |
 | `EXPLORBOT_KNOWLEDGE_FILE` | Path to a knowledge markdown file |
 | `EXPLORBOT_AUTH` | Auth details in free form (credentials, a token), kept in memory for the run and never written to disk; same as --auth |
-| `EXPLORBOT_SPEC` | Docbot application spec directory or index.md, used as page knowledge |
+| `EXPLORBOT_SPEC` | Docbot application spec directory or index.md, used as page knowledge. For the API boat, a folder of requirements read when planning; same as --requirements |
 | `EXPLORBOT_API_SPEC` | OpenAPI spec path for the API boat. Optional: without a spec the endpoint is learned from its responses |
 | `EXPLORBOT_API_HEADERS` | Headers sent with every API request, one "Name: value" per line |
 | `EXPLORBOT_FOCUS` | The one thing to test, in free text; only scenarios about it are planned. Same as --focus of the API boat |

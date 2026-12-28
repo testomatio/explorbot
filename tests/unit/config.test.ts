@@ -313,6 +313,39 @@ describe('ConfigParser environment mode', () => {
     expect(ai.agenticModel).toBeUndefined();
   });
 
+  describe('recommended reasoning effort', () => {
+    const originalRecommended = (ConfigParser as any).recommended;
+
+    beforeEach(() => {
+      (ConfigParser as any).recommended = { mistral: { model: 'mistral-5-nano', agenticModel: 'mistral-5-flash', reasoning: { model: 'low' } } };
+    });
+
+    afterEach(() => {
+      (ConfigParser as any).recommended = originalRecommended;
+    });
+
+    it.each([
+      ['fills it with ai.recommendedModels', { model: null, recommendedModels: 'mistral' }, { model: 'low' }],
+      ['fills it for a role set to a bare provider name', { model: 'mistral' }, { model: 'low' }],
+      ['skips a role with an explicit model', { model: 'mistral/mistral-5-flash', recommendedModels: 'mistral' }, undefined],
+      ['keeps the effort set in ai.reasoning', { model: null, recommendedModels: 'mistral', reasoning: { model: 'high', agenticModel: 'low' } }, { model: 'high', agenticModel: 'low' }],
+    ])('%s', async (_name, ai: any, expected) => {
+      await resolveConfigModels(ai);
+      expect(ai.reasoning).toEqual(expected as any);
+    });
+
+    it('fills it from the environment unless the model is pinned', async () => {
+      process.env.EXPLORBOT_AI_PROVIDER = 'mistral';
+      process.env.EXPLORBOT_URL = 'https://example.com';
+      process.env.EXPLORBOT_OUTPUT = scratchDir;
+      expect((await parser.loadConfig()).ai.reasoning).toEqual({ model: 'low' });
+
+      process.env.EXPLORBOT_AI_MODEL = 'mistral-5-flash';
+      ConfigParser.resetForTesting();
+      expect((await ConfigParser.getInstance().loadConfig()).ai.reasoning).toBeUndefined();
+    });
+  });
+
   it('rejects ai.recommendedModels for a provider without recommendations', async () => {
     const originalLoadConfigModule = (parser as any).loadConfigModule;
     (parser as any).findConfigFile = () => '/virtual/explorbot.config.ts';
