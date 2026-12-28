@@ -22,6 +22,7 @@ beforeAll(() => {
       const { pathname } = new URL(request.url);
       requested.push(pathname);
       if (pathname.endsWith('linux-x64')) return new Response(CONTENT);
+      if (pathname.endsWith('linux-arm64')) return new Promise<Response>(() => {});
       return new Response('', { status: 404 });
     },
   });
@@ -63,6 +64,13 @@ describe('VideoRenderer', () => {
     await expect(renderer.ensure()).rejects.toThrow('answered 404');
   });
 
+  test('gives up on a download that does not arrive in time and keeps nothing', async () => {
+    const renderer = new VideoRenderer({ binDir, releases, checksums: { 'linux-arm64': 'any' }, platform: 'linux-arm64', downloadTimeout: 200 });
+
+    await expect(renderer.ensure()).rejects.toThrow('within 0.2 s');
+    expect(readdirSync(binDir)).toEqual([]);
+  });
+
   test('a platform without a build is told that the plain video still works', async () => {
     const renderer = new VideoRenderer({ binDir, releases, checksums, platform: 'win32-x64' });
 
@@ -85,7 +93,7 @@ describe('VideoRenderer', () => {
   test('a failed render reports what the renderer said and leaves no file behind', () => {
     const output = path.join(binDir, 'out.webm');
 
-    expect(() => new VideoRenderer().render('/bin/ls', binDir, output)).toThrow('The video renderer failed');
+    expect(() => new VideoRenderer().render(process.execPath, binDir, output)).toThrow('The video renderer failed');
     expect(() => new VideoRenderer().render(path.join(binDir, 'missing'), binDir, output)).toThrow('could not start');
     expect(existsSync(output)).toBe(false);
   });

@@ -914,6 +914,8 @@ export class Prima {
   }
 
   private async styledVideo(purpose: string, edits: VideoEdits, clips: VideoClip[], uncut: string[]): Promise<string> {
+    const renderer = new VideoRenderer();
+    const binary = await renderer.ensure();
     const guide = VideoProject.styleGuide(edits.style!);
     const checks = this.recordedChecks(purpose, edits.evidence);
     VideoEditor.requireFfmpeg();
@@ -923,8 +925,6 @@ export class Prima {
     const summary = this.videoSummary(purpose, output, used, still, uncut);
     if (!used.length) return summary;
 
-    const renderer = new VideoRenderer();
-    const binary = await renderer.ensure();
     const project = new VideoProject(purposeFile(purpose, '-video'));
     const storyboard = project.write({ title: edits.title || purpose, subtitle: edits.subtitle || '', end: edits.end || [] }, used, checks, guide);
     renderer.render(binary, project.dir, output);
@@ -994,9 +994,9 @@ export class Prima {
     for (const value of values) {
       const separator = value.indexOf('=');
       if (separator < 0) throw new Error(`"${value}" must be <number>=<text>, e.g. 0002="Add to cart" or 0002.3="Add to cart"`);
-      const [number, place = '0'] = value.slice(0, separator).split('.');
-      const command = commandPosition(number);
-      const step = Number.parseInt(place, 10);
+      const place = VideoEffects.place(`--caption ${value}`, value.slice(0, separator), false);
+      const command = commandPosition(place.command);
+      const step = place.steps?.[0] || 0;
       const text = value.slice(separator + 1);
       const texts = byCommand.get(command) || new Map<number, string>();
       byCommand.set(command, texts.set(step, text));

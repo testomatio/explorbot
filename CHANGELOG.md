@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-28
+
+### Changes
+- Prima: `--caption` with a place that is not a command and a step, such as `0002.x`, is refused with the shape it should have, as `--zoom` and `--hold` are, instead of being dropped without a word.
+- Prima: `prima video --style` checks for its renderer before anything else and stops with what to do when this machine has none; the `prima` skill tells the agent to make the plain video then. A renderer download gives up after 5 minutes and a render after 30, and an unfinished download leaves no file behind.
+- Prima: while a video is recorded, only the recorded page shows the pointer and glides to what it acts on; once recording ends, Playwright works exactly as without Prima.
+
 ## 2026-12-24
 
 ### New CLI Options

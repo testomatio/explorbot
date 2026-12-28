@@ -1069,6 +1069,13 @@ export function cloudflareSettings(): CloudflareSettings {
   return { accountId, apiToken: process.env.CLOUDFLARE_API_TOKEN || '', gateway: process.env.CLOUDFLARE_GATEWAY_ID || 'default' };
 }
 
+export function videoRendererPath(): string | undefined {
+  const own = process.env.EXPLORBOT_VIDEO_RENDERER;
+  if (!own) return undefined;
+  if (!existsSync(own)) throw new Error(`${boatEnvName('EXPLORBOT_VIDEO_RENDERER')} names a file that does not exist: ${own}`);
+  return own;
+}
+
 function screencastFromEnv(): boolean | ScreencastConfig | undefined {
   const raw = process.env.EXPLORBOT_SCREENCAST?.trim();
   if (!raw) return undefined;

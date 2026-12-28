@@ -167,6 +167,18 @@ describe('prima purpose log', () => {
     expect(plain.segments).toEqual([{ start: 0, end: Number.POSITIVE_INFINITY }]);
   });
 
+  test('a caption whose place is not a command and a step is refused', async () => {
+    const prima = new Prima({ purpose: 'checkout flow' });
+    spyOn(prima as any, 'loadRecordedConfig').mockResolvedValue({});
+    const video = path.join(mkdtempSync(path.join(tmpdir(), 'prima-recording-')), 'video.webm');
+    writeFileSync(video, '');
+    prima.record(envelope({ artifacts: { aria: '', html: '', video } }), 100);
+
+    await expect(prima.video({ caption: ['0001.x=Pay'] })).rejects.toThrow('--caption 0001.x=Pay: after the command comes a step number');
+    await expect(prima.video({ caption: ['0001.2-3=Pay'] })).rejects.toThrow('after the command comes a step number');
+    await expect(prima.video({ caption: ['0001x=Pay'] })).rejects.toThrow('must be a command number');
+  });
+
   test('a styled video shows the latest result of each check, failed ones included', async () => {
     const prima = new Prima({ purpose: 'checkout flow' });
     spyOn(prima as any, 'loadRecordedConfig').mockResolvedValue({});

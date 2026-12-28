@@ -8,7 +8,7 @@ const HOVER_DWELL_MS = 200;
 
 export class ScreencastPointer {
   private static pages = new Map<object, ScreencastPointer>();
-  private static patched = new WeakSet<object>();
+  private static originals = new Map<object, Record<string, unknown>>();
 
   private page: any;
   private marks: PointerMark[];
@@ -33,6 +33,7 @@ export class ScreencastPointer {
   async detach(): Promise<void> {
     ScreencastPointer.pages.delete(this.page);
     Object.assign(this.page.mouse, this.mouse);
+    if (!ScreencastPointer.pages.size) ScreencastPointer.unpatch();
     await this.page.evaluate(drawPointer, { op: 'remove' }).catch(() => {});
   }
 
@@ -95,34 +96,39 @@ export class ScreencastPointer {
     ScreencastPointer.wrap(frame, function (this: any, selector: string) {
       return { pointer: ScreencastPointer.pages.get(this.page()), target: this.locator(selector).first() };
     });
-    if (!ScreencastPointer.patched.has(element)) {
-      const scroll = element.scrollIntoViewIfNeeded;
-      element.scrollIntoViewIfNeeded = async function (this: any, ...args: any[]) {
-        if (ScreencastPointer.pages.size) await this.evaluate(glideIntoView, GLIDE_LIMIT_MS).catch(() => {});
-        return scroll.apply(this, args);
-      };
-    }
     ScreencastPointer.wrap(element, async function (this: any) {
-      if (!ScreencastPointer.pages.size) return { pointer: undefined, target: this };
       const owner = await this.ownerFrame().catch(() => null);
       return { pointer: ScreencastPointer.pages.get(owner?.page()), target: this };
     });
   }
 
   private static wrap(proto: any, resolve: (this: any, ...args: any[]) => Lead | Promise<Lead>): void {
-    if (ScreencastPointer.patched.has(proto)) return;
-    ScreencastPointer.patched.add(proto);
+    if (ScreencastPointer.originals.has(proto)) return;
+    const originals: Record<string, unknown> = {};
+    ScreencastPointer.originals.set(proto, originals);
     for (const name of ACTIONS) {
       const original = proto[name];
       if (typeof original !== 'function') continue;
+      originals[name] = original;
       proto[name] = async function (this: any, ...args: any[]) {
-        if (ScreencastPointer.pages.size) {
-          const { pointer, target } = await resolve.apply(this, args);
-          await pointer?.lead(target, name);
-        }
+        const { pointer, target } = await resolve.apply(this, args);
+        await pointer?.lead(target, name);
         return original.apply(this, args);
       };
     }
+    const scroll = proto.scrollIntoViewIfNeeded;
+    if (typeof scroll !== 'function') return;
+    originals.scrollIntoViewIfNeeded = scroll;
+    proto.scrollIntoViewIfNeeded = async function (this: any, ...args: any[]) {
+      const { pointer } = await resolve.apply(this, args);
+      if (pointer) await this.evaluate(glideIntoView, GLIDE_LIMIT_MS).catch(() => {});
+      return scroll.apply(this, args);
+    };
+  }
+
+  private static unpatch(): void {
+    for (const [proto, originals] of ScreencastPointer.originals) Object.assign(proto, originals);
+    ScreencastPointer.originals.clear();
   }
 }
 

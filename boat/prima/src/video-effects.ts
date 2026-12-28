@@ -57,6 +57,30 @@ export class VideoEffects {
     for (const effect of transitions.filter((candidate) => candidate.boundary)) this.entering(effect, clips).transition = effect.transition;
   }
 
+  static place(label: string, text: string, ranged: boolean): Place {
+    const [command, steps, ...rest] = text.split('.');
+    const shape = new Error(`${label}: "${text}" must be a command number, e.g. 3 or 0003, with an optional step: 3.2`);
+    if (rest.length) throw shape;
+    let position = 0;
+    try {
+      position = commandPosition(command);
+    } catch {
+      throw shape;
+    }
+    const place: Place = { command: commandNumber(position) };
+    if (steps === undefined) return place;
+
+    const bounds = steps.split('-');
+    const [first, last = first] = bounds.map((bound) => Number(bound));
+    if (bounds.length > 2 || (!ranged && bounds.length > 1) || !Number.isInteger(first) || !Number.isInteger(last) || first < 1 || last < first) {
+      let shape = 'a step number, e.g. 3.2';
+      if (ranged) shape = 'a step or a range of steps, e.g. 3.2 or 3.2-4';
+      throw new Error(`${label}: after the command comes ${shape}`);
+    }
+    place.steps = [first, last];
+    return place;
+  }
+
   private applyToSteps(effect: Effect, clip: VideoClip): void {
     const { steps } = effect.place!;
     const segments = this.segmentsOf(clip).filter((segment) => !steps || ((segment.step || 0) >= steps[0] && (segment.step || 0) <= steps[1]));
@@ -144,11 +168,11 @@ export class VideoEffects {
       if (!where) return effect;
       const ends = where.split('>');
       if (ends.length !== 2) throw new Error(`${effect.text}: a transition goes between two places, e.g. 1>3 or 3.2>3.5`);
-      effect.boundary = [this.place(effect, ends[0], false), this.place(effect, ends[1], false)];
+      effect.boundary = [VideoEffects.place(effect.text, ends[0], false), VideoEffects.place(effect.text, ends[1], false)];
       return effect;
     }
 
-    effect.place = this.place(effect, where, true);
+    effect.place = VideoEffects.place(effect.text, where, true);
     if (flag === '--focus') {
       if (value) throw new Error(`${effect.text}: --focus takes no value, e.g. --focus 3.2`);
       return effect;
@@ -163,30 +187,6 @@ export class VideoEffects {
     if (!value) throw new Error(`${effect.text}: give a value, e.g. ${flag} 3=2 or ${flag} 3.2=0.5`);
     effect.amount = this.number(effect, value, 0, Number.POSITIVE_INFINITY);
     return effect;
-  }
-
-  private place(effect: Effect, text: string, ranged: boolean): Place {
-    const [command, steps, ...rest] = text.split('.');
-    const shape = new Error(`${effect.text}: "${text}" must be a command number, e.g. 3 or 0003, with an optional step: 3.2`);
-    if (rest.length) throw shape;
-    let position = 0;
-    try {
-      position = commandPosition(command);
-    } catch {
-      throw shape;
-    }
-    const place: Place = { command: commandNumber(position) };
-    if (steps === undefined) return place;
-
-    const bounds = steps.split('-');
-    const [first, last = first] = bounds.map((bound) => Number(bound));
-    if (bounds.length > 2 || (!ranged && bounds.length > 1) || !Number.isInteger(first) || !Number.isInteger(last) || first < 1 || last < first) {
-      let shape = 'a step number, e.g. 3.2';
-      if (ranged) shape = 'a step or a range of steps, e.g. 3.2 or 3.2-4';
-      throw new Error(`${effect.text}: after the command comes ${shape}`);
-    }
-    place.steps = [first, last];
-    return place;
   }
 
   private area(effect: Effect, text: string): Area {

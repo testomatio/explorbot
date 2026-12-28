@@ -217,6 +217,7 @@ Layout, position, colour, overlap, whether something is cut off — an accessibi
 ## Presentation video
 
 - For a video that will be shown to other people add `--style presentation` to `video`: a title, the recording over the whole frame with a caption for each step at the bottom, and the results of every `check` of the purpose, as a 1920x1080 WebM at 30 frames a second
+- When `video --style` answers that there is no renderer for this machine, make the video without `--style` and tell the user why it is a plain montage
 - Record the flow with one `do --video`, run `check` with an `--expected` for each thing worth proving, then run `video --style presentation` with `--title` and a `--caption` for each step. Write `--expected`, title and captions in the language of the viewers: they are shown as written
 - Start the browser with `prima-cli browser start <url> --scale 1.5` and run `playwright-cli resize 1920 1080` before the `do`: the page is laid out at the size of the video and recorded with 1.5 times its pixels, so the video stays sharp, also where `--zoom` moves the camera in up to 1.5 times. `browser start` prints the size recordings come out at; a browser open without that scale has to be stopped first
 - `--subtitle` puts one short line under the title on the cover; each `--end` adds a line to an end card, such as the product, what the video showed and an address. The cover opens into the first screen of the recording and the end card closes over its last one
