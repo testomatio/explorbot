@@ -7,7 +7,7 @@ import type { ModelMessage } from 'ai';
 import dedent from 'dedent';
 import { z } from 'zod';
 import { clearActivity, setActivity } from '../activity.ts';
-import { type AIConfig, PROVIDERS, configuredModels, modelName as getModelName, modelProvider } from '../config.js';
+import { type AIConfig, MODEL_ROLES, PROVIDERS, configuredModels, modelName as getModelName, modelProvider } from '../config.js';
 import { executionController } from '../execution-controller.ts';
 import { Observability } from '../observability.ts';
 import { Stats } from '../stats.ts';
@@ -128,6 +128,19 @@ export class Provider {
     await flushTelemetry();
   }
 
+  async score(name: string, value: string, comment?: string): Promise<void> {
+    const traceId = Observability.getSpan()?.spanContext().traceId;
+    if (!this.telemetryEnabled || !traceId) return;
+    const { publicKey, secretKey, baseUrl } = this.config.langfuse!;
+    const response = await fetch(`${baseUrl || 'https://cloud.langfuse.com'}/api/public/scores`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Basic ${btoa(`${publicKey}:${secretKey}`)}` },
+      body: JSON.stringify({ traceId, name, value, comment, dataType: 'CATEGORICAL' }),
+      signal: AbortSignal.timeout(5000),
+    }).catch((error) => debugLog(`Score ${name} was not sent: ${error}`));
+    if (response && !response.ok) debugLog(`Score ${name} was rejected: ${response.status}`);
+  }
+
   getModelForAgent(agentName?: string): any {
     if (!agentName) {
       return this.config.model;
@@ -240,7 +253,8 @@ export class Provider {
 
   private finalizeConfig(config: Record<string, any>, options: any, telemetry: any): void {
     if (telemetry) config.telemetry = telemetry;
-    const reasoning = this.getReasoningForAgent(options.agentName);
+    const role = MODEL_ROLES.find((name) => this.config[name] === config.model);
+    const reasoning = this.getReasoningForAgent(options.agentName) || this.config.reasoning?.[role!];
     if (reasoning) config.reasoning ??= reasoning;
   }
 
@@ -742,6 +756,7 @@ export class Provider {
       model: this.config.visionModel,
       abortSignal: executionController.getAbortSignal(),
     };
+    if (this.config.reasoning?.visionModel) config.reasoning ??= this.config.reasoning.visionModel;
     if (telemetry) config.telemetry = telemetry;
 
     try {

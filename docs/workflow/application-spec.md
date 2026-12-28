@@ -16,7 +16,7 @@ export default {
 };
 ```
 
-Paths are resolved from the project directory. Use `--spec <path>` on a web command to override the configured bundle for one run. Both the bundle directory and its `index.md` path are accepted.
+Paths are resolved from the project directory. Use `--spec <path>`, or its alias `--requirements <path>`, on a web command to override the configured bundle for one run. Both the bundle directory and its `index.md` path are accepted.
 
 ## Bundle structure
 

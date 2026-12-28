@@ -324,7 +324,7 @@ engine: {
   moli: {
     // endpoint: 'http://127.0.0.1:9222', // attach to a running server; omit to start one
     // binary: 'moli',                    // or the MOLI_PATH / LIGHTPANDA_PATH environment variable
-    // args: ['--lazy'],                  // arguments of "moli serve" or "lightpanda serve"
+    // args: ['--realtime'],              // arguments of "moli serve" or "lightpanda serve"
   },
 },
 ```
@@ -573,7 +573,7 @@ export default {
     // moli: {
     //   endpoint: 'http://127.0.0.1:9222', // attach to a running engine server instead of starting one
     //   binary: 'moli',                    // engine binary, or the MOLI_PATH environment variable
-    //   args: ['--lazy'],                  // engine server arguments
+    //   args: ['--realtime'],              // engine server arguments
     // },
   },
 
@@ -584,6 +584,7 @@ export default {
     visionModel: groq('meta-llama/llama-4-scout-17b-16e-instruct'),  // Model for screenshot analysis; setting it enables vision features
     decisionModel: { provider: 'openrouter', model: 'typesafe/jev-1.13' }, // Optional; see providers docs
     toolChoice: 'auto',            // Optional; forces this tool-choice mode for every agent. recommendedModels sets it when the provider needs it
+    reasoning: { model: 'low' },   // Optional; default reasoning effort per role (model, visionModel, agenticModel). recommendedModels sets it when a model needs it; an agent's own reasoning wins
     config: {},                    // Additional provider config
     langfuse: {                    // Observability settings
       enabled: true,

@@ -78,6 +78,7 @@
       "pages": [
         { "title": "Contributing", "file": "contributing/contributing.md", "description": "How to contribute" },
         { "title": "Observability", "file": "contributing/observability.md", "description": "Trace and debug AI calls" },
+        { "title": "Evals", "file": "contributing/evals.md", "description": "Measure agent quality with Langfuse scores" },
         { "title": "Testing", "file": "contributing/testing.md", "description": "Run the test suite" },
         { "title": "AI integration tests", "file": "contributing/ai-integration-tests.md", "description": "How agent tests work" },
         { "title": "Regression tests", "file": "contributing/regression-tests.md", "description": "The real-AI e2e harness" },

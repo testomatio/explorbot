@@ -127,7 +127,7 @@ function addCommonOptions(cmd: Command): Command {
     .option('-s, --show', 'Show browser window')
     .option('--headless', 'Run browser in headless mode')
     .option('--incognito', 'Run without recording experiences')
-    .option('--spec <path>', 'Use a Docbot application spec directory or index.md (repeatable)', (val: string, acc: string[]) => [...(acc || []), val])
+    .option('--requirements, --spec <path>', 'Requirements to plan from: a folder of markdown or a Docbot application spec (repeatable)', (val: string, acc: string[]) => [...(acc || []), val])
     .option('--docs <source>', 'Documentation for the Scout agent: a markdown directory or a git repository URL such as https://github.com/org/repo/tree/main/wiki (repeatable; cloned under output/scout/repos, refreshed daily)', (val: string, acc: string[]) => [...(acc || []), val])
     .option('--session [file]', 'Save/restore browser session from file');
 }
