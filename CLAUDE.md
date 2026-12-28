@@ -115,7 +115,7 @@ One verb each; a responsibility that can't be phrased as the verb doesn't belong
 
 Negative contract (all agents):
 
-- May persist artifacts to disk, but must not **expose filesystem operations as AI tools** — `readFile`/`writeFile`/`bash` tools belong to Captain alone (Scout shares Captain's `bash` + `readFile` over an in-memory copy of the docs corpus — nothing outside the corpus is reachable)
+- May persist artifacts to disk, but must not **expose filesystem operations as AI tools** — `readFile`/`writeFile`/`bash` tools belong to Captain alone (Scout gets `bash` + `readFile` over the documentation folders, mounted copy-on-write in a sandbox — nothing outside them is reachable or changed)
 - Must not instantiate CodeceptJS/Playwright — all browser interaction through Explorer/Action
 - Must not read config/env — dependencies arrive via `createAgent`
 

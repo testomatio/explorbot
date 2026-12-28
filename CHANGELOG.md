@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-28
+
+### New CLI Options
+- **`--requirements <path>`** — A folder of requirements to plan from, such as a wiki, product requirements or a copy of a documentation site. Scout searches the whole folder; its files need no front matter and no particular layout, and none of them is checked. A folder that does not exist stops the run before the browser opens. Can be repeated. Web commands treated it as another name for `--spec` before; now `--spec` is only for the documentation Docbot collects.
+  ```bash
+  explorbot explore /shares --requirements ./requirements
+  explorbot plan /shares --requirements ./wiki --requirements ./product-docs
+  ```
+
+### Changes
+- `--spec` and `EXPLORBOT_SPEC` no longer stop with `Invalid application spec format` when the folder also holds ordinary markdown with a `url`, `version` or `format` in its front matter. Such files are left to Scout. Docbot's own pages are still checked for their version and URL.
+- [Scout] Searches the documentation folders directly instead of loading their files first. There is no limit of 500 files anymore, files whose front matter cannot be parsed are no longer skipped, and `rg` or `grep` does not have to be installed.
+
 ## 2026-12-23
 
 ### Configuration

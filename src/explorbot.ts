@@ -16,7 +16,6 @@ import { Quartermaster } from './ai/quartermaster.ts';
 import { Rerunner } from './ai/rerunner.ts';
 import { Researcher } from './ai/researcher.ts';
 import { Scout } from './ai/scout.ts';
-import { loadScoutCorpus } from './ai/scout/tools.ts';
 import { SessionAnalyst } from './ai/session-analyst.ts';
 import { Tester } from './ai/tester.ts';
 import { createAgentTools } from './ai/tools.ts';
@@ -57,6 +56,7 @@ export interface ExplorBotOptions {
   reporter?: ReporterConfig;
   attachedBrowser?: Browser;
   applicationSpec?: string | string[];
+  requirements?: string[];
   docs?: string[];
 }
 
@@ -135,6 +135,9 @@ export class ExplorBot {
   async startProviderOnly(): Promise<void> {
     if (this.provider) return;
     this.config = await this.configParser.loadConfig(this.options);
+    for (const source of this.options.requirements || []) {
+      if (!resolveSpecBundlePath(source)) throw new Error(`Requirements not found: ${source}`);
+    }
     if (this.options.session === true) this.options.session = path.join(this.configParser.getOutputDir(), 'session.json');
     if (typeof this.options.session === 'string') this.options.session = path.resolve(this.options.path || '.', this.options.session);
     if (this.options.optionalAi) return this.bootstrapOptionalProvider();
@@ -394,18 +397,18 @@ export class ExplorBot {
     if (!explicitlyEnabled && !hasSpec) return null;
 
     if (dirs.length === 0) {
-      tag('warning').log('Scout enabled but no documentation found — set --docs, --spec or ai.agents.scout.dirs');
+      tag('warning').log('Scout enabled but no documentation found — set --requirements, --docs, --spec or ai.agents.scout.dirs');
       return null;
     }
 
-    return (this.agents.scout ||= this.createAgent(({ ai }) => new Scout(ai, loadScoutCorpus(dirs))));
+    return (this.agents.scout ||= this.createAgent(({ ai }) => new Scout(ai, dirs)));
   }
 
   private scoutCorpusDirs(): string[] {
     const dirs: string[] = [];
 
     const specPaths = normalizeSpecPaths(this.options.applicationSpec || this.config.dirs?.spec);
-    for (const specPath of specPaths) {
+    for (const specPath of [...specPaths, ...(this.options.requirements || [])]) {
       const bundle = resolveSpecBundlePath(specPath);
       if (bundle && existsSync(bundle)) dirs.push(bundle);
     }
