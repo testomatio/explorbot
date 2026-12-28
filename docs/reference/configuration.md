@@ -261,13 +261,13 @@ Fisherman prepares test data over the API before a scenario runs, and can also a
 
 ### Scout agent
 
-Scout retrieves documentation relevant to the page being planned and hands it to the Planner as a `<docs_context>` block, so scenarios can be grounded in what the application documents say. It is opt-in and needs documentation collected beforehand:
+Scout retrieves documentation relevant to the page being planned and hands it to the Planner as a `<docs_context>` block, so scenarios can be grounded in what the application documents say. It runs when there is documentation to search, set by `--requirements`, `--spec`, `--docs` or the config:
 
 ```javascript
 ai: {
   agents: {
     scout: {
-      enabled: true,          // Opt in — Scout never runs without this
+      enabled: true,          // Set to false to keep Scout off
       dirs: ['docs'],         // Extra markdown directories to search, beyond the spec bundle
     },
     planner: {
@@ -279,10 +279,10 @@ ai: {
 
 | Option | Type | Description |
 |--------|------|-------------|
-| `enabled` | `boolean` | Turn Scout on. Default: off. |
+| `enabled` | `boolean` | Default: on when there is documentation to search. `false` keeps Scout off. |
 | `dirs` | `string[]` | Markdown directories added to the corpus, resolved relative to the project. An entry may also be a git repository URL such as `https://github.com/org/repo/tree/main/wiki`: it is cloned under `output/scout/repos` (refreshed once a day, needs `git` on PATH) and only the named sub-path is searched. The `--docs` flag adds entries for one run. |
 
-The corpus combines the [application spec](../workflow/application-spec.md) bundle (`--spec` / `EXPLORBOT_SPEC` / `dirs.spec`, set by `explorbot docs collect`) with the `dirs` above. Scout scans it with the same `bash` + `readFile` tools Captain uses: the corpus is loaded into an in-memory sandbox and the model itself runs `rg` (or `grep` — whichever is installed) to explore it. One of the two must be on PATH — Scout fails loudly when neither is found. Pages already injected for the current URL as `<application_spec>` are excluded from the Scout corpus, so the two blocks never duplicate each other. Files under `dirs` that carry no page URL are listed as hand-written notes for Scout to inspect when they are relevant.
+The corpus combines the [application spec](../workflow/application-spec.md) bundle (`--spec` / `EXPLORBOT_SPEC` / `dirs.spec`, set by `explorbot docs collect`) with the `--requirements` folders and the `dirs` above. Scout scans it with the same `bash` + `readFile` tools Captain uses: the corpus is loaded into an in-memory sandbox and the model itself runs `rg` (or `grep` — whichever is installed) to explore it. One of the two must be on PATH — Scout fails loudly when neither is found. Pages already injected for the current URL as `<application_spec>` are excluded from the Scout corpus, so the two blocks never duplicate each other. Files under `dirs` that carry no page URL are listed as hand-written notes for Scout to inspect when they are relevant.
 
 ### Explore
 

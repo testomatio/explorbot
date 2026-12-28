@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { describe, expect, it } from 'bun:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import matter from 'gray-matter';
 import { createScoutTools, excludeCorpusUrls, loadScoutCorpus } from '../../src/ai/scout/tools.ts';
@@ -18,6 +18,20 @@ describe('scout corpus', () => {
       expect(corpus.files).toHaveLength(2);
       expect(corpus.files.find((file) => file.path.endsWith('invite.md'))?.url).toBe('/invite');
       expect(corpus.files.find((file) => file.path.endsWith('plain.md'))?.url).toBeUndefined();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps files whose front matter does not parse', () => {
+    const dir = mkdtempSync(join(process.cwd(), '.scout-corpus-'));
+    try {
+      writeFileSync(join(dir, 'broken.md'), '---\ntitle: Invites: the rules\n---\nInvites expire', 'utf8');
+      mkdirSync(join(dir, 'folder.md'));
+
+      const corpus = loadScoutCorpus([dir]);
+
+      expect(corpus.files).toEqual([{ path: join(dir, 'broken.md') }]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

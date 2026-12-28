@@ -97,6 +97,7 @@ interface CLIOptions {
   incognito?: boolean;
   session?: string | boolean;
   spec?: string | string[];
+  requirements?: string[];
   docs?: string[];
 }
 
@@ -113,6 +114,7 @@ function buildExplorBotOptions(from: string | undefined, options: CLIOptions): E
     incognito: options.incognito,
     session: options.session,
     applicationSpec: spec,
+    requirements: options.requirements,
     docs: options.docs,
   } as ExplorBotOptions;
 }
@@ -127,7 +129,8 @@ function addCommonOptions(cmd: Command): Command {
     .option('-s, --show', 'Show browser window')
     .option('--headless', 'Run browser in headless mode')
     .option('--incognito', 'Run without recording experiences')
-    .option('--requirements, --spec <path>', 'Requirements to plan from: a folder of markdown or a Docbot application spec (repeatable)', (val: string, acc: string[]) => [...(acc || []), val])
+    .option('--requirements <path>', 'Requirements to plan from: a folder of markdown in any layout, searched by the Scout agent (repeatable)', (val: string, acc: string[]) => [...(acc || []), val])
+    .option('--spec <path>', 'Use a Docbot application spec directory or index.md (repeatable)', (val: string, acc: string[]) => [...(acc || []), val])
     .option('--docs <source>', 'Documentation for the Scout agent: a markdown directory or a git repository URL such as https://github.com/org/repo/tree/main/wiki (repeatable; cloned under output/scout/repos, refreshed daily)', (val: string, acc: string[]) => [...(acc || []), val])
     .option('--session [file]', 'Save/restore browser session from file');
 }

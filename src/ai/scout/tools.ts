@@ -22,14 +22,17 @@ export function loadScoutCorpus(dirs: string[]): ScoutCorpus {
       tag('warning').log(`Scout corpus capped at ${MAX_FILES} files — remaining directories skipped`);
       break;
     }
-    for (const file of loadMarkdownFiles(dir, { recursive: true })) {
+    const keepUnparsed = (filePath: string, error: unknown) => {
+      if (!(error as NodeJS.ErrnoException).code) files.push({ path: filePath });
+    };
+    for (const file of loadMarkdownFiles(dir, { recursive: true, onError: keepUnparsed })) {
       if (files.length >= MAX_FILES) break;
       const entry: ScoutCorpusFile = { path: file.filePath };
       if (typeof file.data.url === 'string') entry.url = file.data.url;
       files.push(entry);
     }
   }
-  return { dirs, files, excludedPaths: [] };
+  return { dirs, files: files.slice(0, MAX_FILES), excludedPaths: [] };
 }
 
 export function excludeCorpusUrls(corpus: ScoutCorpus, urls: string[]): ScoutCorpus {
