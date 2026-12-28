@@ -36,6 +36,7 @@ export class PrimaHelp {
     const cli = this.name;
     const commands = dedent(`
       ${cli} browser start <url>                       open browser (playwright-cli), print AI model
+      ${cli} --engine moli|lightpanda <command>         drive that engine instead, no browser install
       ${cli} go "<page>"                               navigate: url, path or page name
       ${cli} do "<step>" "<step>" ...                  act on the page
       ${cli} check "<outcome>" --expected "<result>"   act, then judge the result

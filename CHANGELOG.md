@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-24
+
+### New CLI Options
+- **`prima --engine <name>`** — Drives Moli or Lightpanda instead of a playwright-cli session, so prima runs where no browser is installed. Prima keeps one engine server per directory, started by the first command or `browser start <url>`, reused by every later command and ended by `browser stop`; `browser clear` removes its state. `--endpoint` attaches to a server started elsewhere. Same as `PRIMA_CLI_ENGINE`, and `explorbot --engine` applies to `explorbot prima` too. Moli is served with `--realtime` unless `engine.moli.args` says otherwise. On lightpanda there are no screenshots and no video: `check` judges from the page structure and `--video` is refused. A server that outlived its supervisor is reported with its pid and the command to end it, never killed.
+  ```bash
+  prima --engine lightpanda browser start https://app.example.com
+  prima --engine lightpanda check "the settings page saves a changed theme"
+  prima --engine moli check "the cart total updates" --purpose checkout --video
+  prima --engine moli browser stop
+  ```
+
 ## 2026-12-23
 
 ### Configuration

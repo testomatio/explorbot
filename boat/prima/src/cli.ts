@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { Command } from 'commander';
 import { RecommendedModelsCommand } from '../../../src/commands/recommended-models-command.ts';
 import { SkillsCommand } from '../../../src/commands/skills-command.ts';
+import { ENGINE_NAMES, type EngineName } from '../../../src/browser-engines/browser-engine.ts';
 import { providerWithKey } from '../../../src/config.ts';
 import { Observability } from '../../../src/observability.ts';
 import { browserErrorMessage } from '../../../src/utils/browser-errors.ts';
@@ -29,6 +30,7 @@ function buildOptions(subcommand: any): PrimaOptions {
     url: options.url,
     baseUrl: options.baseUrl,
     endpoint: options.endpoint,
+    engine: options.engine,
     pwSession: options.pwSession,
     purpose: options.purpose,
     video: options.video,
@@ -57,6 +59,7 @@ function addCommonOptions(cmd: Command): Command {
     .option('--url <url>', 'Page to open when the session has no page yet')
     .option('--spec <path>', 'Docbot application spec directory or index.md to read as page knowledge')
     .option('--endpoint <ep>', 'Websocket endpoint of a browser server to attach to, skipping discovery')
+    .option('--engine <name>', 'Browser engine to drive: playwright (default, a playwright-cli session), moli or lightpanda. Same as PRIMA_CLI_ENGINE')
     .option('--pw-session <title>', 'Title of the playwright-cli session to attach to')
     .option('--purpose <text>', 'What a series of commands is for; groups them into one Langfuse session, report and video')
     .option('--json', 'Print the result as JSON instead of text');
@@ -104,6 +107,8 @@ export function createPrimaCommands(name = 'prima'): Command {
   cmd.description('Drives a web app through described behaviour, not locators');
   cmd.version(version, '-V, --version');
   cmd.option('--pw-session <title>', 'Title of the playwright-cli session to attach to');
+  cmd.option('--engine <name>', 'Browser engine to drive: playwright (default), moli or lightpanda. Same as PRIMA_CLI_ENGINE');
+  cmd.option('--endpoint <ep>', 'Websocket endpoint of a browser server to attach to, skipping discovery');
   cmd.option('--url <url>', 'Page to open when the session has no page yet');
   const help = new PrimaHelp();
   cmd.addHelpText('before', `${help.mainUsage()}\n`);
@@ -221,6 +226,20 @@ export function createPrimaCommands(name = 'prima'): Command {
   });
 
   RecommendedModelsCommand.register(cmd);
+
+  cmd
+    .command('engine', { hidden: true })
+    .description('Run an engine server for this directory until it is stopped')
+    .command('serve <name>')
+    .description('Start the engine server and report its endpoint in --state-file; ends with the process')
+    .requiredOption('--state-file <path>', 'File the endpoint and pid are written to')
+    .option('--binary <path>', 'Engine binary, in place of the one the explorbot config names')
+    .option('--args <json>', 'Serve arguments, in place of the ones the explorbot config names', JSON.parse)
+    .action(async (name: string, options: { stateFile: string; binary?: string; args?: string[] }) => {
+      const { serveEngine } = await import('./engine.ts');
+      if (!ENGINE_NAMES.includes(name as EngineName) || name === 'playwright') cmd.error(`error: unknown engine '${name}', use moli or lightpanda`);
+      await serveEngine(name as EngineName, options.stateFile, { binary: options.binary, args: options.args });
+    });
 
   SkillsCommand.register(cmd, { defaults: ['prima'], cli: PrimaHelp.invokedAs() });
 
