@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { enableEngineForSession } from '../../../src/browser-engines/browser-engine.ts';
 import { globalDir } from '../../../src/global-config.ts';
-import { EngineServer, engineFrom } from '../src/engine.ts';
+import { EngineServer, engineFrom, engineSettingsFrom, stopHint } from '../src/engine.ts';
 
 let home = '';
 let homedir: ReturnType<typeof spyOn>;
@@ -43,6 +44,13 @@ describe('engineFrom', () => {
     process.env.PRIMA_CLI_ENGINE = 'lightpanda';
     expect(engineFrom({})).toBe('lightpanda');
     expect(engineFrom({ engine: 'moli' })).toBe('moli');
+  });
+
+  it('takes the engine the explorbot command line enabled when prima runs inside it', () => {
+    enableEngineForSession({ name: 'moli' });
+    expect(engineFrom({})).toBe('moli');
+    enableEngineForSession({ name: undefined });
+    expect(engineFrom({})).toBe('playwright');
   });
 
   it('refuses an unknown engine and names the ones there are', () => {
@@ -91,10 +99,33 @@ describe('EngineServer', () => {
 
   it('asks a server to end by removing its state, and claims nothing when there is none', async () => {
     const server_ = new EngineServer('moli', path.join(home, 'app'));
-    expect(await server_.stop()).toBe(false);
+    expect(await server_.stop()).toEqual({ stopped: false });
 
     stateOf(server_, 'http://127.0.0.1:9');
-    expect(await server_.stop()).toBe(true);
+    expect(await server_.stop()).toEqual({ stopped: true, endpoint: 'http://127.0.0.1:9' });
     expect(existsSync(server_.dir)).toBe(false);
+  });
+
+  it('reports a server that outlived its supervisor instead of claiming it stopped', async () => {
+    const alive = fakeEngine();
+    const server_ = new EngineServer('moli', path.join(home, 'app'));
+    stateOf(server_, alive);
+
+    const result = await server_.stop();
+    expect(result).toEqual({ stopped: false, endpoint: alive, pid: process.pid });
+    expect(stopHint('moli', result)).toContain(`pid ${process.pid}`);
+    expect(stopHint('moli', result)).toContain(process.platform === 'win32' ? `Stop-Process -Id ${process.pid}` : `kill ${process.pid}`);
+  }, 10_000);
+});
+
+describe('engineSettingsFrom', () => {
+  it('serves Moli with --realtime unless the config names its args', () => {
+    expect(engineSettingsFrom(null, 'moli')).toEqual({ args: ['--realtime'] });
+    expect(engineSettingsFrom({ engine: { moli: { args: ['--lazy', '--font'] } } }, 'moli')).toEqual({ args: ['--lazy', '--font'] });
+    expect(engineSettingsFrom({ engine: { moli: { binary: '/opt/moli' } } }, 'moli')).toEqual({ binary: '/opt/moli', args: ['--realtime'] });
+  });
+
+  it('leaves Lightpanda to its own defaults', () => {
+    expect(engineSettingsFrom({ engine: { lightpanda: { binary: '/opt/lightpanda' } } }, 'lightpanda')).toEqual({ binary: '/opt/lightpanda' });
   });
 });

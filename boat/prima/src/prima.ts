@@ -31,7 +31,7 @@ import { mdq } from '../../../src/utils/markdown-query.ts';
 import { Screencast } from '../../../src/utils/screencast.ts';
 import { safeFilename, truncate } from '../../../src/utils/strings.ts';
 import { type ArtifactPaths, type EnvelopeData, type HistoryEntry, type InstanceInfo, STATUS_FILE, STEP_FILES, VIDEO_FILE, readArtifacts, writeArtifacts } from './envelope.ts';
-import { type EngineName, type EngineSettings, EngineServer, engineFrom } from './engine.ts';
+import { type EngineName, type EngineSettings, EngineServer, engineFrom, engineSettingsFrom, stopHint } from './engine.ts';
 import { isFunctionExpression, takePwValue, toCodeceptWrapper } from './pw-parser.ts';
 import { type PwServerDescriptor, readDescriptors, selectDescriptor } from './pw-registry.ts';
 import { type SessionRun, commandNumber, latestSessionFile, purposeFile, readSession, recordCommand, sessionFile, sessionsDir } from './session-log.ts';
@@ -661,7 +661,7 @@ export class Prima {
     if (config.ai?.model) ai = `${modelProvider(config.ai.model)} ${modelName(config.ai.model)}`;
 
     if (this.engine !== 'playwright') {
-      const endpoint = await this.engineEndpoint(() => this.engineSettings(config));
+      const endpoint = await this.engineEndpoint(() => engineSettingsFrom(config, this.engine));
       if (this.options.url) await this.openEnginePage(endpoint, this.options.url);
       return `browser: ${this.engine} engine at ${endpoint}\nai: ${ai}`;
     }
@@ -678,20 +678,16 @@ export class Prima {
   }
 
   async browserStop(): Promise<string> {
-    if (this.engine !== 'playwright') {
-      if (!(await this.engineServer().stop())) return `browser: no ${this.engine} engine was running for this directory`;
-      return `browser: ${this.engine} engine stopped`;
-    }
+    if (this.engine !== 'playwright') return this.stopEngine();
     if (this.playwrightCli(['close']).status) throw new Error('playwright-cli close failed, see its output above.');
     return 'browser: playwright-cli session closed';
   }
 
   async browserClear(): Promise<string> {
     if (this.engine !== 'playwright') {
-      const server = this.engineServer();
-      await server.stop();
-      rmSync(server.dir, { recursive: true, force: true });
-      return `browser: ${this.engine} engine stopped, its state removed`;
+      const message = await this.stopEngine();
+      rmSync(this.engineServer().dir, { recursive: true, force: true });
+      return `${message}, its state removed`;
     }
     const dir = this.profileDir();
     if (!existsSync(dir)) return `browser: no profile kept for this directory (${dir})`;
@@ -1014,6 +1010,14 @@ export class Prima {
     return new EngineServer(this.engine, path.resolve(this.options.path || '.'), this.pwSessionTitle() || 'default');
   }
 
+  /** Ends this directory's engine server, or names the one still running and the command that ends it by hand. */
+  private async stopEngine(): Promise<string> {
+    const result = await this.engineServer().stop();
+    if (!result.endpoint) return `browser: no ${this.engine} engine was running for this directory`;
+    if (!result.stopped) throw new Error(stopHint(this.engine, result));
+    return `browser: ${this.engine} engine stopped`;
+  }
+
   /** The endpoint of this directory's engine server, started now when there is none; its settings are read only then. */
   private async engineEndpoint(settings: () => EngineSettings | Promise<EngineSettings> = () => this.engineSettingsFromConfig()): Promise<string> {
     if (this.engineUrl) return this.engineUrl;
@@ -1023,7 +1027,7 @@ export class Prima {
 
   private async engineSettingsFromConfig(): Promise<EngineSettings> {
     const config = await this.loadConfig().catch(() => null);
-    return this.engineSettings(config);
+    return engineSettingsFrom(config, this.engine);
   }
 
   /** Connects to the engine the way playwright-cli sessions are connected to, so the page there is the one driven. */
@@ -1042,11 +1046,6 @@ export class Prima {
     const page = context.pages()[context.pages().length - 1] || (await context.newPage());
     await page.goto(url, { waitUntil: 'domcontentloaded' }).catch(() => {});
     await browser.close().catch(() => {});
-  }
-
-  private engineSettings(config: ExplorbotConfig | null): EngineSettings {
-    const settings = config?.engine?.[this.engine];
-    return { binary: settings?.binary, args: settings?.args };
   }
 
   private playwrightCli(command: string[]) {

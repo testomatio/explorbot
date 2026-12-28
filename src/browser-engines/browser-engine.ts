@@ -17,6 +17,11 @@ export function enableEngineForSession(engine: SessionEngine): void {
   sessionEngine = { ...sessionEngine, ...engine };
 }
 
+/** The engine a command line enabled for this process, if any. */
+export function sessionEngineName(): EngineName | undefined {
+  return sessionEngine.name;
+}
+
 export function createBrowserEngine(config: ExplorbotConfig, instance?: string): BrowserEngine {
   const name = sessionEngine.name || config.defaultEngine || 'playwright';
   if (name === 'playwright') return new PlaywrightEngine(instance);

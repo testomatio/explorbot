@@ -100,11 +100,13 @@ Runs are therefore judged on the DOM and the accessibility tree only. Linux and 
 
 ```bash
 npx prima --engine moli browser start https://app.example.com
-npx prima --engine moli check "the settings page saves a changed theme" --video
+npx prima --engine moli check "the settings page saves a changed theme" --video --purpose theme
 npx prima --engine moli browser stop
 ```
 
-What an engine cannot do shows in the results: on lightpanda there are no screenshots, so `check` judges from the page structure and says so, and `--video` is refused; on Moli screenshots, video and the rest work as on Chromium, with the rendering differences above. A login made in a Moli server lasts as long as that server runs; `browser stop` forgets it.
+What an engine cannot do shows in the results: on lightpanda there are no screenshots, so `check` judges from the page structure and says so, and `--video` is refused; on Moli screenshots, video and the rest work as on Chromium, with the rendering differences above. Prima serves Moli with `--realtime` unless `engine.moli.args` in the config says otherwise: its lazy layout leaves screenshots and recordings stale between actions. A login made in a Moli server lasts as long as that server runs; `browser stop` forgets it.
+
+`browser stop` asks the server to end and never kills a process: when the server outlived its supervisor, it says so with the pid and the command to end it by hand, and exits with an error.
 
 ## Limitations
 
