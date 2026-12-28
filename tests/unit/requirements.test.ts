@@ -31,7 +31,7 @@ describe('requirements folder', () => {
 
     const bot = createBot(['wiki']);
 
-    expect((bot.agentScout() as any).corpus.files).toHaveLength(4);
+    expect((bot.agentScout() as any).dirs).toEqual([join(projectDir, 'wiki')]);
     expect((bot.knowledgeTracker() as any).applicationSpecs).toEqual([]);
   });
 

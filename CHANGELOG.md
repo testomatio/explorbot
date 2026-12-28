@@ -11,7 +11,7 @@
 
 ### Changes
 - `--spec` and `EXPLORBOT_SPEC` no longer stop with `Invalid application spec format` when the folder also holds ordinary markdown with a `url`, `version` or `format` in its front matter. Such files are left to Scout. Docbot's own pages are still checked for their version and URL.
-- [Scout] Files whose front matter cannot be parsed are now searched like any other. They were skipped without a warning.
+- [Scout] Searches the documentation folders directly instead of loading their files first. There is no limit of 500 files anymore, files whose front matter cannot be parsed are no longer skipped, and `rg` or `grep` does not have to be installed.
 
 ## 2026-12-23
 

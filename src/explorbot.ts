@@ -16,7 +16,6 @@ import { Quartermaster } from './ai/quartermaster.ts';
 import { Rerunner } from './ai/rerunner.ts';
 import { Researcher } from './ai/researcher.ts';
 import { Scout } from './ai/scout.ts';
-import { loadScoutCorpus } from './ai/scout/tools.ts';
 import { SessionAnalyst } from './ai/session-analyst.ts';
 import { Tester } from './ai/tester.ts';
 import { createAgentTools } from './ai/tools.ts';
@@ -402,7 +401,7 @@ export class ExplorBot {
       return null;
     }
 
-    return (this.agents.scout ||= this.createAgent(({ ai }) => new Scout(ai, loadScoutCorpus(dirs))));
+    return (this.agents.scout ||= this.createAgent(({ ai }) => new Scout(ai, dirs)));
   }
 
   private scoutCorpusDirs(): string[] {

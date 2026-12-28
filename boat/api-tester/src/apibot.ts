@@ -2,7 +2,6 @@ import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { AIProvider } from '../../../src/ai/provider.ts';
 import { Scout, ScoutQuery } from '../../../src/ai/scout.ts';
-import { loadScoutCorpus } from '../../../src/ai/scout/tools.ts';
 import { RequestStore } from '../../../src/api/request-store.ts';
 import { extractEndpointDefinition, loadSpec, resolveEndpoints, searchEndpoints } from '../../../src/api/spec-reader.ts';
 import { resolveSpecBundlePath } from '../../../src/application-spec.ts';
@@ -125,9 +124,7 @@ export class ApiBot {
     return (this.agents.scout ||= this.createAgent(({ ai }) => {
       const dir = resolveSpecBundlePath(requirements);
       if (!dir) throw new Error(`Requirements not found: ${requirements}`);
-      const corpus = loadScoutCorpus([dir]);
-      if (!corpus.files.length) tag('warning').log(`No markdown files in requirements: ${dir}`);
-      return new Scout(ai, corpus);
+      return new Scout(ai, [dir]);
     }));
   }
 
