@@ -1,0 +1,43 @@
+/* What every preset needs to work. How a video looks is in the style.css of its preset. */
+html,
+body {
+  margin: 0;
+  overflow: hidden;
+}
+
+#stage,
+.scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* the screen of the app stands exactly where the recording next to the scene is drawn, so the two meet without a jump; a preset moves it away from there with a transform */
+.screen {
+  position: absolute;
+  left: calc(var(--fit-x) * 1px);
+  top: calc(var(--fit-y) * 1px);
+  width: calc(var(--fit-width) * 1px);
+  height: calc(var(--fit-height) * 1px);
+  overflow: hidden;
+  transform-origin: 0 0;
+}
+
+.screen img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.footage,
+.focus {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+}

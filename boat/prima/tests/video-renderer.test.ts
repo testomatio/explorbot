@@ -1,59 +1,52 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { beforeEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { VideoRenderer } from '../src/video/video-renderer.ts';
 
-const own = process.env.EXPLORBOT_VIDEO_RENDERER;
 let dir = '';
-
-beforeAll(() => {
-  // biome-ignore lint/performance/noDelete: an env variable set to undefined becomes a string
-  delete process.env.EXPLORBOT_VIDEO_RENDERER;
-});
 
 beforeEach(() => {
   dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'prima-renderer-')));
 });
 
-afterAll(() => {
-  if (own) process.env.EXPLORBOT_VIDEO_RENDERER = own;
-});
+function install(root: string, code = '') {
+  const engine = path.join(root, 'node_modules/@hyperframes/engine');
+  mkdirSync(engine, { recursive: true });
+  writeFileSync(path.join(engine, 'package.json'), '{"name":"@hyperframes/engine","type":"module","main":"index.js"}');
+  writeFileSync(path.join(engine, 'index.js'), code);
+  return path.join(engine, 'index.js');
+}
 
 describe('VideoRenderer', () => {
-  test('finds the binary in the npm package of this platform', () => {
-    const bin = path.join(dir, 'node_modules/@testomatio/prima-video-linux-x64/bin');
-    mkdirSync(bin, { recursive: true });
-    writeFileSync(path.join(bin, '../package.json'), '{"name":"@testomatio/prima-video-linux-x64","version":"0.1.0"}');
-    writeFileSync(path.join(bin, 'prima-video'), '');
+  test('finds the engine next to Prima first, then where "install video-editor" puts it', () => {
+    const [prima, home] = [path.join(dir, 'prima'), path.join(dir, 'home')];
+    const installed = install(home);
 
-    expect(new VideoRenderer('linux-x64', path.join(dir, 'index.js')).locate()).toBe(path.join(bin, 'prima-video'));
+    expect(new VideoRenderer(path.join(prima, 'index.js'), home).locate()).toBe(installed);
+    const beside = install(path.join(dir, 'bundled'));
+    expect(new VideoRenderer(path.join(dir, 'bundled', 'index.js'), home).locate()).toBe(beside);
   });
 
-  test('without the package says which one is missing and that the plain video still works', () => {
-    const renderer = new VideoRenderer('win32-x64', path.join(dir, 'index.js'));
+  test('without the engine says how to install it and that the plain video still works', () => {
+    const renderer = new VideoRenderer(path.join(dir, 'index.js'), path.join(dir, 'home'));
 
-    expect(() => renderer.locate()).toThrow('@testomatio/prima-video-win32-x64 is not installed');
-    expect(() => renderer.locate()).toThrow('prima video without --style works here');
+    expect(() => renderer.locate()).toThrow('prima-cli install video-editor');
+    expect(() => renderer.locate()).toThrow('without --style works');
   });
 
-  test('a renderer named in the environment is used instead of the package', () => {
-    process.env.EXPLORBOT_VIDEO_RENDERER = import.meta.path;
-    try {
-      expect(new VideoRenderer('win32-x64').locate()).toBe(import.meta.path);
-      process.env.EXPLORBOT_VIDEO_RENDERER = path.join(dir, 'missing');
-      expect(() => new VideoRenderer().locate()).toThrow('does not exist');
-    } finally {
-      // biome-ignore lint/performance/noDelete: an env variable set to undefined becomes a string
-      delete process.env.EXPLORBOT_VIDEO_RENDERER;
-    }
-  });
-
-  test('a failed render reports what the renderer said and leaves no file behind', () => {
+  test('a failed drawing reports what the engine said and leaves neither a video nor its stage behind', async () => {
+    const stages: string[] = [];
+    (globalThis as any).primaStages = stages;
+    install(dir, "export const createFileServer = async ({ projectDir }) => { globalThis.primaStages.push(projectDir); throw new Error('no port left'); };");
+    const renderer = new VideoRenderer(path.join(dir, 'index.js'), dir);
     const output = path.join(dir, 'out.webm');
+    const project: any = { dir: path.join(dir, 'project'), preset: { settings: {} } };
+    mkdirSync(project.dir);
 
-    expect(() => new VideoRenderer().render(process.execPath, dir, output)).toThrow('The video renderer failed');
-    expect(() => new VideoRenderer().render(path.join(dir, 'missing'), dir, output)).toThrow('could not start');
+    await expect(renderer.render(project, { clips: [], seconds: 1 } as any, output, {} as any)).rejects.toThrow('could not be drawn: no port left');
+    expect(stages).toHaveLength(1);
+    expect(existsSync(stages[0])).toBe(false);
     expect(existsSync(output)).toBe(false);
   });
 });

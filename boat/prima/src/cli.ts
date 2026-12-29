@@ -179,6 +179,7 @@ export function createPrimaCommands(name = 'prima'): Command {
     .option('--zoom <place[=level][@area]>', 'With --style: move the camera onto the element a step clicked or filled, e.g. 3.2 or 3.2=2.5, or onto an area of the recording as x,y,width,height fractions, e.g. 3.2=@0.1,0.2,0.3,0.15; repeatable', repeat, [])
     .option('--focus <place>', 'With --style: dim all but the element a step clicked or filled, e.g. 4.1; repeatable', repeat, [])
     .option('--evidence <numbers>', 'Commands whose check results a styled video shows, e.g. 0002,0003; all of them when not given; repeatable', repeat, [])
+    .option('--frames <moments>', 'With --style: draw only these moments, as pictures, instead of the video, in seconds or percent, e.g. 4s,50%; repeatable', repeat, [])
     .action(async (options) => {
       setQuietMode(!isVerboseMode());
       const output = await (await primaFor(options))
@@ -200,6 +201,7 @@ export function createPrimaCommands(name = 'prima'): Command {
           subtitle: options.subtitle,
           end: options.end,
           evidence: options.evidence,
+          frames: options.frames,
         })
         .catch((error: unknown) => browserErrorMessage(error));
       console.log(output);
@@ -249,6 +251,15 @@ export function createPrimaCommands(name = 'prima'): Command {
     await prima.stop().catch(() => {});
     process.exit(0);
   });
+
+  cmd
+    .command('install <component>')
+    .description('Install a part that does not come with prima: video-editor, which prima video --style needs')
+    .action(async (component) => {
+      if (component !== 'video-editor') cmd.error(`error: unknown component '${component}', use video-editor`);
+      const { VideoRenderer } = await import('./video/video-renderer.ts');
+      for (const line of new VideoRenderer().install()) console.log(line);
+    });
 
   RecommendedModelsCommand.register(cmd);
 

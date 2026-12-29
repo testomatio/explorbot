@@ -1,0 +1,45 @@
+{
+  "name": "montage",
+  "for": "prima video without --style: the recordings of a purpose joined one after another, for a colleague who wants to see what happened. It adds nothing but captions and logs, and takes the size of the first recording.",
+  "frames": {
+    "why": "30 is the rate Prima records at, so every recorded frame is shown once and none is made up.",
+    "fps": 30
+  },
+  "encoding": {
+    "why": "VP9 at crf 24 keeps the small text of an app sharp; cpuUsed 4 encodes about as fast as the video plays. A lower crf makes the file much larger with no difference to see.",
+    "crf": 24,
+    "cpuUsed": 4
+  },
+  "steps": {
+    "why": "A page needs up to 1.5 s to show the result of a click, and a recording needs a second before the first action for the viewer to see the page.",
+    "leadSeconds": 1,
+    "tailSeconds": 1.5
+  },
+  "waits": {
+    "why": "A picture that stands longer than a second reads as a frozen video. The last 0.12 s are always kept, because a small last change does not count as motion, and the last frame stays a second so the result can be seen.",
+    "longestSeconds": 1,
+    "endingSeconds": 0.12,
+    "lastFrameSeconds": 1
+  },
+  "caption": {
+    "why": "Sizes are fractions of the frame height, because a montage has the size of its recording: the text is about 33 px on a 720p one.",
+    "size": 0.0455,
+    "bottom": 0.0833,
+    "padding": 14,
+    "color": "white",
+    "box": "black@0.65"
+  },
+  "events": {
+    "why": "Five lines of 110 letters are what fits above the caption without covering the middle of the page. Red marks a step that logged an error.",
+    "lines": 5,
+    "letters": 110,
+    "size": 0.0278,
+    "lineHeight": 0.0455,
+    "left": 0.025,
+    "top": 0.025,
+    "padding": 8,
+    "color": "white",
+    "box": "black@0.75",
+    "alertBox": "0xB00020@0.85"
+  }
+}

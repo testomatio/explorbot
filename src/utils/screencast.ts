@@ -5,6 +5,7 @@ import { type PointerMark, ScreencastPointer, onEveryPage, viewSize } from './sc
 
 const ACTION_SHOWN_MS = 250;
 const FRAME_WAIT_MS = 2000;
+// for every video preset: as many frames as a Playwright screencast gives; frames.fps in a preset repeats it so each one is shown once
 export const RECORDING_FPS = 30;
 /** where a page keeps the caption a `pw` function shows, so the command that ran it can take it away */
 export const CAPTION_KEY = '__primaCaption';
@@ -137,10 +138,10 @@ export async function clearCaption(page: any, key = CAPTION_KEY): Promise<void> 
   await shown.dispose().catch(() => {});
 }
 
-/** The caption `pw` functions show with caption(text) while recording: the dark plate at the foot of the frame that styled videos use. Self-contained, because its source is sent along with the function */
-export function captionHtml(text: string): string {
+/** The caption `pw` functions show with caption(text) while recording, drawn with the css of the evidence preset. Self-contained, because its source is sent along with the function */
+export function captionHtml(text: string, css: string): string {
   const safe = text.split('&').join('&amp;').split('<').join('&lt;').split('>').join('&gt;');
-  return `<div style="position:fixed;left:50%;bottom:3.7vh;transform:translateX(-50%);max-width:62vw;padding:1.2vh 2.6vh;border-radius:1.3vh;background:rgba(27,28,32,0.88);color:#fff;font:500 3.1vh/1.3 Inter,system-ui,sans-serif;text-align:center">${safe}</div>`;
+  return `<div style="${css}">${safe}</div>`;
 }
 
 function toPageSize(png: Buffer, view: { width: number; height: number } | null): Buffer {

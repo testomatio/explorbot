@@ -1,28 +1,28 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'cross-spawn';
-import { RECORDING_FPS } from '../../../../src/utils/screencast.ts';
+import type { PresetSettings } from './video-preset.ts';
 import type { TimelineEvent, TimelineStep } from './video-timeline.ts';
 
+// Limits below hold for any preset: they come from how Prima records, not from how a video should look
+// drops frames that repeat the one before: tuned to the VP8 recordings of Playwright, whose noise is below these thresholds
 const DROP_STALE_FRAMES = 'mpdecimate=hi=64*48:lo=64*24:frac=0.5';
-const STILL_HOLD_SECONDS = 1;
+// a piece shorter than two recorded frames cannot be seen
 const MIN_SEGMENT_SECONDS = 0.05;
-const ENDING_SECONDS = 0.12;
-const ENCODING = ['-c:v', 'libvpx-vp9', '-crf', '24', '-b:v', '0', '-pix_fmt', 'yuv420p', '-deadline', 'good', '-cpu-used', '4', '-row-mt', '1', '-tile-columns', '2', '-threads', '8'];
-const SMOOTH_GRADIENTS = 'gradfun=2:24';
-// a recording that stays the same this long is waiting: a styled video keeps a beat of it
-const STILL_SECONDS = 1;
+// two pieces closer than two recorded frames play on, with no cut to see or to put a transition on
+export const MIN_CUT_SECONDS = 0.06;
 // stills are found in a small copy of the recording, where only pixels that change by more than STILL_LEVELS count, so the encoder's own flicker never does and the result is the same at any recording size
 const STILL_WIDTH = 640;
 const STILL_LEVELS = 10;
 // above a blinking text caret, below the pointer moving
 const STILL_NOISE = 0.0001;
-const STILL_KEPT_BEFORE = 0.3;
-const STILL_KEPT_AFTER = 0.25;
-const STILL_KEPT_AT_END = 0.6;
+// the contact sheet is for a quick look: twelve pictures an agent can read in one image
+const SHEET = { across: 4, down: 3, width: 480 };
 
 export class VideoEditor {
+  constructor(private preset: PresetSettings) {}
+
   static requireFfmpeg(): void {
     if (!spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).error) return;
     throw new Error('Video needs ffmpeg on PATH. Install it (apt install ffmpeg, brew install ffmpeg, winget install ffmpeg) and run again.');
@@ -32,6 +32,7 @@ export class VideoEditor {
     VideoEditor.requireFfmpeg();
     const { used, still } = this.byMotion(clips);
     if (!used.length) return { used, still };
+    const { frames, encoding, waits } = this.preset;
 
     const workDir = mkdtempSync(path.join(tmpdir(), 'prima-video-'));
     try {
@@ -47,10 +48,35 @@ export class VideoEditor {
           joined.push(`[v${labels[part]}]`);
         });
       });
-      const graph = `${chains.join(';')};${joined.join('')}concat=n=${joined.length}:v=1:a=0,fps=${RECORDING_FPS},tpad=stop_mode=clone:stop_duration=${STILL_HOLD_SECONDS}[out]`;
+      const graph = `${chains.join(';')};${joined.join('')}concat=n=${joined.length}:v=1:a=0,fps=${frames.fps},tpad=stop_mode=clone:stop_duration=${waits.lastFrameSeconds}[out]`;
 
       mkdirSync(path.dirname(output), { recursive: true });
-      this.ffmpeg([...used.flatMap((clip) => ['-i', clip.file]), '-filter_complex', graph, '-map', '[out]', ...ENCODING, output]);
+      this.ffmpeg([
+        ...used.flatMap((clip) => ['-i', clip.file]),
+        '-filter_complex',
+        graph,
+        '-map',
+        '[out]',
+        '-c:v',
+        'libvpx-vp9',
+        '-crf',
+        String(encoding.crf),
+        '-b:v',
+        '0',
+        '-pix_fmt',
+        'yuv420p',
+        '-deadline',
+        'good',
+        '-cpu-used',
+        String(encoding.cpuUsed),
+        '-row-mt',
+        '1',
+        '-tile-columns',
+        '2',
+        '-threads',
+        '8',
+        output,
+      ]);
       return { used, still };
     } finally {
       rmSync(workDir, { recursive: true, force: true });
@@ -85,14 +111,30 @@ export class VideoEditor {
     return { width: stream.width, height: stream.height, duration: Number(format.duration) };
   }
 
-  toWebm(source: string, output: string): void {
-    this.ffmpeg(['-r', String(RECORDING_FPS), '-i', source, '-map', '0:v', '-vf', SMOOTH_GRADIENTS, ...ENCODING, output]);
+  /** Writes the frames of each segment as pictures into a numbered folder and gives how many there are */
+  takeApart(file: string, segments: Array<{ start: number; end: number }>, dir: string): number[] {
+    const { fps } = this.preset.frames;
+    const labels = segments.map((_, index) => `[s${index}]`);
+    const chains = segments.map(({ start, end }, index) => `${labels[index]}trim=start=${start}:end=${Math.max(end, start + 1 / fps)},setpts=PTS-STARTPTS[o${index}]`);
+    const outputs = segments.flatMap((_, index) => {
+      mkdirSync(path.join(dir, String(index)), { recursive: true });
+      return ['-map', `[o${index}]`, '-q:v', '2', path.join(dir, String(index), '%05d.jpg')];
+    });
+    this.ffmpeg(['-i', file, '-filter_complex', `[0:v]fps=${fps},split=${segments.length}${labels.join('')};${chains.join(';')}`, ...outputs]);
+    return segments.map((_, index) => readdirSync(path.join(dir, String(index))).length);
   }
 
-  /** Spans of a recording where nothing on screen changes for a second or longer, in seconds */
+  /** A contact sheet: pictures evenly spread over a video, in reading order */
+  sheet(video: string, output: string): void {
+    const { across, down, width } = SHEET;
+    const { duration } = this.probe(video);
+    this.ffmpeg(['-i', video, '-vf', `fps=${(across * down) / duration},scale=${width}:-2,tile=${across}x${down}`, '-frames:v', '1', '-q:v', '3', output]);
+  }
+
+  /** Spans of a recording where nothing on screen changes for as long as the preset calls a still, in seconds */
   stills(file: string, duration: number): Array<[number, number]> {
     const changes = `scale=${STILL_WIDTH}:-2:flags=area,format=yuv420p,tblend=all_mode=difference,lutyuv=y='if(gt(val\\,${STILL_LEVELS})\\,255\\,0)':u=128:v=128`;
-    const printed = this.ffmpeg(['-i', file, '-an', '-vf', `${changes},freezedetect=n=${STILL_NOISE}:d=${STILL_SECONDS},metadata=mode=print:file=-`, '-f', 'null', '-']);
+    const printed = this.ffmpeg(['-i', file, '-an', '-vf', `${changes},freezedetect=n=${STILL_NOISE}:d=${this.preset.stills.seconds},metadata=mode=print:file=-`, '-f', 'null', '-']);
     const spans: Array<[number, number]> = [];
     for (const line of printed.split('\n')) {
       const [key, value] = line.trim().split('=');
@@ -104,6 +146,7 @@ export class VideoEditor {
 
   /** The segments with every wait in them cut down to a beat: a cut inside a step dissolves quickly. A step that only goes on showing the picture the step before it ended on is left out, unless it brings its own caption */
   withoutStills(segments: VideoSegment[], stills: Array<[number, number]>): VideoSegment[] {
+    const beat = this.preset.stills;
     const kept: VideoSegment[] = [];
     let endedStill: [number, number] | null = null;
     for (const segment of segments) {
@@ -121,14 +164,14 @@ export class VideoEditor {
       for (const still of stills) {
         const start = Math.max(still[0], from);
         const stop = Math.min(still[1], end);
-        if (stop - start < STILL_SECONDS) continue;
+        if (stop - start < beat.seconds) continue;
         if (stop >= end) {
-          end = Math.min(end, start + STILL_KEPT_AT_END);
+          end = Math.min(end, start + beat.keptAtEnd);
           endedStill = still;
           break;
         }
-        if (start > from) parts.push({ ...segment, start: from, end: start + STILL_KEPT_BEFORE, hold: 0 });
-        from = stop - STILL_KEPT_AFTER;
+        if (start > from) parts.push({ ...segment, start: from, end: start + beat.keptBefore, hold: 0 });
+        from = stop - beat.keptAfter;
       }
       if (covering) endedStill = covering;
       parts.push({ ...segment, start: from, end });
@@ -139,30 +182,31 @@ export class VideoEditor {
 
   private segmentFilter(clip: VideoClip, segment: VideoSegment, size: { width: number; height: number }, label: string, workDir: string, last: boolean): string {
     const { width, height } = size;
+    const { frames, waits, caption: plate, events: log } = this.preset;
     const textBase = path.join(workDir, label);
     const length = segment.end - segment.start;
     const speed = this.segmentSpeed(clip, segment);
 
-    const source = [`trim=start=${segment.start}:end=${segment.end}`, 'setpts=PTS-STARTPTS', `scale=${width}:${height}:force_original_aspect_ratio=decrease`, `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`, 'setsar=1', `fps=${RECORDING_FPS}`, `split[${label}m][${label}e]`];
-    const moving = [DROP_STALE_FRAMES, `setpts='if(eq(N\\,0)\\,0\\,PREV_OUTPTS+min(PTS-PREV_INPTS\\,${STILL_HOLD_SECONDS}/TB))'`];
-    const ending = [`trim=start=${Math.max(0, length - ENDING_SECONDS)}`, 'setpts=PTS-STARTPTS'];
+    const source = [`trim=start=${segment.start}:end=${segment.end}`, 'setpts=PTS-STARTPTS', `scale=${width}:${height}:force_original_aspect_ratio=decrease`, `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`, 'setsar=1', `fps=${frames.fps}`, `split[${label}m][${label}e]`];
+    const moving = [DROP_STALE_FRAMES, `setpts='if(eq(N\\,0)\\,0\\,PREV_OUTPTS+min(PTS-PREV_INPTS\\,${waits.longestSeconds}/TB))'`];
+    const ending = [`trim=start=${Math.max(0, length - waits.endingSeconds)}`, 'setpts=PTS-STARTPTS'];
 
     const filters = ['concat=n=2:v=1:a=0'];
     if (speed !== 1) filters.push(`setpts=PTS/${speed}`);
-    filters.push(`fps=${RECORDING_FPS}`);
+    filters.push(`fps=${frames.fps}`);
     let hold = segment.hold || 0;
     if (last) hold += clip.hold || 0;
     if (hold) filters.push(`tpad=stop_mode=clone:stop_duration=${hold}`);
-    let color = 'black@0.75';
-    if (segment.alert) color = '0xB00020@0.85';
+    let box = log.box;
+    if (segment.alert) box = log.alertBox;
     segment.events?.forEach((event, index) => {
       writeFileSync(`${textBase}-overlay-${index}.txt`, event.text, 'utf-8');
-      filters.push(`drawtext=textfile='${textBase}-overlay-${index}.txt':expansion=none:fontsize=h/36:fontcolor=white:box=1:boxcolor=${color}:boxborderw=8:x=w/40:y=h/40+${index}*h/22`);
+      filters.push(`drawtext=textfile='${textBase}-overlay-${index}.txt':expansion=none:fontsize=h*${log.size}:fontcolor=${log.color}:box=1:boxcolor=${box}:boxborderw=${log.padding}:x=w*${log.left}:y=h*(${log.top}+${index}*${log.lineHeight})`);
     });
     const caption = segment.caption || clip.caption;
     if (caption) {
       writeFileSync(`${textBase}-caption.txt`, caption, 'utf-8');
-      filters.push(`drawtext=textfile='${textBase}-caption.txt':expansion=none:fontsize=h/22:fontcolor=white:box=1:boxcolor=black@0.65:boxborderw=14:x=(w-text_w)/2:y=h-text_h-h/12`);
+      filters.push(`drawtext=textfile='${textBase}-caption.txt':expansion=none:fontsize=h*${plate.size}:fontcolor=${plate.color}:box=1:boxcolor=${plate.box}:boxborderw=${plate.padding}:x=(w-text_w)/2:y=h-text_h-h*${plate.bottom}`);
     }
     return `${source.join(',')};[${label}m]${moving.join(',')}[${label}a];[${label}e]${ending.join(',')}[${label}b];[${label}a][${label}b]${filters.join(',')}`;
   }

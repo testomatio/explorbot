@@ -1,0 +1,498 @@
+/* The look of the presentation preset, in pixels of its 1920x1080 canvas (preset.json, canvas).
+   Colors come from theme in preset.json. Text is at least 28px and captions 34px, because the video is often watched
+   in a small player; logs may be 22px, they are looked at and not read through. */
+
+@font-face {
+  font-family: Inter;
+  font-weight: 500;
+  src: url("media/Inter-Medium.ttf");
+}
+
+@font-face {
+  font-family: Inter;
+  font-weight: 700;
+  src: url("media/Inter-Bold.ttf");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 500;
+  src: url("media/JetBrainsMono-Medium.ttf");
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font: 500 36px / 44px Inter, sans-serif;
+}
+
+h1,
+p,
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Cover and end card: two glows drift slowly over the strong color, so the picture never stands still */
+
+.cover,
+.end {
+  background: var(--cover-paper);
+  color: var(--cover-ink);
+}
+
+.cover::before,
+.end::before,
+.cover::after,
+.end::after {
+  position: absolute;
+  z-index: -2;
+  border-radius: 50%;
+  content: "";
+  animation: drift calc(var(--seconds) * 1s) ease-in-out both;
+}
+
+.cover::before,
+.end::before {
+  --drift: 180px;
+  left: -660px;
+  top: -840px;
+  width: 1560px;
+  height: 1560px;
+  background: radial-gradient(closest-side, var(--cover-light), transparent);
+  opacity: 0.75;
+}
+
+.cover::after,
+.end::after {
+  --drift: -160px;
+  left: 1040px;
+  top: -620px;
+  width: 1720px;
+  height: 1720px;
+  background: radial-gradient(closest-side, var(--cover-deep), transparent);
+  opacity: 0.8;
+}
+
+.cover,
+.end,
+.results {
+  isolation: isolate;
+}
+
+/* VP9 turns a soft gradient into visible rings; 3% of still grain hides them and is not seen itself */
+
+.grain {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: url("media/grain.png");
+  opacity: 0.03;
+}
+
+/* The screen of the app is 1440px wide with rounded corners on the cards and fills the frame where the recording is:
+   1.5s to grow is what makes it read as one move and not as a cut */
+
+.screen {
+  --small: calc(1440 / var(--fit-width));
+  --left: calc(240px - var(--fit-x) * 1px);
+  box-shadow: 0 0 0 3px var(--cover-frame);
+}
+
+.cover .words {
+  position: absolute;
+  left: 160px;
+  bottom: 330px;
+  width: 1600px;
+  animation: float calc(var(--seconds) * 1s) ease-out both;
+}
+
+.cover .words::before {
+  display: block;
+  width: 120px;
+  height: 10px;
+  margin-bottom: 44px;
+  border-radius: 5px;
+  background: var(--cover-ink);
+  opacity: 0.6;
+  transform-origin: 0 0;
+  animation: draw 0.8s ease-out both;
+  content: "";
+}
+
+.cover h1 {
+  font: 700 124px / 1.12 Inter, sans-serif;
+  letter-spacing: -2px;
+  text-wrap: balance;
+  animation: settle 0.5s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+
+.cover .long h1 {
+  font-size: 88px;
+}
+
+.cover .words p {
+  margin-top: 26px;
+  color: var(--cover-muted);
+  font-size: 44px;
+  line-height: 1.3;
+  animation: appear 0.4s 0.2s both;
+}
+
+.cover .screen {
+  animation: rise 0.7s ease-out both, creep calc(var(--seconds) * 1s - 2.2s) 0.7s ease-in-out forwards;
+}
+
+.cover[data-next="recording"] .screen {
+  animation: rise 0.7s ease-out both, creep calc(var(--seconds) * 1s - 2.2s) 0.7s ease-in-out forwards, grow 1.5s calc(var(--seconds) * 1s - 1.5s) cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+
+.cover[data-next="recording"] .words {
+  animation: leave 0.6s calc(var(--seconds) * 1s - 1.5s) ease-in forwards;
+}
+
+/* The recording: the caption lies 40px over the bottom edge, or under the top one when the element is there */
+
+.recording {
+  background: var(--paper);
+}
+
+.recording[data-previous="results"],
+.recording[data-previous="end"] {
+  animation: appear 0.35s both;
+}
+
+.caption {
+  position: absolute;
+  bottom: 40px;
+  left: 50%;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 1256px;
+  padding: 12px 28px;
+  border-radius: 14px;
+  background: var(--plate);
+  color: var(--card);
+  font-size: 34px;
+  line-height: 44px;
+  text-align: center;
+  text-wrap: balance;
+  translate: -50%;
+  animation: appear 0.2s both, vanish 0.25s calc(var(--seconds) * 1s - 0.25s) forwards;
+}
+
+.caption.replaced {
+  animation: appear 0.2s both;
+}
+
+.caption.raised {
+  top: 40px;
+  bottom: auto;
+}
+
+.focus {
+  border-radius: 12px;
+}
+
+.events {
+  position: absolute;
+  right: 48px;
+  bottom: 168px;
+  display: grid;
+  gap: 8px;
+  width: 880px;
+}
+
+.event {
+  overflow: hidden;
+  padding: 5px 28px 5px 52px;
+  border-radius: 12px;
+  background: radial-gradient(circle at 28px 50%, var(--event-ok) 7px, transparent 8px) var(--ink);
+  color: var(--card);
+  font: 500 22px / 44px "JetBrains Mono", monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: slip 0.35s calc(0.15s + var(--index) * 0.08s) ease-out both;
+}
+
+.event.error {
+  background: radial-gradient(circle at 28px 50%, var(--event-error) 7px, transparent 8px) var(--ink);
+}
+
+/* Check results: the count on the left, up to four results (scenes.perPage) on the right */
+
+.results {
+  background: var(--paper);
+}
+
+.results::before {
+  position: absolute;
+  z-index: -2;
+  left: 600px;
+  top: -780px;
+  width: 1800px;
+  height: 1800px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--glow), transparent);
+  content: "";
+  animation: glow calc(var(--seconds) * 1s) ease-in-out both;
+}
+
+.results .count {
+  position: absolute;
+  top: 50%;
+  left: 160px;
+  display: grid;
+  gap: 24px;
+  translate: 0 -50%;
+}
+
+.results .count.enters {
+  animation: appear 0.35s 0.05s both;
+}
+
+.results .count strong {
+  font: 700 190px / 1 Inter, sans-serif;
+  letter-spacing: -8px;
+}
+
+.results .count.passed strong {
+  color: var(--passed);
+}
+
+.results .count span {
+  color: var(--muted);
+}
+
+.results ol {
+  position: absolute;
+  top: 50%;
+  left: 700px;
+  display: grid;
+  gap: 16px;
+  width: 1120px;
+  translate: 0 -50%;
+  animation: float calc(var(--seconds) * 1s) ease-out both;
+}
+
+.results li {
+  --color: var(--failed);
+  --mark: "\00d7";
+  display: grid;
+  box-sizing: border-box;
+  grid-template-columns: 52px 1fr;
+  gap: 24px;
+  align-items: center;
+  min-height: 160px;
+  padding: 16px 40px 16px 30px;
+  border-radius: 18px;
+  background: var(--card);
+  animation: enter 0.4s calc(0.25s + var(--index) * 0.14s) cubic-bezier(0.3, 1.3, 0.5, 1) both;
+}
+
+.results li.passed {
+  --color: var(--passed);
+  --mark: "\2713";
+}
+
+.results li.unverified {
+  --color: var(--unsure);
+  --mark: "\2013";
+}
+
+.results li i {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--color);
+  color: var(--card);
+  font: 700 34px / 52px Inter, sans-serif;
+  text-align: center;
+}
+
+.results li i::before {
+  content: var(--mark);
+}
+
+.results li span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.results li b {
+  color: var(--color);
+  font-size: 28px;
+}
+
+.results:not([data-next=""]) {
+  animation: vanish 0.35s calc(var(--seconds) * 1s - 0.35s) forwards;
+}
+
+/* End card: the first line is the name, the second sums the video up, the rest are small */
+
+.end .lines {
+  position: absolute;
+  top: 180px;
+  width: 100%;
+  text-align: center;
+  animation: float calc(var(--seconds) * 1s) ease-out both;
+}
+
+.end p {
+  overflow: hidden;
+  padding: 0 160px;
+  color: var(--cover-muted);
+  font-size: 44px;
+  line-height: 76px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: enter 0.4s calc(0.1s + var(--index) * 0.12s) ease-out both;
+}
+
+.end[data-previous="recording"] p {
+  animation-delay: calc(0.8s + var(--index) * 0.12s);
+}
+
+.end p:nth-child(1) {
+  color: var(--cover-ink);
+  font: 700 124px / 160px Inter, sans-serif;
+  letter-spacing: -2px;
+}
+
+.end p:nth-child(2) {
+  color: var(--cover-ink);
+  font-size: 52px;
+  line-height: 84px;
+}
+
+.end .screen {
+  animation: appear 0.4s both, sink calc(var(--seconds) * 1s) ease-out both;
+}
+
+.end[data-previous="recording"] .screen {
+  animation: shrink 1.5s cubic-bezier(0.65, 0, 0.35, 1) both, sink calc(var(--seconds) * 1s - 1.5s) 1.5s ease-out forwards;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes vanish {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes drift {
+  to {
+    transform: translateX(var(--drift));
+  }
+}
+
+@keyframes glow {
+  to {
+    transform: translate(-320px, 200px);
+  }
+}
+
+@keyframes float {
+  from {
+    transform: translateY(12px);
+  }
+  to {
+    transform: translateY(-12px);
+  }
+}
+
+@keyframes draw {
+  from {
+    transform: scaleX(0.33);
+  }
+}
+
+@keyframes settle {
+  from {
+    transform: translateY(40px);
+  }
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+}
+
+@keyframes slip {
+  from {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+}
+
+@keyframes leave {
+  to {
+    opacity: 0;
+    transform: translateY(-80px);
+  }
+}
+
+@keyframes rise {
+  from {
+    border-radius: calc(24px / var(--small));
+    transform: translate(var(--left), 1080px) scale(var(--small));
+  }
+  to {
+    border-radius: calc(24px / var(--small));
+    transform: translate(var(--left), 820px) scale(var(--small));
+  }
+}
+
+@keyframes creep {
+  from {
+    border-radius: calc(24px / var(--small));
+    transform: translate(var(--left), 820px) scale(var(--small));
+  }
+  to {
+    border-radius: calc(24px / var(--small));
+    transform: translate(var(--left), 750px) scale(var(--small));
+  }
+}
+
+@keyframes grow {
+  from {
+    border-radius: calc(24px / var(--small));
+    transform: translate(var(--left), 750px) scale(var(--small));
+  }
+  to {
+    border-radius: 0;
+    transform: none;
+  }
+}
+
+@keyframes shrink {
+  from {
+    border-radius: 0;
+    transform: none;
+  }
+  to {
+    border-radius: calc(24px / var(--small));
+    transform: translate(var(--left), 620px) scale(var(--small));
+  }
+}
+
+@keyframes sink {
+  from {
+    border-radius: calc(24px / var(--small));
+    transform: translate(var(--left), 620px) scale(var(--small));
+  }
+  to {
+    border-radius: calc(24px / var(--small));
+    transform: translate(var(--left), 660px) scale(var(--small));
+  }
+}

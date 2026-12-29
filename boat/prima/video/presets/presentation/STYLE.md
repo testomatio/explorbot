@@ -23,14 +23,14 @@ Aim for 20 to 60 seconds. Leave out a step that adds nothing to the story instea
 - The recording is the subject. During the steps it fills the whole frame, edge to edge: no window around it, no margins, no step numbers
 - Only the caption lies over it, on a dark plate centered at the bottom. It never covers the part of the page the step is about
 - Record in a 1920x1080 window, the size of the video, with the browser started at `--scale 1.5`: nothing is cut, no margins are left, and the page has pixels to spare, so it stays sharp when the camera moves in
-- The cover and the end card stand on the strong colors of `theme.cover`, with the screen of the app in rounded corners; the results have one quiet background and one accent color. Red, amber and green mean failed, not verified and passed, and nothing else
+- The cover and the end card stand on the strong colors of `theme.cover` in `preset.json`, with the screen of the app in rounded corners; the results have one quiet background and one accent color. Red, amber and green mean failed, not verified and passed, and nothing else
 - Two fonts: one for words, a monospaced one for requests and logs
 - Text at least 28px, captions at least 32px; requests and logs may go down to 22px
 - Keep 40px free between text and the edges
 
 ## Motion
 
-- Things enter in 0.2 to 0.6 seconds with `ease` or `spring` and leave faster than they came. A caption fades in, in its place, and the next one replaces it; it fades out only where no caption follows
+- Things enter in 0.2 to 0.6 seconds, slowing down, and leave faster than they came. A caption fades in, in its place, and the next one replaces it; it fades out only where no caption follows
 - Items of a list follow each other by about 0.1 seconds
 - Move one thing at a time. Nothing loops, blinks or spins, and the recording itself is never tilted, nor scaled except by the camera of `--zoom`
 - The title is readable from the very first frame, because players and chats use that frame as the cover

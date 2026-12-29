@@ -9,9 +9,20 @@
   explorbot plan /shares --requirements ./wiki --requirements ./product-docs
   ```
 
+- **`prima install video-editor`** — Installs what `prima video --style` needs, once and only when asked: the capture engine of HyperFrames, about 90 MB, and the headless Chromium of Playwright when it is missing. Nothing is downloaded on its own.
+  ```bash
+  prima-cli install video-editor
+  ```
+
+- **`prima video --frames <moments>`** — With `--style`, draws only these moments as pictures, in seconds or percent of the video, to check an edit without making the whole video.
+  ```bash
+  prima-cli video --purpose "checkout" --style presentation --frames 4s,50%
+  ```
+
 ### Changes
+- Prima: how a video looks is now a preset in `boat/prima/video/presets`: a `preset.json` whose groups say what each number is for, and `style.css` and `scenes/*.js` for a styled video. `montage`, `presentation` and `evidence` are built in. Your own go to `./video-presets/<name>/` and may extend another. A styled video also leaves a contact sheet, `sheet.jpg`, in its project folder.
 - Prima: `--caption` with a place that is not a command and a step, such as `0002.x`, is refused with the shape it should have, as `--zoom` and `--hold` are, instead of being dropped without a word.
-- Prima: `prima video --style` checks for its renderer before anything else and stops with what to do when this machine has none; the `prima` skill tells the agent to make the plain video then. A render gives up after 30 minutes.
+- Prima: `prima video --style` checks for its video editor before anything else and stops with how to install it when it is missing. A render gives up after 30 minutes.
 - Prima: while a video is recorded, only the recorded page shows the pointer and glides to what it acts on; once recording ends, Playwright works exactly as without Prima.
 - `--spec` and `EXPLORBOT_SPEC` no longer stop with `Invalid application spec format` when the folder also holds ordinary markdown with a `url`, `version` or `format` in its front matter. Such files are left to Scout. Docbot's own pages are still checked for their version and URL.
 - [Scout] Searches the documentation folders directly instead of loading their files first. There is no limit of 500 files anymore, files whose front matter cannot be parsed are no longer skipped, and `rg` or `grep` does not have to be installed.
@@ -31,7 +42,7 @@
 - Prima: a caption in a styled video moves to the top only when the element under it is really behind the caption, not merely at the same height off to the side.
 - Prima: a caption in a styled video fades out when no other caption takes its place, instead of vanishing at once.
 - Prima: in a recording the page scrolls to an element out of sight smoothly, the way a person would, before the pointer moves to it, instead of jumping there. This covers clicks, typing and `I.scrollTo`; whole-page scrolls such as `I.scrollPageToBottom` still jump.
-- Prima: in a styled video, a `--zoom` area that the camera approaches after the click no longer zooms onto the old page when the click ends its piece of the recording, as when the page loads something new right after it; the camera moves there once the new page shows. Camera moves take 1 second instead of 0.8, the first screen grows from the cover into the full frame in 1.5 seconds instead of 0.9, and the last one shrinks onto the end card as slowly. Projects made before keep their old `scenes/` and `design.json`: delete both there to get the new ones.
+- Prima: in a styled video, a `--zoom` area that the camera approaches after the click no longer zooms onto the old page when the click ends its piece of the recording, as when the page loads something new right after it; the camera moves there once the new page shows. Camera moves take 1 second instead of 0.8, the first screen grows from the cover into the full frame in 1.5 seconds instead of 0.9, and the last one shrinks onto the end card as slowly. 
 
 ## 2026-12-23
 
@@ -63,13 +74,13 @@
 - Prima: a recording made with `--scale` no longer flashes a small picture on gray when Prima takes a screenshot between steps.
 - Prima: waits are now found in every recording, whatever its size, and cut down to a beat in styled videos. Before, small changes such as a blinking text cursor kept them in.
 - Prima: in a styled video a caption moves to the top of the frame by itself when the element its step acts on is under it.
-- Prima: the cover and the end card of a styled video stand on a purple background, and the screen of the app on them has rounded corners and an edge. Their colors are under `theme.cover` in the video project's `design.json`.
+- Prima: the cover and the end card of a styled video stand on a purple background, and the screen of the app on them has rounded corners and an edge. Their colors are under `theme.cover` in the video project's `preset.json`.
 - Prima: areas hidden with `--blur` have rounded corners.
 
 ## 2026-12-17
 
 ### New CLI Options
-- **`prima video --style <name>`** — Makes a 1920x1080 WebM at 30 frames a second to show to other people instead of a plain montage: a cover that opens into the first screen of the app, the recording over the whole frame with a short caption for each step at the bottom, the results of the purpose's checks, with failed and unverified ones shown as such, and an optional end card. Waits inside steps are cut down to a beat, and a held result is approached slowly by the camera, so the picture does not freeze. The video is encoded once, straight to WebM. All other `video` options work with it. The built-in style is `presentation`; your own go to `./rules/prima/video/styles/<name>.md`.
+- **`prima video --style <name>`** — Makes a 1920x1080 WebM at 30 frames a second to show to other people instead of a plain montage: a cover that opens into the first screen of the app, the recording over the whole frame with a short caption for each step at the bottom, the results of the purpose's checks, with failed and unverified ones shown as such, and an optional end card. Waits inside steps are cut down to a beat, and a held result is approached slowly by the camera, so the picture does not freeze. The video is encoded once, straight to WebM. All other `video` options work with it. The built-in style is `presentation`; your own go to `./video-presets/<name>/`.
   ```bash
   prima-cli video --purpose "checkout" --style presentation --caption 0001.1="Add tea to the cart" --caption 0001.2="Place the order"
   ```
@@ -106,13 +117,10 @@
   prima-cli video --purpose "checkout" --style presentation --evidence 0002,0003
   ```
 
-### Configuration
-- **`PRIMA_CLI_VIDEO_RENDERER`** (or `EXPLORBOT_VIDEO_RENDERER`) — Path of the `prima-video` program that draws styled videos. Default: the one installed with Prima, as the optional dependency `@testomatio/prima-video-<platform>`. Builds are for Linux and macOS.
-
 ### Changes
 - [Prima] A styled video keeps a project folder next to the video. Colors, labels and scenes can be edited there, by you or your coding agent, and running the same command again keeps the edits while it renews recordings and results.
-- [Prima] A styled video names the recordings that do not fill the frame because their window was not 16:9, and how to fix that. In the project's `design.json`, `theme.crop` cuts the top or bottom edge of such a recording and `theme.raised_captions` moves a caption to the top when it covers what the step shows.
-- [Prima] Recordings made with `--video` run at 30 frames a second, and a styled video shows every frame of them once, so scrolling and opening dialogs do not stutter. A step played slower or faster with `--speed` blends neighbouring frames, and a cut between steps of one recording dissolves for a quarter of a second instead of jumping. The built-in scenes render about three times faster.
+- [Prima] A styled video names the recordings that do not fill the frame because their window was not 16:9, and how to fix that. In the project's `preset.json`, `recording.crop` cuts the top or bottom edge of such a recording and `recording.raisedCaptions` moves a caption to the top when it covers what the step shows.
+- [Prima] Recordings made with `--video` run at 30 frames a second, and a styled video shows every frame of them once, so scrolling and opening dialogs do not stutter. A cut between steps of one recording dissolves for a quarter of a second instead of jumping.
 - [Prima] Recordings made with `--video` draw their own pointer instead of the browser automation one: it travels to each target on a soft arc and takes the shape the page shows there (a hand over buttons and links, a text cursor in fields). It rests on the control for about half a second, presses, and stays on screen between pages. Nothing else is drawn over the page: no outline around the clicked control and no line naming the action. Session screencasts are unchanged.
 - [Prima] Recordings made with `--video` remember the element each step clicked or filled, and `video --list` marks those steps with `element`.
 - [Prima] `video` refuses a command number followed by other characters, such as `0002x`, instead of reading it as `0002`.

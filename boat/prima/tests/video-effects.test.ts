@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import type { VideoClip } from '../src/video/video-editor.ts';
-import { DEFAULT_TRANSITION, VideoEffects } from '../src/video/video-effects.ts';
+import { VideoEffects } from '../src/video/video-effects.ts';
+import { VideoPreset } from '../src/video/video-preset.ts';
 
+const preset = VideoPreset.load('presentation').settings;
 const button = { x: 0.4, y: 0.5, width: 0.1, height: 0.05 };
 
 function clips(): VideoClip[] {
@@ -22,7 +24,7 @@ function clips(): VideoClip[] {
 
 function applied(edits: ConstructorParameters<typeof VideoEffects>[0]): VideoClip[] {
   const all = clips();
-  new VideoEffects(edits).apply(all);
+  new VideoEffects(edits, preset).apply(all);
   return all;
 }
 
@@ -38,11 +40,11 @@ describe('VideoEffects', () => {
 
   test('speed and hold of a whole command stay on the command', () => {
     const clip: VideoClip = { number: '0003', title: 'do', file: 'b.webm' };
-    const effects = new VideoEffects({ speed: ['3=2'], hold: ['3=1.5'] });
+    const effects = new VideoEffects({ speed: ['3=2'], hold: ['3=1.5'] }, preset);
     effects.applyToCommand(clip);
     expect([clip.speed, clip.hold]).toEqual([2, 1.5]);
     expect(effects.cutsSteps('0003')).toBe(false);
-    expect(new VideoEffects({ hold: ['3.1=1'] }).cutsSteps('0003')).toBe(true);
+    expect(new VideoEffects({ hold: ['3.1=1'] }, preset).cutsSteps('0003')).toBe(true);
   });
 
   test('zoom and focus land on the steps that acted on an element', () => {
@@ -73,7 +75,7 @@ describe('VideoEffects', () => {
   test('a step that acted on no element cannot be zoomed or focused', () => {
     expect(() => applied({ zoom: ['1.2'] })).toThrow('#0001 step 2 points at no element');
     expect(() => applied({ focus: ['1.1-2'] })).toThrow('#0001 step 2 points at no element');
-    expect(() => new VideoEffects({ focus: ['1.1=2'] })).toThrow('--focus takes no value');
+    expect(() => new VideoEffects({ focus: ['1.1=2'] }, preset)).toThrow('--focus takes no value');
   });
 
   test('a transition without a place goes everywhere, one with a place only there', () => {
@@ -84,7 +86,7 @@ describe('VideoEffects', () => {
       { kind: 'slide', seconds: 0.5 },
     ]);
     expect(second.segments![0].transition).toEqual({ kind: 'zoom', seconds: 0.6 });
-    expect(DEFAULT_TRANSITION.kind).toBe('fade');
+    expect(preset.transitions.default.kind).toBe('fade');
   });
 
   test('a transition needs a cut between neighbours of this video', () => {
@@ -96,20 +98,20 @@ describe('VideoEffects', () => {
   });
 
   test('a malformed effect is refused with the shape it should have', () => {
-    expect(() => new VideoEffects({ transition: ['spin'] })).toThrow('cut, fade, slide, zoom');
-    expect(() => new VideoEffects({ transition: ['1>2>3=fade'] })).toThrow('between two places');
-    expect(() => new VideoEffects({ transition: ['1.2-4>1.6=fade'] })).toThrow('a step number');
-    expect(() => new VideoEffects({ zoom: ['x'] })).toThrow('must be a command number');
-    expect(() => new VideoEffects({ zoom: ['1.2.3'] })).toThrow('must be a command number');
-    expect(() => new VideoEffects({ zoom: ['2x.1'] })).toThrow('must be a command number');
-    expect(() => new VideoEffects({ zoom: ['1.4-2'] })).toThrow('a range of steps');
-    expect(() => new VideoEffects({ zoom: ['1=9'] })).toThrow('at most 4');
-    expect(() => new VideoEffects({ speed: ['1'] })).toThrow('give a value');
+    expect(() => new VideoEffects({ transition: ['spin'] }, preset)).toThrow('cut, fade, slide, zoom');
+    expect(() => new VideoEffects({ transition: ['1>2>3=fade'] }, preset)).toThrow('between two places');
+    expect(() => new VideoEffects({ transition: ['1.2-4>1.6=fade'] }, preset)).toThrow('a step number');
+    expect(() => new VideoEffects({ zoom: ['x'] }, preset)).toThrow('must be a command number');
+    expect(() => new VideoEffects({ zoom: ['1.2.3'] }, preset)).toThrow('must be a command number');
+    expect(() => new VideoEffects({ zoom: ['2x.1'] }, preset)).toThrow('must be a command number');
+    expect(() => new VideoEffects({ zoom: ['1.4-2'] }, preset)).toThrow('a range of steps');
+    expect(() => new VideoEffects({ zoom: ['1=9'] }, preset)).toThrow('at most 4');
+    expect(() => new VideoEffects({ speed: ['1'] }, preset)).toThrow('give a value');
     expect(() => applied({ zoom: ['2'] })).toThrow('#0002 is not in this video');
     expect(() => applied({ hold: ['1.9=1'] })).toThrow('#0001 step 9 is not in this video');
   });
 
   test('names the effects that need a styled video', () => {
-    expect(new VideoEffects({ speed: ['1=2'], zoom: ['1.1'], focus: ['1.1', '1.5'] }).styled).toEqual(['--zoom', '--focus']);
+    expect(new VideoEffects({ speed: ['1=2'], zoom: ['1.1'], focus: ['1.1', '1.5'] }, preset).styled).toEqual(['--zoom', '--focus']);
   });
 });

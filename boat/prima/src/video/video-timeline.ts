@@ -2,18 +2,14 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { NetworkCall } from '../../../../src/action-result.ts';
 import type { ExecutedStep } from '../../../../src/action.ts';
-import type { PointerMark } from '../../../../src/utils/screencast-pointer.ts';
 import { type LogDestination, type TaggedLogEntry, addDestination } from '../../../../src/utils/logger.ts';
+import type { PointerMark } from '../../../../src/utils/screencast-pointer.ts';
 import { truncate } from '../../../../src/utils/strings.ts';
 import type { VideoSegment } from './video-editor.ts';
+import type { PresetSettings } from './video-preset.ts';
 
 export const TIMELINE_FILE = 'timeline.json';
 export const OVERLAY_KINDS = ['console-errors', 'console-logs', 'network', 'network-errors'];
-
-const STEP_TAIL_SECONDS = 1.5;
-const LEAD_SECONDS = 1;
-const OVERLAY_LINES = 5;
-const OVERLAY_LINE_CAP = 110;
 
 export class VideoTimeline implements LogDestination {
   private active = false;
@@ -49,9 +45,9 @@ export class VideoTimeline implements LogDestination {
     writeFileSync(path.join(dir, TIMELINE_FILE), JSON.stringify({ steps: this.steps, loading: this.loading }, null, 2), 'utf-8');
   }
 
-  idleStart(): number {
+  idleStart(preset: PresetSettings): number {
     if (!this.steps.length) return 0;
-    return Math.max(0, this.steps[0].start - LEAD_SECONDS);
+    return Math.max(0, this.steps[0].start - preset.steps.leadSeconds);
   }
 
   isEnabled(): boolean {
@@ -78,33 +74,33 @@ export class VideoTimeline implements LogDestination {
     });
   }
 
-  segments(pick: string, overlays: string[]): VideoSegment[] {
-    if (!pick) return this.steps.map((_, index) => this.stepSegment(index, overlays));
+  segments(pick: string, overlays: string[], preset: PresetSettings): VideoSegment[] {
+    if (!pick) return this.steps.map((_, index) => this.stepSegment(index, overlays, preset));
     const segments: VideoSegment[] = [];
     for (const part of pick
       .split(',')
       .map((value) => value.trim())
       .filter(Boolean)) {
       if (part.startsWith('@')) {
-        segments.push(...this.rangeSegments(part, overlays));
+        segments.push(...this.rangeSegments(part, overlays, preset));
         continue;
       }
       const [first, last = first] = part.split('-').map((value) => Number.parseInt(value, 10));
       for (let number = first; number <= last; number++) {
         if (!this.steps[number - 1]) throw new Error(`step ${number} does not exist: this recording has ${this.steps.length} steps`);
-        segments.push(this.stepSegment(number - 1, overlays));
+        segments.push(this.stepSegment(number - 1, overlays, preset));
       }
     }
     return segments;
   }
 
-  private stepSegment(index: number, overlays: string[]): VideoSegment {
+  private stepSegment(index: number, overlays: string[], preset: PresetSettings): VideoSegment {
     const step = this.steps[index];
     const next = this.steps[index + 1]?.start ?? Number.POSITIVE_INFINITY;
-    return this.withOverlay({ start: step.start, end: Math.min(next, step.end + STEP_TAIL_SECONDS), step: index + 1, url: step.url, target: step.target, done: step.end }, step, overlays);
+    return this.withOverlay({ start: step.start, end: Math.min(next, step.end + preset.steps.tailSeconds), step: index + 1, url: step.url, target: step.target, done: step.end }, step, overlays, preset);
   }
 
-  private rangeSegments(part: string, overlays: string[]): VideoSegment[] {
+  private rangeSegments(part: string, overlays: string[], preset: PresetSettings): VideoSegment[] {
     const [start, end] = part
       .slice(1)
       .split('-')
@@ -114,15 +110,15 @@ export class VideoTimeline implements LogDestination {
     return cuts.slice(1).map((cut, part) => {
       const from = cuts[part];
       const index = this.steps.findLastIndex((candidate) => candidate.start <= from);
-      return this.withOverlay({ start: from, end: cut, step: index + 1, url: this.steps[index]?.url, target: this.steps[index]?.target, done: this.steps[index]?.end }, this.steps[index], overlays);
+      return this.withOverlay({ start: from, end: cut, step: index + 1, url: this.steps[index]?.url, target: this.steps[index]?.target, done: this.steps[index]?.end }, this.steps[index], overlays, preset);
     });
   }
 
-  private withOverlay(segment: VideoSegment, step: TimelineStep | undefined, overlays: string[]): VideoSegment {
+  private withOverlay(segment: VideoSegment, step: TimelineStep | undefined, overlays: string[], preset: PresetSettings): VideoSegment {
     const shown = (step?.events || []).filter((event) => overlays.some((kind) => overlayShows(kind, event)));
     if (!shown.length) return segment;
-    const lines = new Map(shown.map((event) => [event.text, { ...event, text: truncate(event.text, OVERLAY_LINE_CAP) }]));
-    segment.events = [...lines.values()].slice(0, OVERLAY_LINES);
+    const lines = new Map(shown.map((event) => [event.text, { ...event, text: truncate(event.text, preset.events.letters) }]));
+    segment.events = [...lines.values()].slice(0, preset.events.lines);
     segment.alert = shown.some((event) => event.error);
     return segment;
   }

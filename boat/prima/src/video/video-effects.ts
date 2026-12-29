@@ -1,12 +1,8 @@
 import { commandNumber, commandPosition } from '../session-log.ts';
-import type { VideoClip, VideoSegment } from './video-editor.ts';
+import { MIN_CUT_SECONDS, type VideoClip, type VideoSegment } from './video-editor.ts';
+import type { PresetSettings } from './video-preset.ts';
 
-const TRANSITIONS: Record<string, number> = { cut: 0, fade: 0.4, slide: 0.5, zoom: 0.6 };
-export const DEFAULT_TRANSITION = { kind: 'fade', seconds: 0.24 };
-const ZOOM = 1.5;
-const MAX_ZOOM = 4;
-const MAX_TRANSITION_SECONDS = 3;
-const MIN_CUT_SECONDS = 0.06;
+// for any preset: fractions written by hand may add up to a little over 1
 const AREA_SLACK = 0.001;
 const STYLED = ['--transition', '--zoom', '--focus'];
 
@@ -14,7 +10,10 @@ export class VideoEffects {
   private effects: Effect[];
   private texts: string[] = [];
 
-  constructor(edits: { speed?: string[]; hold?: string[]; zoom?: string[]; focus?: string[]; transition?: string[]; subtitle?: string; end?: string[] }) {
+  constructor(
+    edits: { speed?: string[]; hold?: string[]; zoom?: string[]; focus?: string[]; transition?: string[]; subtitle?: string; end?: string[] },
+    private preset: PresetSettings
+  ) {
     if (edits.subtitle) this.texts.push('--subtitle');
     if (edits.end?.length) this.texts.push('--end');
     this.effects = [
@@ -161,10 +160,11 @@ export class VideoEffects {
         where = '';
         value = text;
       }
+      const { seconds: lengths, maxSeconds } = this.preset.transitions;
       const [kind, seconds] = value.split(':');
-      if (!(kind in TRANSITIONS)) throw new Error(`${effect.text}: the transition is one of ${Object.keys(TRANSITIONS).join(', ')}`);
-      effect.transition = { kind, seconds: TRANSITIONS[kind] };
-      if (seconds !== undefined) effect.transition.seconds = this.number(effect, seconds, 0, MAX_TRANSITION_SECONDS);
+      if (!(kind in lengths)) throw new Error(`${effect.text}: the transition is one of ${Object.keys(lengths).join(', ')}`);
+      effect.transition = { kind, seconds: lengths[kind] };
+      if (seconds !== undefined) effect.transition.seconds = this.number(effect, seconds, 0, maxSeconds);
       if (!where) return effect;
       const ends = where.split('>');
       if (ends.length !== 2) throw new Error(`${effect.text}: a transition goes between two places, e.g. 1>3 or 3.2>3.5`);
@@ -179,8 +179,8 @@ export class VideoEffects {
     }
     if (flag === '--zoom') {
       const [level, area] = value.split('@');
-      effect.amount = ZOOM;
-      if (level) effect.amount = this.number(effect, level, 1, MAX_ZOOM);
+      effect.amount = this.preset.camera.zoom;
+      if (level) effect.amount = this.number(effect, level, 1, this.preset.camera.maxZoom);
       if (area !== undefined) effect.area = this.area(effect, area);
       return effect;
     }

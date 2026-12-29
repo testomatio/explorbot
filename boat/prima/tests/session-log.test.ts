@@ -6,10 +6,10 @@ import { ConfigParser } from '../../../src/config.ts';
 import { SettledExpectation } from '../../../src/test-plan.ts';
 import { type EnvelopeData, renderEnvelope } from '../src/envelope.ts';
 import { Prima } from '../src/prima.ts';
+import { latestSessionFile, purposeFile, readSession, recordCommand, sessionFile, sessionsDir } from '../src/session-log.ts';
 import { VideoEditor } from '../src/video/video-editor.ts';
 import { VideoProject } from '../src/video/video-project.ts';
 import { VideoRenderer } from '../src/video/video-renderer.ts';
-import { latestSessionFile, purposeFile, readSession, recordCommand, sessionFile, sessionsDir } from '../src/session-log.ts';
 
 const session = { key: 'default', endpoint: 'ws://127.0.0.1:5000/one', title: 'prima session "default"' };
 const restarted = { ...session, endpoint: 'ws://127.0.0.1:5000/two' };
@@ -196,10 +196,11 @@ describe('prima purpose log', () => {
     const spies = [
       spyOn(VideoEditor.prototype, 'byMotion').mockImplementation((clips) => ({ used: clips, still: [] })),
       spyOn(VideoEditor, 'requireFfmpeg').mockReturnValue(undefined),
-      spyOn(VideoRenderer.prototype, 'locate').mockReturnValue('/bin/prima-video'),
-      spyOn(VideoRenderer.prototype, 'render').mockReturnValue(undefined),
+      spyOn(VideoRenderer.prototype, 'locate').mockReturnValue('/engine/index.js'),
+      spyOn(VideoRenderer.prototype, 'render').mockResolvedValue(undefined),
+      spyOn(VideoEditor.prototype, 'sheet').mockReturnValue(undefined),
     ];
-    const sized = (width: number, height: number) => ({ title: '', subtitle: '', end: [], clips: [{ number: '0001', file: '0001.webm', width, height, segments: [] }], checks: [] });
+    const sized = (width: number, height: number) => ({ title: '', subtitle: '', end: [], clips: [{ number: '0001', file: '0001.webm', width, height, segments: [] }], checks: [], passed: 1, total: 2, scenes: [], seconds: 0 });
     const write = spyOn(VideoProject.prototype, 'write').mockReturnValueOnce(sized(1440, 900)).mockReturnValue(sized(1280, 720));
 
     const output = await prima.video({ style: 'presentation' });
@@ -211,7 +212,7 @@ describe('prima purpose log', () => {
 
     expect(output).toContain('evidence: 2 checks, 1 passed');
     expect(output).toContain('#0001 1440x900');
-    expect(filled).not.toContain('not 16:9');
+    expect(filled).not.toContain('empty margins');
     expect(all[0]).toEqual({ title: 'checkout flow', subtitle: '', end: [] });
     expect(all[2]).toEqual([
       { number: '0003', text: 'the total updates', status: 'passed', evidence: 'shows 450' },

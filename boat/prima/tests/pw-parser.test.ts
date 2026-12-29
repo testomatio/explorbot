@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { isFunctionExpression, toCodeceptWrapper } from '../src/pw-parser.ts';
+import { VideoPreset } from '../src/video/video-preset.ts';
 
 describe('isFunctionExpression', () => {
   test.each([
@@ -29,7 +30,7 @@ describe('toCodeceptWrapper', () => {
   test('gives the function a caption that is drawn as a dark plate', () => {
     const code = toCodeceptWrapper('({ caption }) => caption("Open the cart")');
     expect(code).toContain('const caption = async (text)');
-    expect(code).toContain('rgba(27,28,32,0.88)');
+    expect(code).toContain(VideoPreset.load('evidence').settings.caption.css!.background);
   });
 
   test('returns the expression result so the caller can read it', () => {

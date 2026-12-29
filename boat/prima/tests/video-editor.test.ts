@@ -4,7 +4,9 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { type VideoClip, VideoEditor } from '../src/video/video-editor.ts';
+import { VideoPreset } from '../src/video/video-preset.ts';
 
+const preset = VideoPreset.load('presentation').settings;
 const hasFfmpeg = !spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).error;
 let dir = '';
 
@@ -30,7 +32,7 @@ function duration(file: string): number {
 describe.skipIf(!hasFfmpeg)('VideoEditor', () => {
   test('joins moving clips in the given order and leaves out a clip where nothing moved', () => {
     const output = path.join(dir, 'joined.webm');
-    const { used, still } = new VideoEditor().render([clip('second', 'testsrc2=size=320x240'), clip('blank', 'color=c=white:size=320x240'), clip('first', 'testsrc=size=320x240')], output);
+    const { used, still } = new VideoEditor(preset).render([clip('second', 'testsrc2=size=320x240'), clip('blank', 'color=c=white:size=320x240'), clip('first', 'testsrc=size=320x240')], output);
 
     expect(used.map((entry) => entry.title)).toEqual(['second', 'first']);
     expect(still.map((entry) => entry.title)).toEqual(['blank']);
@@ -39,7 +41,7 @@ describe.skipIf(!hasFfmpeg)('VideoEditor', () => {
 
   test('scales every clip to the size of the first one', () => {
     const output = path.join(dir, 'sized.webm');
-    new VideoEditor().render([clip('wide', 'testsrc=size=640x360'), clip('small', 'testsrc2=size=320x240')], output);
+    new VideoEditor(preset).render([clip('wide', 'testsrc=size=640x360'), clip('small', 'testsrc2=size=320x240')], output);
 
     const run = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'json', output], { encoding: 'utf-8' });
     const [stream] = JSON.parse(run.stdout).streams;
@@ -50,7 +52,7 @@ describe.skipIf(!hasFfmpeg)('VideoEditor', () => {
     const output = path.join(dir, 'condensed.webm');
     const waiting = path.join(dir, 'waiting.webm');
     spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=320x240:rate=25:duration=1', '-f', 'lavfi', '-i', 'color=c=white:size=320x240:rate=25:duration=8', '-filter_complex', '[0][1]concat=n=2:v=1', '-c:v', 'libvpx', waiting]);
-    new VideoEditor().render([{ number: '0001', title: 'waiting', file: waiting }], output);
+    new VideoEditor(preset).render([{ number: '0001', title: 'waiting', file: waiting }], output);
 
     expect(duration(output)).toBeLessThan(4);
   });
@@ -58,8 +60,8 @@ describe.skipIf(!hasFfmpeg)('VideoEditor', () => {
   test('speed and hold change the clip length, and a caption needs no escaping', () => {
     const plain = path.join(dir, 'plain.webm');
     const edited = path.join(dir, 'edited.webm');
-    new VideoEditor().render([clip('a', 'testsrc=size=320x240')], plain);
-    new VideoEditor().render([clip('b', 'testsrc=size=320x240', { speed: 2, hold: 3, caption: "Cart total: it's 3 items" })], edited);
+    new VideoEditor(preset).render([clip('a', 'testsrc=size=320x240')], plain);
+    new VideoEditor(preset).render([clip('b', 'testsrc=size=320x240', { speed: 2, hold: 3, caption: "Cart total: it's 3 items" })], edited);
 
     expect(duration(plain)).toBeCloseTo(5, 0);
     expect(duration(edited)).toBeCloseTo(2 + 1 + 3, 0);
@@ -67,7 +69,7 @@ describe.skipIf(!hasFfmpeg)('VideoEditor', () => {
 
   test('a segment without an end runs to the end of the recording', () => {
     const output = path.join(dir, 'late-start.webm');
-    new VideoEditor().render([clip('late start', 'testsrc=size=320x240', { segments: [{ start: 2.5, end: Number.POSITIVE_INFINITY }] })], output);
+    new VideoEditor(preset).render([clip('late start', 'testsrc=size=320x240', { segments: [{ start: 2.5, end: Number.POSITIVE_INFINITY }] })], output);
 
     expect(duration(output)).toBeCloseTo(1.5 + 1, 0);
   });
@@ -77,7 +79,7 @@ describe.skipIf(!hasFfmpeg)('VideoEditor', () => {
     const output = path.join(dir, 'small-change-joined.webm');
     const box = "drawbox=x=100:y=100:w=40:h=2:color=black:t=fill:enable='gte(t,3)'";
     spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=320x240:rate=25:duration=1', '-f', 'lavfi', '-i', 'color=c=white:size=320x240:rate=25:duration=4', '-filter_complex', `[0][1]concat=n=2:v=1,${box}`, '-c:v', 'libvpx', '-b:v', '2M', source]);
-    new VideoEditor().render([{ number: '0001', title: 'small change', file: source }], output);
+    new VideoEditor(preset).render([{ number: '0001', title: 'small change', file: source }], output);
 
     const pixel = spawnSync('ffmpeg', ['-v', 'error', '-sseof', '-0.2', '-i', output, '-frames:v', '1', '-vf', 'crop=20:2:110:100,scale=1:1,format=gray', '-f', 'rawvideo', '-']);
     expect(pixel.stdout[0]).toBeLessThan(100);
@@ -85,7 +87,7 @@ describe.skipIf(!hasFfmpeg)('VideoEditor', () => {
 
   test('writes nothing when no clip moved', () => {
     const output = path.join(dir, 'none.webm');
-    const { used } = new VideoEditor().render([clip('blank only', 'color=c=black:size=320x240')], output);
+    const { used } = new VideoEditor(preset).render([clip('blank only', 'color=c=black:size=320x240')], output);
 
     expect(used).toEqual([]);
     expect(existsSync(output)).toBe(false);
@@ -100,8 +102,8 @@ describe.skipIf(!hasFfmpeg)('VideoEditor steps', () => {
       { start: 0, end: 1 },
       { start: 2, end: 4 },
     ];
-    new VideoEditor().render([clip('steps', 'testsrc=size=320x240', { segments })], cut);
-    new VideoEditor().render([clip('capped-source', 'testsrc=size=320x240', { segments, stepTime: 0.5 })], capped);
+    new VideoEditor(preset).render([clip('steps', 'testsrc=size=320x240', { segments })], cut);
+    new VideoEditor(preset).render([clip('capped-source', 'testsrc=size=320x240', { segments, stepTime: 0.5 })], capped);
 
     expect(duration(cut)).toBeCloseTo(3 + 1, 0);
     expect(duration(capped)).toBeLessThan(0.5 + 0.5 + 1 + 0.3);
@@ -113,7 +115,7 @@ describe.skipIf(!hasFfmpeg)('VideoEditor steps', () => {
       { start: 0, end: 1 },
       { start: 1, end: 2, caption: "Step two: it's 100% done" },
     ];
-    const { used } = new VideoEditor().render([clip('step-caption-source', 'testsrc=size=320x240', { segments, caption: 'Whole command' })], output);
+    const { used } = new VideoEditor(preset).render([clip('step-caption-source', 'testsrc=size=320x240', { segments, caption: 'Whole command' })], output);
 
     expect(used).toHaveLength(1);
     expect(duration(output)).toBeCloseTo(2 + 1, 0);
@@ -121,7 +123,7 @@ describe.skipIf(!hasFfmpeg)('VideoEditor steps', () => {
 
   test('draws an overlay over its segment without escaping', () => {
     const output = path.join(dir, 'overlay.webm');
-    const { used } = new VideoEditor().render(
+    const { used } = new VideoEditor(preset).render(
       [
         clip('overlay-source', 'testsrc=size=320x240', {
           segments: [
@@ -161,7 +163,7 @@ describe.skipIf(!hasFfmpeg)('VideoEditor steps', () => {
       'libvpx',
       waiting,
     ]);
-    const editor = new VideoEditor();
+    const editor = new VideoEditor(preset);
     const stills = editor.stills(waiting, duration(waiting));
 
     expect(stills).toHaveLength(1);
@@ -177,7 +179,7 @@ describe.skipIf(!hasFfmpeg)('VideoEditor steps', () => {
   });
 
   test('a wait at the start or the end of a segment keeps only the beat next to the motion', () => {
-    const editor = new VideoEditor();
+    const editor = new VideoEditor(preset);
 
     expect(editor.withoutStills([{ start: 2, end: 6 }], [[1, 4]])).toEqual([{ start: 3.75, end: 6 }]);
     expect(editor.withoutStills([{ start: 0, end: 6 }], [[3, 9]])).toEqual([{ start: 0, end: 3.6 }]);
@@ -186,7 +188,7 @@ describe.skipIf(!hasFfmpeg)('VideoEditor steps', () => {
   });
 
   test('a piece left out hands its hold to the piece kept before it', () => {
-    const editor = new VideoEditor();
+    const editor = new VideoEditor(preset);
     const clip: VideoClip = {
       number: '0001',
       title: 'do',
@@ -223,7 +225,7 @@ describe.skipIf(!hasFfmpeg)('VideoEditor steps', () => {
   });
 
   test('the moments a page only showed it was loading are cut out: the piece after a cut has no transition, and the hold stays at the end', () => {
-    const editor = new VideoEditor();
+    const editor = new VideoEditor(preset);
     const transition = { kind: 'fade', seconds: 0.4 };
     const clip: VideoClip = {
       number: '0001',
@@ -256,9 +258,20 @@ describe.skipIf(!hasFfmpeg)('VideoEditor steps', () => {
       { start: 6, end: 7, caption: 'Paid' },
     ];
 
-    expect(new VideoEditor().withoutStills(steps, [[2, 9]])).toEqual([
+    expect(new VideoEditor(preset).withoutStills(steps, [[2, 9]])).toEqual([
       { start: 0, end: 2.6, caption: 'Pay' },
       { start: 5, end: 5.6, caption: 'Paid' },
     ]);
+  });
+
+  test('takes each segment apart into numbered pictures at the rate of the preset', () => {
+    const { file } = clip('apart', 'testsrc=size=320x240');
+    const segments = [
+      { start: 0, end: 1 },
+      { start: 2, end: 2.5 },
+    ];
+
+    expect(new VideoEditor(preset).takeApart(file, segments, path.join(dir, 'apart'))).toEqual([30, 15]);
+    expect(existsSync(path.join(dir, 'apart', '1', '00015.jpg'))).toBe(true);
   });
 });

@@ -54,6 +54,7 @@ prima-cli browser stop
 | `status --purpose <text>` | Show the current page and every command run with that purpose, with its verdict |
 | `report` | Turn every command of a session into one html and markdown report |
 | `video` | Join and edit the `do` and `check` recordings of a purpose into one video |
+| `install video-editor` | Install what `video --style` needs |
 | `browser start [url]` | Open a playwright-cli session for prima to drive, or report the one already open |
 | `browser stop` | Close the playwright-cli session |
 | `browser clear` | Close the session and remove the profile kept for this directory |
@@ -144,13 +145,42 @@ prima-cli video --purpose "settings" --only 1,3,4 --style presentation --speed 3
 
 Zoom and focus follow the element a step clicked or filled, which recordings keep since this version; `video --list` marks those steps with `element`.
 
-The video is 1920x1080 at 30 frames a second, the rate Prima records at, encoded once to WebM (VP9). A recording made in a 1920x1080 window fills it; a smaller 16:9 one is enlarged and looks soft. Started with `browser start --scale 1.5`, the browser records 1.5 times the pixels of the video, so the picture stays sharp up to a 1.5 times zoom. One of another shape is shown whole with empty margins, and Prima names it in the output. Resize the window with `playwright-cli resize 1920 1080` before recording, or cut an edge of the recording with `theme.crop` in `design.json`.
+The video is 1920x1080 at 30 frames a second, the rate Prima records at, encoded once to WebM (VP9). A recording made in a 1920x1080 window fills it; a smaller 16:9 one is enlarged and looks soft. Started with `browser start --scale 1.5`, the browser records 1.5 times the pixels of the video, so the picture stays sharp up to a 1.5 times zoom. One of another shape is shown whole with empty margins, and Prima names it in the output. Resize the window with `playwright-cli resize 1920 1080` before recording, or cut an edge of the recording with `recording.crop` in `preset.json`.
 
-Next to the video Prima keeps a project folder, `<purpose>-video`. Edit `design.json` (colors, fonts, labels, scene order and length) and `scenes/*.svg` there, or let your coding agent do it, and run the same command again: edits are kept, recordings and results are renewed. `STYLE.md` in that folder describes the templates and the style.
+Next to the video Prima keeps a project folder, `<purpose>-presentation`. Edit `preset.json` (sizes, times, colors, labels, scene order and length), `style.css` and `scenes/*.js` there, or let your coding agent do it, and run the same command again: edits are kept, recordings and results are renewed. `STYLE.md` in that folder describes the scenes and the style, and `sheet.jpg` shows pictures from the whole video at a glance. Add `--frames 4s,50%` to draw only these moments, as pictures, in a few seconds.
 
-To define your own style, write `./rules/prima/video/styles/<name>.md` and pass `--style <name>`. A file named `presentation.md` there replaces the built-in one. A style is guidance for the agent editing the scenes; every project starts from the same scenes.
+#### Video presets
 
-Videos are drawn by `prima-video`, a renderer built on [fframes](https://github.com/dmtrKovalenko/fframes). It is installed together with Prima, as the optional dependency `@testomatio/prima-video-<platform>`; nothing else has to be installed besides `ffmpeg`. There are builds for Linux and macOS, x64 and arm64. To use your own build, set `PRIMA_CLI_VIDEO_RENDERER` to the path of the binary. Where neither is available, as on Windows or after an install with `--omit=optional`, `--style` stops before doing any work and says so; `prima video` without it still works. Its source is in [testomatio/prima-video](https://github.com/testomatio/prima-video).
+What a video looks like is a preset: a folder with `preset.json`, where every group of numbers says in `why` what they are for, and for a styled video `style.css`, `scenes/` and `media/`. Three come with Prima:
+
+| Preset | Used by | For |
+| ------ | ------- | --- |
+| `montage` | `video` | The recordings joined one after another, with captions and logs |
+| `presentation` | `video --style presentation` | A finished video for people who did not take part |
+| `evidence` | `pw --video` | An untouched take for a bug report; styles only the caption |
+
+To make your own, write `./video-presets/<name>/preset.json` with only what differs, and pass `--style <name>`:
+
+```json
+{
+  "name": "release",
+  "extends": "presentation",
+  "theme": { "cover": { "paper": "#0F766E" } },
+  "labels": { "summary": "tests passed" }
+}
+```
+
+Files the folder has, such as `style.css` or `scenes/cover.js`, replace those of the preset it extends. A folder named like a built-in preset replaces that one, and may extend it by the same name.
+
+#### The video editor
+
+`--style` needs a video editor that does not come with Prima. Install it once, about 90 MB:
+
+```bash
+prima-cli install video-editor
+```
+
+It puts [`@hyperframes/engine`](https://github.com/heygen-com/hyperframes), the part of HyperFrames that films a page frame by frame, into `~/.explorbot/video-editor`, and the headless Chromium of Playwright when it is missing. Without it `--style` stops before doing any work and says so; `prima video` without `--style` needs only `ffmpeg`.
 
 ## AI model
 

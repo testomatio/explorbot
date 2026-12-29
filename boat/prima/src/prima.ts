@@ -35,7 +35,8 @@ import { isFunctionExpression, takePwValue, toCodeceptWrapper } from './pw-parse
 import { type PwServerDescriptor, readDescriptors, selectDescriptor } from './pw-registry.ts';
 import { type SessionRun, commandNumber, commandPosition, commandPositions, latestSessionFile, purposeFile, readSession, recordCommand, sessionFile, sessionsDir } from './session-log.ts';
 import { type VideoClip, VideoEditor } from './video/video-editor.ts';
-import { type VideoCheck, VideoProject } from './video/video-project.ts';
+import { type Storyboard, type VideoCheck, VideoProject } from './video/video-project.ts';
+import { VideoPreset } from './video/video-preset.ts';
 import { VideoRenderer } from './video/video-renderer.ts';
 import { VideoEffects } from './video/video-effects.ts';
 import { OVERLAY_KINDS, type TimelineStep, VideoTimeline } from './video/video-timeline.ts';
@@ -52,7 +53,6 @@ const MAX_BROWSER_SCALE = 3;
 const SCALE_FLAG = '--force-device-scale-factor';
 const HISTORY_TITLE_CAP = 90;
 const HISTORY_DETAIL_CAP = 160;
-const VIDEO_RATIO = 16 / 9;
 const requireLib = createRequire(import.meta.url);
 
 const VOLATILE_COLUMNS = ['CSS', 'XPath', 'Coordinates', 'eidx'];
@@ -776,8 +776,15 @@ export class Prima {
     if (missing.length) return `No recording for ${missing.map((number) => `#${number}`).join(', ')} under purpose "${purpose}". prima video --purpose "${purpose}" --list shows what was recorded.`;
     if (!selected.length) return `No successful recording under purpose "${purpose}". Run do or check with --purpose "${purpose}" --video first.`;
 
-    const effects = new VideoEffects(edits);
-    if (!edits.style && effects.styled.length) return `${effects.styled.join(', ')} ${pluralize(effects.styled.length, 'needs', 'need')} a styled video: add --style presentation`;
+    let preset = VideoPreset.load('montage');
+    let project: VideoProject | null = null;
+    if (edits.style) {
+      project = new VideoProject(purposeFile(purpose, `-${safeFilename(edits.style)}`), VideoPreset.styled(edits.style));
+      preset = project.preset;
+    }
+    const { settings } = preset;
+    const effects = new VideoEffects(edits, settings);
+    if (!project && effects.styled.length) return `${effects.styled.join(', ')} ${pluralize(effects.styled.length, 'needs', 'need')} a styled video: add --style presentation`;
     const captions = this.captions(edits.caption);
     const stepTime = Number.parseFloat(edits.stepTime || '');
     const uncut: string[] = [];
@@ -795,7 +802,7 @@ export class Prima {
       if (timeline?.loading.length && !edits.keepLoading) clip.loading = timeline.loading;
       const bySteps = picks.has(key) || captionedSteps.length > 0 || effects.cutsSteps(command.number);
       if (!edits.style && !bySteps && !clip.stepTime && !overlays.length) {
-        if (timeline) clip.segments = [{ start: timeline.idleStart(), end: Number.POSITIVE_INFINITY }];
+        if (timeline) clip.segments = [{ start: timeline.idleStart(settings), end: Number.POSITIVE_INFINITY }];
         continue;
       }
       if (!timeline?.steps.length) {
@@ -804,7 +811,7 @@ export class Prima {
         continue;
       }
       try {
-        clip.segments = timeline.segments(picks.get(key) || '', overlays);
+        clip.segments = timeline.segments(picks.get(key) || '', overlays, settings);
       } catch (error) {
         return `#${command.number}: ${(error as Error).message}`;
       }
@@ -815,9 +822,10 @@ export class Prima {
     }
 
     effects.apply(clips);
-    if (edits.style) return this.styledVideo(purpose, edits, clips, uncut);
+    const editor = new VideoEditor(settings);
+    if (project) return this.styledVideo(purpose, project, editor, edits, clips, uncut);
     const output = purposeFile(purpose, '.webm');
-    const { used, still } = new VideoEditor().render(clips, output);
+    const { used, still } = editor.render(clips, output);
     return this.videoSummary(purpose, output, used, still, uncut);
   }
 
@@ -913,43 +921,43 @@ export class Prima {
     return this.recordingStopped;
   }
 
-  private styledVideo(purpose: string, edits: VideoEdits, clips: VideoClip[], uncut: string[]): string {
+  private async styledVideo(purpose: string, project: VideoProject, editor: VideoEditor, edits: VideoEdits, clips: VideoClip[], uncut: string[]): Promise<string> {
     const renderer = new VideoRenderer();
-    const binary = renderer.locate();
-    const guide = VideoProject.styleGuide(edits.style!);
-    const checks = this.recordedChecks(purpose, edits.evidence);
+    renderer.locate();
     VideoEditor.requireFfmpeg();
+    const checks = this.recordedChecks(purpose, edits.evidence);
     const output = purposeFile(purpose, '.webm');
-    const editor = new VideoEditor();
     const { used, still } = editor.byMotion(clips);
     const summary = this.videoSummary(purpose, output, used, still, uncut);
     if (!used.length) return summary;
 
-    const project = new VideoProject(purposeFile(purpose, '-video'));
-    const storyboard = project.write({ title: edits.title || purpose, subtitle: edits.subtitle || '', end: edits.end || [] }, used, checks, guide);
-    renderer.render(binary, project.dir, output);
+    const storyboard = project.write({ title: edits.title || purpose, subtitle: edits.subtitle || '', end: edits.end || [] }, used, checks, editor);
+    if (edits.frames?.length) return ['frames:', ...(await renderer.pictures(project, storyboard, edits.frames, editor)).map((file) => `  ${file}`)].join('\n');
+    await renderer.render(project, storyboard, output, editor);
+    const sheet = path.join(project.dir, 'sheet.jpg');
+    editor.sheet(output, sheet);
 
     return [
       summary,
-      `evidence: ${checks.length} ${pluralize(checks.length, 'check')}, ${checks.filter((check) => check.status === 'passed').length} passed`,
-      ...this.marginNotes(storyboard.clips),
-      '',
+      `evidence: ${checks.length} ${pluralize(checks.length, 'check')}, ${storyboard.passed} passed`,
+      ...this.marginNotes(storyboard, project.preset),
+      `scenes:   ${storyboard.scenes.map(({ scene, at, seconds }) => `${scene} ${at.toFixed(1)}-${(at + seconds).toFixed(1)}s`).join(', ')}`,
+      `sheet:    ${sheet}`,
       `project:  ${project.dir}`,
-      'To improve the video, read STYLE.md there, edit design.json and scenes/*.svg, then run the same command again: it keeps your edits.',
-      'Look at frames without rendering it all, from the project folder:',
-      `  ${binary} strip -o strip.png        contact sheet of the whole video`,
-      `  ${binary} frame 4s,50% -o frames    single frames`,
-      `  ${binary} inspect                   missing fonts, clipped text`,
+      '',
+      'To improve the video, read STYLE.md there, edit preset.json, style.css and scenes/*.js, then run the same command again: it keeps your edits.',
+      'Add --frames 4s,50% to the command to draw only these moments, as pictures in frames/ of the project.',
     ].join('\n');
   }
 
-  private marginNotes(clips: Array<{ number: string; width: number; height: number }>): string[] {
+  private marginNotes({ clips }: Storyboard, preset: VideoPreset): string[] {
     const notes = clips.flatMap(({ number, width, height }) => {
-      if (Math.abs(width / height - VIDEO_RATIO) < 0.01) return [];
+      if (Math.abs(width / height - preset.ratio) < 0.01) return [];
       return [`  #${number} ${width}x${height}`];
     });
     if (!notes.length) return [];
-    return ['not 16:9, so unless theme.crop in design.json cuts them they have empty margins:', ...notes, 'To fill the frame, run playwright-cli resize 1920 1080 and record them again.'];
+    const { width, height } = preset.settings.canvas;
+    return [`not the shape of the ${width}x${height} frame, so unless recording.crop in preset.json cuts them they have empty margins:`, ...notes, `To fill the frame, run playwright-cli resize ${width} ${height} and record them again.`];
   }
 
   private videoSummary(purpose: string, output: string, used: VideoClip[], still: VideoClip[], uncut: string[]): string {
@@ -1811,6 +1819,7 @@ export interface VideoEdits {
   subtitle?: string;
   end?: string[];
   evidence?: string[];
+  frames?: string[];
 }
 
 export interface PrimaOptions {

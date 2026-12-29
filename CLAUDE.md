@@ -153,7 +153,7 @@ These are **data formats**: written and read back inside the runtime loop (knowl
 | Generated tests | `output/tests/*.js`, historian | runnable CodeceptJS only — rerun consumes it as a new run's input, not as internal state |
 | Screenshots / screencast | `output/…`, action.ts / historian | PNG / video files |
 | Prima video | `output/prima/purposes/<purpose>.webm`, video-editor.ts / video-renderer.ts | video file |
-| Prima video project | `output/prima/purposes/<purpose>-video/`, video-project.ts | `storyboard.json`, `footage/` and `STYLE.md` are rewritten on every run; `design.json`, `scenes/*.svg` and `media/` are copied once and then belong to the user's agent |
+| Prima video project | `output/prima/purposes/<purpose>-<style>/`, video-project.ts | `storyboard.json`, `footage/`, `STYLE.md`, `sheet.jpg` and `frames/` are rewritten; `preset.json`, `style.css`, `scenes/*.js` and `media/` are copied once from the preset (`boat/prima/video/presets/<style>/`) and then belong to the user's agent |
 
 Artifacts follow looser rules than data formats: no envelope checklist applies. The only invariants are their owners (one writer each) and that generated tests stay runnable CodeceptJS.
 
