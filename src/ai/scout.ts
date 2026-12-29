@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import dedent from 'dedent';
 import matter from 'gray-matter';
 import { outputPath } from '../config.ts';
@@ -9,12 +9,11 @@ import { loop } from '../utils/loop.ts';
 import { sanitizeFilename } from '../utils/strings.ts';
 import type { Agent } from './agent.ts';
 import type { Provider } from './provider.ts';
-import { type ScoutCorpus, createScoutTools, excludeCorpusUrls } from './scout/tools.ts';
+import { createScoutTools } from './scout/tools.ts';
 
 const MAX_ITERATIONS = 3;
 const MAX_TOOL_ROUNDTRIPS = 5;
 const CACHE_LIMIT = 40;
-const URL_LISTING_LIMIT = 40;
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
 export class Scout implements Agent {
@@ -23,11 +22,11 @@ export class Scout implements Agent {
 
   constructor(
     private provider: Provider,
-    private corpus: ScoutCorpus
+    private dirs: string[]
   ) {}
 
   isAvailable(): boolean {
-    return this.corpus.files.length > 0;
+    return this.dirs.length > 0;
   }
 
   async collectDocs(query: ScoutQuery): Promise<string> {
@@ -44,10 +43,7 @@ export class Scout implements Agent {
       return fileCached;
     }
 
-    const corpus = excludeCorpusUrls(this.corpus, query.excludeUrls || []);
-    if (corpus.files.length === 0) return '';
-
-    const result = await this.runSession(corpus, query);
+    const result = await this.runSession(query);
     if (result === null) return '';
 
     if (this.cache.size > CACHE_LIMIT) this.cache.clear();
@@ -55,9 +51,9 @@ export class Scout implements Agent {
     return result;
   }
 
-  private async runSession(corpus: ScoutCorpus, query: ScoutQuery): Promise<string | null> {
-    const { tools, scanner, getResult, finishFromText } = await createScoutTools(corpus);
-    const conversation = this.provider.startConversation(this.buildSystemPrompt(Object.keys(tools), corpus, query, scanner), 'scout', this.provider.getAgenticModel('scout'));
+  private async runSession(query: ScoutQuery): Promise<string | null> {
+    const { tools, getResult, finishFromText } = await createScoutTools(this.dirs);
+    const conversation = this.provider.startConversation(this.buildSystemPrompt(Object.keys(tools), query), 'scout', this.provider.getAgenticModel('scout'));
     conversation.addUserText(this.buildTaskPrompt(query));
 
     tag('info').log(`Scout: collecting documentation for ${query.feature || query.url || 'the current page'}`);
@@ -115,36 +111,14 @@ export class Scout implements Agent {
     return digest;
   }
 
-  private buildSystemPrompt(toolNames: string[], corpus: ScoutCorpus, query: ScoutQuery, scanner: 'rg' | 'grep'): string {
-    const urls = corpus.files.map((file) => file.url).filter(Boolean) as string[];
-    const urlless = corpus.files.filter((file) => !file.url);
-    let pagesListing = '';
-    if (urls.length > 0) {
-      const listing = urls
-        .slice(0, URL_LISTING_LIMIT)
-        .map((url) => `- ${url}`)
-        .join('\n');
-      pagesListing = `Documented pages:\n${listing}`;
-      const remaining = urls.length - URL_LISTING_LIMIT;
-      if (remaining > 0) pagesListing += `\n…and ${remaining} more — find them with ${scanner}`;
-    }
-    if (urlless.length > 0) {
-      const listing = urlless
-        .slice(0, URL_LISTING_LIMIT)
-        .map((file) => `- ${toPosix(file.path)}`)
-        .join('\n');
-      pagesListing += `\nFiles with no page URL (hand-written docs):\n${listing}`;
-    }
-
+  private buildSystemPrompt(toolNames: string[], query: ScoutQuery): string {
     const prompt = dedent`
       You are Scout — a documentation retrieval agent. You find collected documentation relevant to a testing focus and report it for test planning.
 
-      You never see the application itself. The documentation corpus is your only source of truth.
+      You never see the application itself. The documentation folders are your only source of truth.
 
-      CORPUS:
-      ${corpus.files.length} markdown files under:
-      - ${corpus.dirs.map(toPosix).join('\n- ')}
-      ${pagesListing}
+      DOCUMENTATION FOLDERS:
+      - ${this.dirs.map((dir) => toPosix(resolve(dir))).join('\n- ')}
 
       These pages are already provided to the planner in full — do not re-report them:
       ${(query.excludeUrls || []).map((url) => `- ${url}`).join('\n') || '- none'}
@@ -155,10 +129,10 @@ export class Scout implements Agent {
       Match each tool input schema exactly. Do not invent parameter names or pass extra fields.
 
       SCANNER:
-      ${scanner} is the search command. Scan the working directory through bash() — explore freely, pipelines, globs and repeated searches are fine. Read files with readFile().
+      rg is the search command. Scan the documentation folders through bash() — explore freely, pipelines, globs and repeated searches are fine. Read files with readFile().
 
       WORKFLOW:
-      1. Scan with ${scanner} using plain prose words from the focus — feature names, page purposes, capabilities
+      1. Scan with rg using plain prose words from the focus — feature names, page purposes, capabilities
       2. Read the files whose hits look most relevant
       3. Report the digest as your final message — no tool call is needed to finish
 

@@ -1,56 +1,19 @@
-import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { resolve, sep } from 'node:path';
 import { tool } from 'ai';
 import { createBashTool } from 'bash-tool';
 import dedent from 'dedent';
+import { Bash, MountableFs, OverlayFs } from 'just-bash';
 import { z } from 'zod';
-import { ConfigParser } from '../../config.ts';
 import { tag } from '../../utils/logger.ts';
-import { loadMarkdownFiles } from '../../utils/markdown-files.ts';
-import { readCaptainFile } from '../captain/file-tools.ts';
+import { sliceFileContent } from '../captain/file-tools.ts';
 
-const MAX_FILES = 500;
 const MAX_FINDINGS = 6000;
 
-let cachedScanner: 'rg' | 'grep' | null = null;
-
-export function loadScoutCorpus(dirs: string[]): ScoutCorpus {
-  const files: ScoutCorpusFile[] = [];
-  for (const dir of dirs) {
-    if (files.length >= MAX_FILES) {
-      tag('warning').log(`Scout corpus capped at ${MAX_FILES} files — remaining directories skipped`);
-      break;
-    }
-    for (const file of loadMarkdownFiles(dir, { recursive: true })) {
-      if (files.length >= MAX_FILES) break;
-      const entry: ScoutCorpusFile = { path: file.filePath };
-      if (typeof file.data.url === 'string') entry.url = file.data.url;
-      files.push(entry);
-    }
-  }
-  return { dirs, files, excludedPaths: [] };
-}
-
-export function excludeCorpusUrls(corpus: ScoutCorpus, urls: string[]): ScoutCorpus {
-  if (urls.length === 0) return corpus;
-
-  const excludedUrls = new Set(urls);
-  const files: ScoutCorpusFile[] = [];
-  const excludedPaths = [...corpus.excludedPaths];
-  for (const file of corpus.files) {
-    if (file.url && excludedUrls.has(file.url)) {
-      excludedPaths.push(file.path);
-      continue;
-    }
-    files.push(file);
-  }
-  return { dirs: corpus.dirs, files, excludedPaths };
-}
-
-export async function createScoutTools(corpus: ScoutCorpus) {
-  const scanner = detectScanner();
-  const projectRoot = ConfigParser.getInstance().getProjectRoot();
+export async function createScoutTools(dirs: string[]) {
+  const roots = [...new Set(dirs.map((dir) => resolve(dir)))].filter((dir, _, all) => !all.some((other) => dir.startsWith(`${other}${sep}`)));
+  const cwd = toPosix(roots[0]);
+  const fs = new MountableFs();
+  for (const root of roots) fs.mount(toPosix(root), new OverlayFs({ root, mountPoint: '/' }));
 
   let result = '';
   let searchedOrRead = false;
@@ -60,16 +23,9 @@ export async function createScoutTools(corpus: ScoutCorpus) {
     if (text && searchedOrRead) result = text.slice(0, MAX_FINDINGS);
   };
 
-  const files: Record<string, string> = {};
-  const readableFiles = new Set<string>();
-  for (const file of corpus.files) {
-    files[toPosix(file.path)] = readFileSync(file.path, 'utf8');
-    readableFiles.add(resolve(file.path));
-  }
-
   const toolkit = await createBashTool({
-    destination: '/',
-    files,
+    sandbox: new Bash({ fs, cwd, defenseInDepth: false }),
+    destination: cwd,
     maxOutputLength: 20000,
   });
 
@@ -87,8 +43,8 @@ export async function createScoutTools(corpus: ScoutCorpus) {
     bash,
     readFile: tool({
       description: dedent`
-        Read one documentation file from the corpus.
-        Pass the exact path returned by a search result.
+        Read one documentation file.
+        Pass the path returned by a search result.
       `,
       inputSchema: z.object({
         path: z.string().describe('File path from a search result'),
@@ -98,49 +54,20 @@ export async function createScoutTools(corpus: ScoutCorpus) {
       }),
       execute: async (input) => {
         tag('step').log(`Scout: read ${input.path}`);
-        const output = readCaptainFile(projectRoot, input, corpus.dirs);
-        if (!output.success) return output;
-        const resolvedPath = resolve(projectRoot || process.cwd(), output.path);
-        if (!readableFiles.has(resolvedPath)) {
-          return { success: false, message: 'File is outside the Scout corpus' };
+        try {
+          const content = await fs.readFile(fs.resolvePath(cwd, toPosix(input.path)));
+          searchedOrRead = true;
+          return { success: true, path: input.path, ...sliceFileContent(content, input) };
+        } catch (error) {
+          return { success: false, message: (error as Error).message };
         }
-        searchedOrRead = true;
-        return output;
       },
     }),
   };
 
-  return { tools, scanner, getResult, finishFromText };
-}
-
-function detectScanner(): 'rg' | 'grep' {
-  if (cachedScanner) return cachedScanner;
-  if (binaryRuns('rg')) {
-    cachedScanner = 'rg';
-    return cachedScanner;
-  }
-  if (binaryRuns('grep')) {
-    cachedScanner = 'grep';
-    return cachedScanner;
-  }
-  throw new Error('Scout requires ripgrep or grep on PATH — neither was found');
-}
-
-function binaryRuns(binary: 'rg' | 'grep'): boolean {
-  return spawnSync(binary, ['--version'], { stdio: 'ignore' }).status === 0;
+  return { tools, getResult, finishFromText };
 }
 
 function toPosix(path: string): string {
   return path.split('\\').join('/');
-}
-
-export interface ScoutCorpus {
-  dirs: string[];
-  files: ScoutCorpusFile[];
-  excludedPaths: string[];
-}
-
-export interface ScoutCorpusFile {
-  path: string;
-  url?: string;
 }

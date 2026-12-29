@@ -38,7 +38,7 @@ Send X-Api-Key: ${env.API_KEY} on every request'
 npx explorbot api explore /shares/tests --requirements ./requirements
 ```
 
-Before Chief plans an endpoint, Scout searches the folder for what it says about that endpoint — and about the `--focus`, when there is one — and hands Chief a digest. Chief plans scenarios that check those rules, while request shapes still come from the spec, your own requests and real responses. The digest is saved under `scout/` in the output and reused for 6 hours. A folder with no markdown files is skipped with a warning; a missing one stops the run.
+Before Chief plans an endpoint, Scout searches the folder for what it says about that endpoint — and about the `--focus`, when there is one — and hands Chief a digest. Chief plans scenarios that check those rules, while request shapes still come from the spec, your own requests and real responses. The digest is saved under `scout/` in the output and reused for 6 hours. A missing folder stops the run.
 
 ## Focus on one thing
 

@@ -28,7 +28,7 @@ describe('ApiBot requirements', () => {
   it('reads a folder, or the folder of an index file, once per run', () => {
     for (const requirements of [dir, path.join(dir, 'index.md')]) {
       const bot = fakeBot({ requirements });
-      expect(bot.agentScout().corpus.files).toHaveLength(2);
+      expect(bot.agentScout().dirs).toEqual([dir]);
       expect(bot.agentScout()).toBe(bot.agentScout());
     }
   });
@@ -38,12 +38,8 @@ describe('ApiBot requirements', () => {
     expect(fakeBot({ requirements: dir }, { agents: { scout: { enabled: false } } }).agentScout()).toBeNull();
   });
 
-  it('stops on a missing folder and plans without an empty one', async () => {
+  it('stops on a missing folder', async () => {
     await expect(fakeBot({ requirements: path.join(dir, 'nope') }).collectRequirements('/shares')).rejects.toThrow('Requirements not found');
-
-    const empty = path.join(dir, 'empty');
-    mkdirSync(empty);
-    expect(await fakeBot({ requirements: empty }).collectRequirements('/shares')).toBe('');
   });
 
   it('asks Scout about the endpoint and the focus of the run', async () => {
@@ -68,7 +64,7 @@ describe('ApiBot requirements', () => {
 
   it('plans without requirements when Scout fails', async () => {
     const bot = fakeBot({ requirements: dir });
-    bot.agents.scout = { collectDocs: async () => Promise.reject(new Error('no scanner')) };
+    bot.agents.scout = { collectDocs: async () => Promise.reject(new Error('no answer')) };
     expect(await bot.collectRequirements('/shares')).toBe('');
   });
 });

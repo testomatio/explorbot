@@ -71,7 +71,8 @@ Every CLI command that drives a browser accepts these options (`start`, `explore
 | `-s, --show` | Show browser window |
 | `--headless` | Run browser in headless mode |
 | `--incognito` | Run without recording experiences |
-| `--requirements <path>`, `--spec <path>` | Requirements to plan from: a folder of markdown, or a [Docbot application spec](../workflow/application-spec.md) directory or its `index.md` (repeatable). Two names for one option, same as `EXPLORBOT_SPEC`. Not in `docs collect` |
+| `--requirements <path>` | Requirements to plan from: a folder of markdown in any layout, searched by the Scout agent (repeatable). Not in `docs collect` |
+| `--spec <path>` | A [Docbot application spec](../workflow/application-spec.md) directory or its `index.md`, read as page knowledge (repeatable). Same as `EXPLORBOT_SPEC`. Not in `docs collect` |
 | `--session [file]` | Save/restore browser session (cookies, localStorage) from file |
 | `--engine <name>` | Browser engine to drive: `playwright` (default), `moli` or `lightpanda` |
 | `--engine-endpoint <url>` | Attach to a running browser engine over CDP instead of starting one |

@@ -8,7 +8,6 @@ import { LLMock } from '@copilotkit/aimock';
 import matter from 'gray-matter';
 import { Provider } from '../../src/ai/provider.ts';
 import { Scout } from '../../src/ai/scout.ts';
-import { loadScoutCorpus } from '../../src/ai/scout/tools.ts';
 import { ConfigParser } from '../../src/config.ts';
 
 function toolCall(id: string, name: string, args: Record<string, any>) {
@@ -72,7 +71,7 @@ describe('Scout with aimock', () => {
     mock.on({ sequenceIndex: 1 }, { toolCalls: [toolCall('r1', 'readFile', { path: path.join(corpusDir, 'invite.md') })] });
     mock.on({}, { content: '- /invite: user can invite teammates' });
 
-    const scout = new Scout(provider, loadScoutCorpus([corpusDir]));
+    const scout = new Scout(provider, [corpusDir]);
     const result = await scout.collectDocs({ url: '/invite', title: 'Invites', feature: 'invitations', excludeUrls: [] });
 
     expect(result).toBe('- /invite: user can invite teammates');
@@ -80,11 +79,9 @@ describe('Scout with aimock', () => {
 
     const systemPrompt = extractPromptText(mock.getRequests()[0]);
     expect(systemPrompt).toContain('documentation retrieval agent');
-    expect(systemPrompt).toContain('/invite');
-    expect(systemPrompt).toContain('/settings');
-    expect(systemPrompt).toContain('no page URL');
+    expect(systemPrompt).toContain(corpusDir);
+    expect(systemPrompt).not.toContain('invite.md');
     expect(systemPrompt).not.toContain('hand-written quality notes');
-    expect(systemPrompt).toMatch(/SCANNER:\s+(rg|grep)/);
     expect(extractPromptText(mock.getRequests()[0])).toContain('Focus: invitations');
 
     const offeredTools = JSON.stringify(mock.getRequests()[0]?.body?.tools);
@@ -94,8 +91,8 @@ describe('Scout with aimock', () => {
     expect(offeredTools).not.toContain('writeFile');
   });
 
-  it('returns an empty string without any AI call when the corpus is empty', async () => {
-    const scout = new Scout(provider, loadScoutCorpus([path.join(corpusDir, 'missing')]));
+  it('returns an empty string without any AI call when there are no folders', async () => {
+    const scout = new Scout(provider, []);
 
     const result = await scout.collectDocs({ url: '/invite', excludeUrls: [] });
 
@@ -107,7 +104,7 @@ describe('Scout with aimock', () => {
     mock.on({ sequenceIndex: 0 }, { toolCalls: [toolCall('b1', 'bash', { command: 'rg settings .' })] });
     mock.on({}, { content: '- /settings: documented settings' });
 
-    const scout = new Scout(provider, loadScoutCorpus([corpusDir]));
+    const scout = new Scout(provider, [corpusDir]);
     const result = await scout.collectDocs({ url: '/invite', excludeUrls: ['/invite'] });
 
     expect(result).toBe('- /settings: documented settings');
@@ -118,7 +115,7 @@ describe('Scout with aimock', () => {
   it('discards an answer that scanned or read nothing', async () => {
     mock.on({}, { content: 'The documentation describes invites and settings' });
 
-    const scout = new Scout(provider, loadScoutCorpus([corpusDir]));
+    const scout = new Scout(provider, [corpusDir]);
 
     const result = await scout.collectDocs({ url: '/invite', excludeUrls: [] });
 
@@ -131,7 +128,7 @@ describe('Scout with aimock', () => {
     }
     mock.on({}, { content: '- /invite: digest produced on the forced final turn' });
 
-    const scout = new Scout(provider, loadScoutCorpus([corpusDir]));
+    const scout = new Scout(provider, [corpusDir]);
 
     const result = await scout.collectDocs({ url: '/invite', excludeUrls: [] });
 
@@ -144,7 +141,7 @@ describe('Scout with aimock', () => {
     mock.on({ sequenceIndex: 0 }, { toolCalls: [toolCall('b1', 'bash', { command: 'rg invite .' })] });
     mock.on({}, { content: '- /invite: cached findings' });
 
-    const scout = new Scout(provider, loadScoutCorpus([corpusDir]));
+    const scout = new Scout(provider, [corpusDir]);
     const first = await scout.collectDocs({ url: '/invite', feature: 'invitations', excludeUrls: [] });
     const requestsAfterFirst = mock.getRequests().length;
 
