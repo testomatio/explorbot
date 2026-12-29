@@ -8,6 +8,8 @@ import { watchTouches, withTargets } from '../../src/utils/touches.ts';
 
 const PAGE = `<body style="margin:0;height:3000px">
   <input id="email" style="position:absolute;left:100px;top:50px;width:200px;height:20px">
+  <input id="password" style="position:absolute;left:100px;top:90px;width:200px;height:20px">
+  <select id="role" style="position:absolute;left:100px;top:130px;width:200px;height:20px"><option>User</option><option>Admin</option></select>
   <a id="next" href="#next" style="position:absolute;left:400px;top:2000px;width:100px;height:40px;display:block">Next</a>
 </body>`;
 
@@ -47,6 +49,17 @@ describe('live frames', () => {
     expect(waited).not.toHaveProperty('target');
     expect(clicked.target).toMatchObject({ x: 450, y: 2020, left: 400, top: 2000, width: 100, height: 40 });
     expect(steps[0]).not.toHaveProperty('target');
+  });
+
+  it('does not take leaving a field for touching it', async () => {
+    const startedAt = performance.now();
+    const steps = [await step(() => page.fill('#email', 'd@e.f')), await step(() => page.fill('#password', 'secret')), await step(() => page.keyboard.press('Enter')), await step(() => page.selectOption('#role', 'Admin'))];
+
+    await page.waitForTimeout(100);
+
+    const tops = withTargets(context, steps, startedAt).map((step) => step.target?.top);
+
+    expect(tops).toEqual([50, 90, 90, 130]);
   });
 
   it('forgets touches once they are given out', () => {
