@@ -7,7 +7,7 @@ import type { ModelMessage } from 'ai';
 import dedent from 'dedent';
 import { z } from 'zod';
 import { clearActivity, setActivity } from '../activity.ts';
-import { type AIConfig, PROVIDERS, configuredModels, modelName as getModelName, modelProvider } from '../config.js';
+import { type AIConfig, MODEL_ROLES, PROVIDERS, configuredModels, modelName as getModelName, modelProvider } from '../config.js';
 import { executionController } from '../execution-controller.ts';
 import { Observability } from '../observability.ts';
 import { Stats } from '../stats.ts';
@@ -128,6 +128,19 @@ export class Provider {
     await flushTelemetry();
   }
 
+  async score(name: string, value: string, comment?: string): Promise<void> {
+    const traceId = Observability.getSpan()?.spanContext().traceId;
+    if (!this.telemetryEnabled || !traceId) return;
+    const { publicKey, secretKey, baseUrl } = this.config.langfuse!;
+    const response = await fetch(`${baseUrl || 'https://cloud.langfuse.com'}/api/public/scores`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Basic ${btoa(`${publicKey}:${secretKey}`)}` },
+      body: JSON.stringify({ traceId, name, value, comment, dataType: 'CATEGORICAL' }),
+      signal: AbortSignal.timeout(5000),
+    }).catch((error) => debugLog(`Score ${name} was not sent: ${error}`));
+    if (response && !response.ok) debugLog(`Score ${name} was rejected: ${response.status}`);
+  }
+
   getModelForAgent(agentName?: string): any {
     if (!agentName) {
       return this.config.model;
@@ -240,7 +253,8 @@ export class Provider {
 
   private finalizeConfig(config: Record<string, any>, options: any, telemetry: any): void {
     if (telemetry) config.telemetry = telemetry;
-    const reasoning = this.getReasoningForAgent(options.agentName);
+    const role = MODEL_ROLES.find((name) => this.config[name] === config.model);
+    const reasoning = this.getReasoningForAgent(options.agentName) || this.config.reasoning?.[role!];
     if (reasoning) config.reasoning ??= reasoning;
   }
 
@@ -475,17 +489,21 @@ export class Provider {
     let invalidRequestFeedbackAdded = false;
     let requiredToolChoiceRelaxed = false;
     const executedStepMessages: ModelMessage[] = [];
+    const executedSteps: any[] = [];
     try {
       let response = await this.withModelRequestSlot(() =>
         withRetry(async () => {
           const stepMessages: ModelMessage[] = [];
+          const steps: any[] = [];
           const onStepEnd = (step: any) => {
             stepMessages.push(...(step.response?.messages || []));
+            steps.push(step);
           };
           const result = (await this.raceWithIdleTimeout((signal) => generateText({ messages: attemptMessages, ...config, abortSignal: signal, onStepEnd }), config.timeout || 30000, busy).catch((error) => {
             if (stepMessages.length > 0) {
               tag('warning').log(`Keeping ${stepMessages.length} messages from tool steps that already ran before the failure`);
               executedStepMessages.push(...stepMessages);
+              executedSteps.push(...steps);
               attemptMessages = [...attemptMessages, ...stepMessages];
             }
             if (!invalidRequestFeedbackAdded) {
@@ -511,7 +529,7 @@ export class Provider {
 
       clearActivity();
 
-      response = withExecutedSteps(response, executedStepMessages);
+      response = withExecutedSteps(response, executedStepMessages, executedSteps);
 
       // Log tool usage summary
       if (response.toolCalls && response.toolCalls.length > 0) {
@@ -527,13 +545,17 @@ export class Provider {
     } catch (error: any) {
       clearActivity();
       if (isRequiredToolChoiceError(error)) {
-        return { text: '', toolCalls: [], toolResults: [], responseMessages: executedStepMessages, usage: null };
+        return withExecutedSteps({ text: '', toolCalls: [], toolResults: [], responseMessages: [], usage: null }, executedStepMessages, executedSteps);
       }
       if (error?.name === 'AbortError') throw error;
       if (error instanceof ContextLengthError) throw error;
       if (Provider.isContextLengthError(error)) {
         const recovered = await this.recoverFromContextLength(error, attemptMessages, options, (m, o) => this.generateWithTools(m, model, tools, o));
-        return withExecutedSteps(recovered, executedStepMessages);
+        return withExecutedSteps(recovered, executedStepMessages, executedSteps);
+      }
+      if (executedSteps.length > 0) {
+        tag('warning').log(`Model call failed after ${executedSteps.length} tool steps ran — returning those steps: ${error.message}`);
+        return withExecutedSteps({ text: '', toolCalls: [], toolResults: [], responseMessages: [], usage: null }, executedStepMessages, executedSteps);
       }
       if (error.constructor?.name === 'AI_APICallError') {
         responseLog(error.message);
@@ -734,6 +756,7 @@ export class Provider {
       model: this.config.visionModel,
       abortSignal: executionController.getAbortSignal(),
     };
+    if (this.config.reasoning?.visionModel) config.reasoning ??= this.config.reasoning.visionModel;
     if (telemetry) config.telemetry = telemetry;
 
     try {
@@ -765,9 +788,13 @@ export class Provider {
   }
 }
 
-function withExecutedSteps(result: any, executed: ModelMessage[]): any {
-  if (executed.length === 0) return result;
-  return Object.defineProperty(result, 'responseMessages', { value: [...executed, ...(result.responseMessages || [])], configurable: true, enumerable: true });
+function withExecutedSteps(result: any, executed: ModelMessage[], steps: any[]): any {
+  if (executed.length === 0 && steps.length === 0) return result;
+  return Object.defineProperties(result, {
+    responseMessages: { value: [...executed, ...(result.responseMessages || [])], configurable: true, enumerable: true },
+    toolCalls: { value: [...steps.flatMap((step) => step.toolCalls || []), ...(result.toolCalls || [])], configurable: true, enumerable: true },
+    toolResults: { value: [...steps.flatMap((step) => step.toolResults || []), ...(result.toolResults || [])], configurable: true, enumerable: true },
+  });
 }
 
 function withInvalidRequestFeedback(messages: ModelMessage[], error: unknown): ModelMessage[] {

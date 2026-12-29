@@ -16,12 +16,11 @@ describe('Scout on Node.js', () => {
 
   after(() => rmSync(dir, { recursive: true, force: true }));
 
-  it('finds a scanner and searches the corpus', async () => {
-    const { createScoutTools, loadScoutCorpus } = await import(join(root, 'dist/src/ai/scout/tools.js'));
+  it('searches the folder', async () => {
+    const { createScoutTools } = await import(join(root, 'dist/src/ai/scout/tools.js'));
 
-    const { tools, scanner } = await createScoutTools(loadScoutCorpus([dir]));
+    const { tools } = await createScoutTools([dir]);
 
-    assert.ok(['rg', 'grep'].includes(scanner));
     const result = await tools.bash.execute({ command: 'grep -r teammates .' });
     assert.match(result.stdout, /invite teammates/);
   });

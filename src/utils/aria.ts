@@ -1,4 +1,5 @@
 import { parse as parseYaml } from 'yaml';
+import { extractJsonObject } from './strings.ts';
 
 // ─────────────────────────────────────────────────────────────────
 // Roles
@@ -608,13 +609,12 @@ export const ariaTemplateSignature = (snapshot: string | null): Set<string> => {
 // ─────────────────────────────────────────────────────────────────
 
 export function parseAriaLocator(ariaStr: string): { role: string; text: string } | null {
-  const trimmed = ariaStr.trim();
-  if (trimmed === '-' || trimmed === '' || trimmed === '"-"') return null;
+  const locator = extractJsonObject(ariaStr);
+  if (!locator) return null;
 
-  const match = trimmed.match(/\{\s*["']?role["']?\s*:\s*['"]([^'"]+)['"]\s*,\s*["']?(?:text|name)["']?\s*:\s*['"]([^'"]*)['"]\s*\}/);
-  if (!match) return null;
-
-  return { role: match[1], text: match[2] };
+  const text = locator.text ?? locator.name;
+  if (typeof locator.role !== 'string' || !locator.role || typeof text !== 'string') return null;
+  return { role: locator.role, text };
 }
 
 export const LARGE_ARIA_CHANGE_THRESHOLD = 50;

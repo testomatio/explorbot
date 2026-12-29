@@ -265,13 +265,13 @@ Fisherman prepares test data over the API before a scenario runs, and can also a
 
 ### Scout agent
 
-Scout retrieves documentation relevant to the page being planned and hands it to the Planner as a `<docs_context>` block, so scenarios can be grounded in what the application documents say. It is opt-in and needs documentation collected beforehand:
+Scout retrieves documentation relevant to the page being planned and hands it to the Planner as a `<docs_context>` block, so scenarios can be grounded in what the application documents say. It runs when there is documentation to search, set by `--requirements`, `--spec`, `--docs` or the config:
 
 ```javascript
 ai: {
   agents: {
     scout: {
-      enabled: true,          // Opt in — Scout never runs without this
+      enabled: true,          // Set to false to keep Scout off
       dirs: ['docs'],         // Extra markdown directories to search, beyond the spec bundle
     },
     planner: {
@@ -283,10 +283,10 @@ ai: {
 
 | Option | Type | Description |
 |--------|------|-------------|
-| `enabled` | `boolean` | Turn Scout on. Default: off. |
+| `enabled` | `boolean` | Default: on when there is documentation to search. `false` keeps Scout off. |
 | `dirs` | `string[]` | Markdown directories added to the corpus, resolved relative to the project. An entry may also be a git repository URL such as `https://github.com/org/repo/tree/main/wiki`: it is cloned under `output/scout/repos` (refreshed once a day, needs `git` on PATH) and only the named sub-path is searched. The `--docs` flag adds entries for one run. |
 
-The corpus combines the [application spec](../workflow/application-spec.md) bundle (`--spec` / `EXPLORBOT_SPEC` / `dirs.spec`, set by `explorbot docs collect`) with the `dirs` above. Scout scans it with the same `bash` + `readFile` tools Captain uses: the corpus is loaded into an in-memory sandbox and the model itself runs `rg` (or `grep` — whichever is installed) to explore it. One of the two must be on PATH — Scout fails loudly when neither is found. Pages already injected for the current URL as `<application_spec>` are excluded from the Scout corpus, so the two blocks never duplicate each other. Files under `dirs` that carry no page URL are listed as hand-written notes for Scout to inspect when they are relevant.
+The corpus combines the [application spec](../workflow/application-spec.md) bundle (`--spec` / `EXPLORBOT_SPEC` / `dirs.spec`, set by `explorbot docs collect`) with the `--requirements` folders and the `dirs` above. Scout gets the folders and searches them itself with `bash` and `readFile`, so any number of files in any layout works. The search runs in a sandbox that sees only these folders and cannot change them; nothing has to be installed. Hidden files and folders are searched only when Scout asks for them. Pages already injected for the current URL as `<application_spec>` are named to Scout, so it does not report them again.
 
 ### Explore
 
@@ -316,6 +316,21 @@ playwright: {
   // browser: 'firefox',  // Better privacy testing
   // browser: 'webkit',   // Safari/iOS testing
 }
+```
+
+### Browser engine
+
+`engine` holds the settings of each browser engine, and `defaultEngine` picks the one a run uses: `playwright` (the default, launches the selected browser itself) or `moli` or `lightpanda`, which start their own server — or attach to `endpoint` — and are driven over CDP. `--engine <name>` and its environment twin `EXPLORBOT_ENGINE` override the default for one run and read that engine's settings here. The `playwright` section keeps configuring the helper for every engine. The other engines drive Chromium only. See [Browser engines](../web-testing/engines.md).
+
+```javascript
+defaultEngine: 'moli',             // 'playwright' (default) | 'moli' | 'lightpanda'
+engine: {
+  moli: {
+    // endpoint: 'http://127.0.0.1:9222', // attach to a running server; omit to start one
+    // binary: 'moli',                    // or the MOLI_PATH / LIGHTPANDA_PATH environment variable
+    // args: ['--realtime'],              // arguments of "moli serve" or "lightpanda serve"
+  },
+},
 ```
 
 ### Viewport and window size
@@ -556,6 +571,16 @@ export default {
     webkit: { args: [] },          // WebKit-specific args
   },
 
+  // Browser engines: settings per engine, and the one a run uses (optional)
+  // defaultEngine: 'moli',        // 'playwright' (default) | 'moli' | 'lightpanda'; see web-testing/engines.md
+  engine: {
+    // moli: {
+    //   endpoint: 'http://127.0.0.1:9222', // attach to a running engine server instead of starting one
+    //   binary: 'moli',                    // engine binary, or the MOLI_PATH environment variable
+    //   args: ['--realtime'],              // engine server arguments
+    // },
+  },
+
   // AI provider settings
   ai: {
     model: groq('openai/gpt-oss-20b'),   // Default model instance (required)
@@ -563,6 +588,7 @@ export default {
     visionModel: groq('meta-llama/llama-4-scout-17b-16e-instruct'),  // Model for screenshot analysis; setting it enables vision features
     decisionModel: { provider: 'openrouter', model: 'typesafe/jev-1.13' }, // Optional; see providers docs
     toolChoice: 'auto',            // Optional; forces this tool-choice mode for every agent. recommendedModels sets it when the provider needs it
+    reasoning: { model: 'low' },   // Optional; default reasoning effort per role (model, visionModel, agenticModel). recommendedModels sets it when a model needs it; an agent's own reasoning wins
     config: {},                    // Additional provider config
     langfuse: {                    // Observability settings
       enabled: true,
@@ -658,6 +684,7 @@ export default {
 - [API testing](../api-testing/basics.md) — API testing setup and commands
 - [AI providers](../basics/providers.md) — provider setup examples
 - [Decisions](../web-testing/decisions.md) — the optional decision model and its fallbacks
+- [Browser engines](../web-testing/engines.md) — Playwright, Moli and the engine probe
 - [Agents](../web-testing/agents.md) — agent descriptions and workflows
 - [Agent hooks](../web-testing/hooks.md) — custom code before and after an agent runs
 - [Researcher agent](../web-testing/researcher.md) — Researcher configuration and usage

@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { tool } from 'ai';
 import { createBashTool } from 'bash-tool';
+import { Bash } from 'just-bash';
 import { z } from 'zod';
 import { tag } from '../utils/logger.ts';
 import type { ReadCaptainFileInput, ReadCaptainFileResult } from './captain/file-tools.ts';
@@ -19,6 +20,7 @@ export async function createSandbox(options: SandboxOptions) {
   };
 
   const toolkit = await createBashTool({
+    sandbox: new Bash({ cwd: '/', defenseInDepth: false }),
     destination: '/',
     files: options.files,
     maxFiles: 0,

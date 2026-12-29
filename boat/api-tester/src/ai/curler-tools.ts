@@ -1,13 +1,17 @@
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tool } from 'ai';
 import dedent from 'dedent';
-import { expect } from 'expect';
 import { z } from 'zod';
 import type { RequestStore } from '../../../../src/api/request-store.ts';
 import type { Test, TestResultType } from '../../../../src/test-plan.ts';
 import { TestResult } from '../../../../src/test-plan.ts';
 import { tag } from '../../../../src/utils/logger.ts';
 import type { ApiClient } from '../api-client.ts';
+
+const { expect } = createRequire(import.meta.url)('expect');
+
+export const REPORT_MESSAGE_RULE = 'Message the user reads in the test report. Follow <report_message>.';
 
 const readResponseData = (responseFile: string) => {
   return JSON.parse(readFileSync(responseFile, 'utf8'));
@@ -29,8 +33,11 @@ function summarizeStructure(value: unknown, depth = 0): string {
 }
 
 export function createCurlerTools(apiClient: ApiClient, requestState: RequestStore, test: Test, searchSpec?: (query: string) => string) {
+  let inFlight: { signature: string; call: Promise<any> } | null = null;
+
   const commitVerification = (label: string, passed: boolean, failDetail: string) => {
     const activeNote = test.startNote(label);
+    tag('data').log('check', { text: label, passed });
     if (passed) {
       tag('success').log(`${label} passed`);
       activeNote.commit(TestResult.PASSED);
@@ -38,6 +45,59 @@ export function createCurlerTools(apiClient: ApiClient, requestState: RequestSto
       tag('warning').log(`${label} failed — ${failDetail}`);
       activeNote.commit(TestResult.FAILED);
     }
+  };
+
+  const send = async (input: RequestInput) => {
+    tag('step').log(`${input.method} ${input.path}`);
+    const activeNote = test.startNote(`${input.method} ${input.path}`);
+
+    const result = await apiClient.request({
+      method: input.method,
+      path: input.path,
+      headers: input.headers,
+      body: input.body,
+      queryParams: input.queryParams,
+    });
+
+    requestState.addMadeRequest(result);
+
+    if (result.error) {
+      tag('error').log(`${input.method} ${input.path} > Network error: ${result.error}`);
+      activeNote.commit(TestResult.FAILED);
+      return {
+        success: false,
+        error: result.error,
+        curlCommand: result.toCurlCommand(),
+      };
+    }
+
+    const statusLine = `${result.status} ${result.statusText}`;
+    const bodyString = input.body ? (typeof input.body === 'string' ? input.body : JSON.stringify(input.body, null, 2)) : undefined;
+    test.addStep(`${input.method} ${input.path} > ${statusLine} (${result.timing}ms)`, result.timing, undefined, undefined, bodyString, [result.responseFile]);
+
+    if (result.status >= 400) {
+      tag('error').log(`${input.method} ${input.path} > ${statusLine} (${result.timing}ms)`);
+      activeNote.commit(TestResult.FAILED);
+    } else {
+      tag('success').log(`${input.method} ${input.path} > ${statusLine} (${result.timing}ms)`);
+      activeNote.commit(TestResult.PASSED);
+    }
+
+    if (bodyString) {
+      tag('multiline').log(`Request body:\n${bodyString}`);
+    }
+    tag('multiline').log(`Response body:\n${result.rawResponseBody}`);
+
+    const reply: RequestReply = {
+      success: result.status < 400,
+      status: result.status,
+      statusText: result.statusText,
+      timing: result.timing,
+      responsePreview: result.rawResponseBody.substring(0, 500),
+      responseFile: result.responseFile,
+      curlCommand: result.toCurlCommand(),
+    };
+    return reply;
   };
 
   return {
@@ -51,59 +111,26 @@ export function createCurlerTools(apiClient: ApiClient, requestState: RequestSto
         method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']).describe('HTTP method'),
         path: z.string().describe('API path (e.g., /users, /users/1)'),
         headers: z.record(z.string(), z.string()).optional().describe('Additional headers'),
-        body: z.any().optional().describe('Request body (JSON object or string)'),
+        body: z
+          .union([z.record(z.string(), z.unknown()), z.array(z.unknown()), z.string()])
+          .optional()
+          .describe('Request body: a JSON object or array, or the raw text to send'),
         queryParams: z.record(z.string(), z.string()).optional().describe('Query parameters'),
       }),
       execute: async (input) => {
-        tag('step').log(`${input.method} ${input.path}`);
-        const activeNote = test.startNote(`${input.method} ${input.path}`);
-
-        const result = await apiClient.request({
-          method: input.method,
-          path: input.path,
-          headers: input.headers,
-          body: input.body,
-          queryParams: input.queryParams,
-        });
-
-        requestState.addMadeRequest(result);
-
-        if (result.error) {
-          tag('error').log(`${input.method} ${input.path} > Network error: ${result.error}`);
-          activeNote.commit(TestResult.FAILED);
-          return {
-            success: false,
-            error: result.error,
-            curlCommand: result.toCurlCommand(),
-          };
+        const signature = JSON.stringify([input.method, input.path, input.queryParams, input.headers, input.body]);
+        const isRead = ['GET', 'HEAD', 'OPTIONS'].includes(input.method);
+        if (!isRead && inFlight?.signature === signature) {
+          tag('warning').log(`${input.method} ${input.path} > sent again in the same step, answering from its result`);
+          const earlier = await inFlight.call;
+          return { ...earlier, repeated: true, note: 'The same request was sent again in the same step. The answer of the first one is returned and nothing new was sent.' };
         }
 
-        const statusLine = `${result.status} ${result.statusText}`;
-        const bodyString = input.body ? (typeof input.body === 'string' ? input.body : JSON.stringify(input.body, null, 2)) : undefined;
-        test.addStep(`${input.method} ${input.path} > ${statusLine} (${result.timing}ms)`, result.timing, undefined, undefined, bodyString, [result.responseFile]);
-
-        if (result.status >= 400) {
-          tag('error').log(`${input.method} ${input.path} > ${statusLine} (${result.timing}ms)`);
-          activeNote.commit(TestResult.FAILED);
-        } else {
-          tag('success').log(`${input.method} ${input.path} > ${statusLine} (${result.timing}ms)`);
-          activeNote.commit(TestResult.PASSED);
-        }
-
-        if (bodyString) {
-          tag('multiline').log(`Request body:\n${bodyString}`);
-        }
-        tag('multiline').log(`Response body:\n${result.rawResponseBody}`);
-
-        return {
-          success: true,
-          status: result.status,
-          statusText: result.statusText,
-          timing: result.timing,
-          responsePreview: result.rawResponseBody.substring(0, 500),
-          responseFile: result.responseFile,
-          curlCommand: result.toCurlCommand(),
-        };
+        const call = send(input);
+        if (!isRead) inFlight = { signature, call };
+        const reply = await call;
+        if (inFlight?.call === call) inFlight = null;
+        return reply;
       },
     }),
 
@@ -186,6 +213,17 @@ export function createCurlerTools(apiClient: ApiClient, requestState: RequestSto
         assertions: z.array(z.string()).describe('JS expressions using expect(response) — e.g. "expect(response.id).toBe(1)"'),
       }),
       execute: async ({ responseFile, assertions }) => {
+        if (!assertions.length) {
+          tag('warning').log('Data check: no assertions given, nothing was verified');
+          let detail = 'Nothing was verified: give at least one assertion that checks an expected value of the response.';
+          try {
+            detail += ` Response shape: ${summarizeStructure(readResponseData(responseFile))}`;
+          } catch {
+            detail += ' The response file could not be read.';
+          }
+          return { passed: false, results: [], error: detail };
+        }
+
         let response: unknown;
         try {
           response = readResponseData(responseFile);
@@ -223,7 +261,7 @@ export function createCurlerTools(apiClient: ApiClient, requestState: RequestSto
         Use status "success" for achieved outcomes, "fail" for failures.
       `,
       inputSchema: z.object({
-        note: z.string().describe('Observation or finding'),
+        note: z.string().describe(REPORT_MESSAGE_RULE),
         status: z.enum(['success', 'fail']).optional().describe('Outcome status'),
       }),
       execute: async ({ note, status }) => {
@@ -248,7 +286,7 @@ export function createCurlerTools(apiClient: ApiClient, requestState: RequestSto
         Mark the test as complete. Use when all test goals are achieved.
       `,
       inputSchema: z.object({
-        summary: z.string().describe('Summary of what was tested and results'),
+        summary: z.string().describe(REPORT_MESSAGE_RULE),
       }),
       execute: async ({ summary }) => {
         test.summary = summary;
@@ -264,7 +302,7 @@ export function createCurlerTools(apiClient: ApiClient, requestState: RequestSto
         Abort the test. Use when the scenario cannot be completed.
       `,
       inputSchema: z.object({
-        reason: z.string().describe('Why the test cannot continue'),
+        reason: z.string().describe(`Why the test cannot continue. ${REPORT_MESSAGE_RULE}`),
       }),
       execute: async ({ reason }) => {
         test.summary = `Test stopped: ${reason}`;
@@ -275,4 +313,22 @@ export function createCurlerTools(apiClient: ApiClient, requestState: RequestSto
       },
     }),
   };
+}
+
+interface RequestInput {
+  method: string;
+  path: string;
+  headers?: Record<string, string>;
+  body?: unknown;
+  queryParams?: Record<string, string>;
+}
+
+interface RequestReply {
+  success: boolean;
+  status: number;
+  statusText: string;
+  timing: number;
+  responsePreview: string;
+  responseFile: string;
+  curlCommand: string;
 }

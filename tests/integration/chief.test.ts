@@ -117,6 +117,15 @@ describe('Chief with aimock', () => {
     expect(apiClient.defaults).toHaveLength(0);
   });
 
+  it('brings the focus into the planning request', async () => {
+    const chief = new Chief(provider as any, config, null);
+
+    await chief.plan('/notes', { focus: 'archived notes' });
+
+    const planning = mock.getRequests().find((r: any) => !isExtraction(r.body));
+    expect(extractPromptText(planning)).toContain('test one specific thing: "archived notes"');
+  });
+
   it('keeps only as many scenarios as the limit allows', async () => {
     const chief = new Chief(provider as any, config, null);
 

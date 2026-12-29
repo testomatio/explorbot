@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import type { ModelMessage } from 'ai';
 import { APICallError, tool } from 'ai';
 import { MockLanguageModelV3 } from 'ai/test';
@@ -7,6 +7,7 @@ import { AiError, Provider } from '../../src/ai/provider.js';
 import { ConfigParser } from '../../src/config.js';
 import type { AIConfig } from '../../src/config.js';
 import { executionController } from '../../src/execution-controller.js';
+import { Observability } from '../../src/observability.ts';
 import { Stats } from '../../src/stats.js';
 import { MockAIProvider } from '../mocks/ai-provider.mock.js';
 
@@ -141,6 +142,28 @@ describe('Provider', () => {
     });
 
     it.each([
+      ['the role effort by default', {}, 'model', 'low'],
+      ['the agent effort over the role effort', { agents: { tester: { reasoning: 'high' } } }, 'model', 'high'],
+      ['no effort for a role without one', {}, 'agenticModel', undefined],
+    ])('should send %s', async (_name, configured: any, role, expected) => {
+      let reasoning: any;
+      const buildModel = () =>
+        new MockLanguageModelV3({
+          provider: 'test',
+          modelId: 'reasoning-model',
+          doGenerate: async (params: any) => {
+            reasoning = params.reasoning;
+            return { text: 'ok', finishReason: 'stop', usage: { inputTokens: 1, outputTokens: 1 }, content: [{ type: 'text' as const, text: 'ok' }] };
+          },
+        });
+      Object.assign(aiConfig, { model: buildModel(), agenticModel: buildModel(), reasoning: { model: 'low' } }, configured);
+
+      await provider.chat([{ role: 'user', content: 'Hi' }], (aiConfig as any)[role], { agentName: 'tester' });
+
+      expect(reasoning).toBe(expected);
+    });
+
+    it.each([
       ['the agent', { agents: { tester: { toolChoice: 'auto' } } }],
       ['every agent', { toolChoice: 'auto' }],
       ['the agent over every agent', { toolChoice: 'none', agents: { tester: { toolChoice: 'auto' } } }],
@@ -259,6 +282,40 @@ describe('Provider', () => {
 
       expect(executed).toBe(1);
       expect(response.text).toBe('done');
+      expect(response.responseMessages.some((message: any) => message.role === 'tool')).toBe(true);
+    });
+
+    it('should return the tool steps that ran when the model call then fails on every attempt', async () => {
+      let calls = 0;
+      let executed = 0;
+      const model = new MockLanguageModelV3({
+        provider: 'test',
+        modelId: 'tool-then-provider-error-model',
+        doGenerate: (async () => {
+          calls++;
+          if (calls === 1) {
+            return { finishReason: { unified: 'tool-calls' as const, raw: 'tool_calls' }, usage: { inputTokens: 1, outputTokens: 1 }, content: [{ type: 'tool-call' as const, toolCallId: 'call-1', toolName: 'click', input: '{}' }], warnings: [] };
+          }
+          throw new APICallError({ message: "Tool call validation failed: attempted to call tool 'unknown' which was not in request.tools", url: 'http://test', requestBodyValues: {}, statusCode: 400, isRetryable: false });
+        }) as any,
+      });
+      aiConfig.retryDelay = 1;
+      const tools = {
+        click: tool({
+          description: 'Click',
+          inputSchema: z.object({}),
+          execute: async () => {
+            executed++;
+            return { success: true, action: 'click' };
+          },
+        }),
+      };
+
+      const response = await provider.generateWithTools([{ role: 'user', content: 'Use a tool' }], model, tools, { maxToolRoundtrips: 3, maxRetries: 2 });
+
+      expect(executed).toBe(1);
+      expect(response.toolCalls.map((call: any) => call.toolName)).toEqual(['click']);
+      expect(response.toolResults[0].output).toEqual({ success: true, action: 'click' });
       expect(response.responseMessages.some((message: any) => message.role === 'tool')).toBe(true);
     });
 
@@ -907,6 +964,42 @@ describe('Provider', () => {
       expect(response.text).toBe('recovered');
       expect(JSON.stringify(prompts[2])).toContain('c1');
       expect(response.responseMessages.filter((m: any) => m.role === 'tool')).toHaveLength(1);
+    });
+  });
+
+  describe('score', () => {
+    let fetchSpy: ReturnType<typeof spyOn>;
+    let spanSpy: ReturnType<typeof spyOn>;
+
+    beforeEach(() => {
+      fetchSpy = spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"id":"s1"}'));
+      spanSpy = spyOn(Observability, 'getSpan').mockReturnValue({ spanContext: () => ({ traceId: 'trace-1' }) } as any);
+      aiConfig.langfuse = { enabled: true, publicKey: 'pk', secretKey: 'sk', baseUrl: 'http://langfuse.test' };
+    });
+
+    afterEach(() => {
+      fetchSpy.mockRestore();
+      spanSpy.mockRestore();
+    });
+
+    it('attaches a categorical score to the trace being recorded', async () => {
+      (provider as any).telemetryEnabled = true;
+      await provider.score('test_result', 'passed', 'all good');
+      const [url, init] = fetchSpy.mock.calls[0];
+      expect(url).toBe('http://langfuse.test/api/public/scores');
+      expect(init.headers.Authorization).toBe(`Basic ${btoa('pk:sk')}`);
+      expect(JSON.parse(init.body)).toEqual({ traceId: 'trace-1', name: 'test_result', value: 'passed', comment: 'all good', dataType: 'CATEGORICAL' });
+    });
+
+    it('sends nothing when tracing is off', async () => {
+      await provider.score('test_result', 'passed');
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('does not fail the run when Langfuse is unreachable', async () => {
+      (provider as any).telemetryEnabled = true;
+      fetchSpy.mockRejectedValue(new Error('offline'));
+      await provider.score('test_result', 'failed');
     });
   });
 

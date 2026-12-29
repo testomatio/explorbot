@@ -3,16 +3,30 @@ import path from 'node:path';
 import dedent from 'dedent';
 import type { ChangeSet, RepoDiff } from '../../utils/git-diff.ts';
 import { listTrackedFiles, readBlobs, readTree } from '../../utils/git-diff.ts';
+import { tag } from '../../utils/logger.ts';
+import { loadMarkdownFiles } from '../../utils/markdown-files.ts';
 import { sliceFileContent } from '../captain/file-tools.ts';
 import { createSandbox } from '../sandbox.ts';
-import { type ScoutCorpus, toPosix } from '../scout/tools.ts';
 
 const MAX_REPO_FILES = 5000;
 const MAX_FILE_BYTES = 256 * 1024;
 const MAX_DIGEST = 20000;
 const BLOB_BATCH = 500;
+const MAX_SPEC_FILES = 500;
 
-export function buildChartMount(changes: ChangeSet, spec: ScoutCorpus): ChartMount {
+export function loadSpecCorpus(dirs: string[]): SpecCorpus {
+  const files = dirs.flatMap((dir) =>
+    loadMarkdownFiles(dir, { recursive: true }).map((file) => {
+      const entry: SpecCorpus['files'][number] = { path: file.filePath };
+      if (typeof file.data.url === 'string') entry.url = file.data.url;
+      return entry;
+    })
+  );
+  if (files.length > MAX_SPEC_FILES) tag('warning').log(`Odysseus reads ${MAX_SPEC_FILES} of ${files.length} documentation files`);
+  return { dirs, files: files.slice(0, MAX_SPEC_FILES) };
+}
+
+export function buildChartMount(changes: ChangeSet, spec: SpecCorpus): ChartMount {
   const files: Record<string, string> = {};
   let partial = false;
   const several = changes.repos.length > 1;
@@ -38,7 +52,7 @@ export function buildChartMount(changes: ChangeSet, spec: ScoutCorpus): ChartMou
 
   for (const file of spec.files) {
     const dir = spec.dirs.find((candidate) => !path.relative(candidate, file.path).startsWith('..')) || path.dirname(file.path);
-    files[`/spec/${toPosix(path.relative(dir, file.path))}`] = readFileSync(file.path, 'utf8');
+    files[`/spec/${path.relative(dir, file.path).split(path.sep).join('/')}`] = readFileSync(file.path, 'utf8');
   }
 
   return { files, partial };
@@ -106,6 +120,11 @@ function readTextFile(filePath: string): string | null {
   const content = readFileSync(filePath, 'utf8');
   if (content.includes('\0')) return null;
   return content;
+}
+
+export interface SpecCorpus {
+  dirs: string[];
+  files: { path: string; url?: string }[];
 }
 
 export interface ChartMount {

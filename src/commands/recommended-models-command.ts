@@ -49,8 +49,10 @@ export class RecommendedModelsCommand extends BaseCommand {
       const models: [string, string][] = [];
       for (const role of MODEL_ROLES) {
         const label = `${role} (${ROLES[role].hint})`;
-        if (roles[role]) models.push([label, roles[role]]);
-        if (!roles[role]) models.push([label, chalk.dim('not served, pair with another provider')]);
+        let value = roles[role] || chalk.dim('not served, pair with another provider');
+        const effort = roles.reasoning?.[role];
+        if (effort) value += chalk.dim(` (reasoning: ${effort})`);
+        models.push([label, value]);
       }
       if (roles.decisionModel) models.push(['decisionModel (judge)', roles.decisionModel]);
       lines.push(...renderSection('models', models, 2));

@@ -7,9 +7,11 @@ import { Observability } from '../../../../src/observability.ts';
 import type { Reporter } from '../../../../src/reporter.ts';
 import { type Test, TestResult } from '../../../../src/test-plan.ts';
 import { createDebug, tag } from '../../../../src/utils/logger.ts';
+import { RulesLoader } from '../../../../src/utils/rules-loader.ts';
 import { loop } from '../../../../src/utils/loop.ts';
 import type { ApiClient } from '../api-client.ts';
-import { createCurlerTools } from './curler-tools.ts';
+import { type SampleRequests } from '../sample-request.ts';
+import { REPORT_MESSAGE_RULE, createCurlerTools } from './curler-tools.ts';
 
 const debugLog = createDebug('explorbot:curler');
 
@@ -30,7 +32,7 @@ export class Curler {
     this.knowledgeTracker = knowledgeTracker;
   }
 
-  async test(test: Test, opts?: { specDefinition?: string; baseEndpoint?: string; searchSpec?: (query: string) => string }): Promise<{ success: boolean }> {
+  async test(test: Test, opts: CurlerTestOptions = {}): Promise<{ success: boolean }> {
     tag('info').log(`Testing: ${test.scenario}`);
     debugLog('Starting test:', test.scenario);
 
@@ -38,13 +40,13 @@ export class Curler {
     test.start();
     await this.reporter.reportTestStart();
 
-    const conversation = this.provider.startConversation(this.buildSystemPrompt(), 'curler', this.provider.getAgenticModel('curler'));
-    const tools = createCurlerTools(this.apiClient, this.requestState, test, opts?.searchSpec);
+    const conversation = this.provider.startConversation(this.buildSystemPrompt(opts.hasSpec, test.startUrl), 'curler', this.provider.getAgenticModel('curler'));
+    const tools = createCurlerTools(this.apiClient, this.requestState, test, opts.searchSpec);
 
     const knowledge = test.startUrl && this.knowledgeTracker?.renderEndpointKnowledge(test.startUrl);
     if (knowledge) conversation.addUserText(knowledge);
 
-    const initialPrompt = this.buildTestPrompt(test, opts?.specDefinition, opts?.baseEndpoint);
+    const initialPrompt = this.buildTestPrompt(test, opts);
     conversation.addUserText(initialPrompt);
 
     await Observability.run(
@@ -59,11 +61,22 @@ export class Curler {
         },
       },
       async () => {
+        let previousStep = '';
+        let repeats = 0;
+
         await loop(
           async ({ stop, iteration }) => {
             debugLog(`Iteration ${iteration}`);
 
             if (iteration > 1) {
+              let warning = '';
+              if (repeats) {
+                warning = dedent`
+                  The previous step only repeated the one before it. Do not send it again:
+                  call finish when the scenario is verified, or do something different.
+                `;
+              }
+
               const requestLog = this.requestState.toLog();
               const nextStep = dedent`
                 <request_log>
@@ -72,6 +85,7 @@ export class Curler {
 
                 <task>
                 Continue testing. Review the request log above and proceed with the next step.
+                ${warning}
                 </task>
 
                 <notes>
@@ -92,7 +106,17 @@ export class Curler {
             const toolNames = result.toolExecutions?.map((e: any) => e.toolName) || [];
             debugLog('Tool calls:', toolNames.join(', '));
 
+            const step = stepSignature(result.toolExecutions);
+            repeats = step && step === previousStep ? repeats + 1 : 0;
+            previousStep = step;
+
             if (test.hasFinished) {
+              stop();
+              return;
+            }
+
+            if (repeats >= 2) {
+              tag('warning').log('The same step keeps repeating, running final review...');
               stop();
               return;
             }
@@ -156,10 +180,10 @@ export class Curler {
     tag('info').log('Running final review...');
 
     const schema = z.object({
-      summary: z.string().describe('One-line summary of test results'),
-      goalsAchieved: z.boolean().describe('Whether the main test goals were accomplished'),
+      summary: z.string().describe(REPORT_MESSAGE_RULE),
+      goalsAchieved: z.boolean().describe('Whether the main goal of the scenario was accomplished; an expected outcome that deviates only in a minor way does not make this false'),
       failuresCritical: z.boolean().describe('Whether any assertion failures are critical enough to fail the test'),
-      details: z.string().describe('Brief explanation of what passed, what failed, and why failures are or are not critical'),
+      details: z.string().describe('What failed and why it is or is not critical, in at most two short sentences of plain product words'),
     });
 
     const model = this.provider.getAgenticModel('curler');
@@ -167,7 +191,7 @@ export class Curler {
       [
         {
           role: 'system',
-          content: this.buildFinalReviewSystemPrompt(),
+          content: this.buildFinalReviewSystemPrompt(test.startUrl),
         },
         {
           role: 'user',
@@ -212,7 +236,7 @@ export class Curler {
     }
   }
 
-  private buildTestPrompt(test: Test, specDefinition?: string, baseEndpoint?: string): string {
+  private buildTestPrompt(test: Test, opts: CurlerTestOptions): string {
     let prompt = dedent`
       <task>
       SCENARIO: ${test.scenario}
@@ -233,13 +257,33 @@ export class Curler {
       </task>
     `;
 
-    if (specDefinition) {
-      let specBlock = `\n\n<api_spec>\n${specDefinition}\n</api_spec>`;
-      if (baseEndpoint) {
+    if (opts.focus) {
+      prompt += dedent`
+
+        <focus>
+        This run is about one thing the user asked to test: "${opts.focus}"
+        Check what the scenario says about it. Everything else in the request is setup: send valid values for it and do not report on it.
+        </focus>
+      `;
+    }
+
+    if (opts.sampleRequests?.length) {
+      prompt += dedent`
+
+        <sample_requests>
+        Requests the user supplied for this API:
+        ${opts.sampleRequests.render()}
+        </sample_requests>
+      `;
+    }
+
+    if (opts.specDefinition) {
+      let specBlock = `\n\n<api_spec>\n${opts.specDefinition}\n</api_spec>`;
+      if (opts.baseEndpoint) {
         specBlock += dedent`
 
           <path_mapping>
-          IMPORTANT: The spec shows absolute paths (e.g. /api/v2/{project_id}/suites) but the base URL is ${baseEndpoint}.
+          IMPORTANT: The spec shows absolute paths (e.g. /api/v2/{project_id}/suites) but the base URL is ${opts.baseEndpoint}.
           The request tool prepends the base URL automatically.
           Use ONLY the relative path after the base prefix: e.g. /suites, /suites/{id} — NOT the full spec path.
           </path_mapping>
@@ -251,7 +295,18 @@ export class Curler {
     return prompt;
   }
 
-  private buildSystemPrompt(): string {
+  private buildSystemPrompt(hasSpec = true, url = ''): string {
+    let noSpecNote = '';
+    if (!hasSpec) {
+      noSpecNote = dedent`
+
+        <context>
+        No OpenAPI spec is available for this API and there is no schemaFor tool here.
+        Learn the response shape from each response and write Zod schemas from what you observe.
+        </context>
+      `;
+    }
+
     return dedent`
       <role>
       You are a senior API test engineer. Execute HTTP requests to test API endpoints.
@@ -277,6 +332,7 @@ export class Curler {
 
       <rules>
       - Always check HTTP status codes from the request tool result
+      - Never send a rejected request again unchanged: fix what its error message points at, or record the outcome and move on
       - After each request, verify structure with a Zod schema matching the API spec
       - Use verifyData with expect() for value assertions — "response" is the full parsed JSON, use the structure returned by verifyStructure to access the correct paths
       - For CRUD tests: create first, extract ID from preview, then read/update/delete
@@ -289,10 +345,13 @@ export class Curler {
       - This also applies when testing an unsupported method: the server may unexpectedly accept it, so never probe destructively against pre-existing data
       - If a scenario-owned target cannot be created, use stop rather than risking existing data
       </rules>
+      ${noSpecNote}
+
+      ${RulesLoader.loadRules('curler', ['report-message'], url)}
     `;
   }
 
-  private buildFinalReviewSystemPrompt(): string {
+  private buildFinalReviewSystemPrompt(url: string): string {
     return dedent`
       You evaluate API test results.
       Analyze notes and request log to determine if test goals were achieved.
@@ -315,6 +374,26 @@ export class Curler {
 
       Critical failures: 500+ errors, data not saved in positive tests, invalid data accidentally created in negative tests, broken CRUD operations.
       Minor failures: optional fields missing, cosmetic differences, extra fields in response, different-than-expected 4xx code.
+
+      A test fails only when its main goal was not reached or a failure is critical. Minor failures keep the test passing; name them in the summary.
+
+      ${RulesLoader.loadRules('curler', ['report-message'], url)}
     `;
   }
 }
+
+function stepSignature(executions: any[] = []): string {
+  if (!executions.length) return '';
+  return JSON.stringify(executions.map((execution) => [execution.toolName, execution.input]));
+}
+
+interface CurlerTestOptions {
+  specDefinition?: string;
+  baseEndpoint?: string;
+  searchSpec?: (query: string) => string;
+  hasSpec?: boolean;
+  focus?: string;
+  sampleRequests?: SampleRequests;
+}
+
+export type { CurlerTestOptions };

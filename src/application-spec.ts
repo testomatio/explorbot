@@ -2,7 +2,7 @@ import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import dedent from 'dedent';
 import { ActionResult } from './action-result.ts';
-import { APPLICATION_SPEC_PAGE_SCHEMA } from './application-spec-contract.ts';
+import { APPLICATION_SPEC_FORMAT, APPLICATION_SPEC_PAGE_SCHEMA } from './application-spec-contract.ts';
 import { ConfigParser } from './config.ts';
 import { tag } from './utils/logger.ts';
 import { loadMarkdownFiles } from './utils/markdown-files.ts';
@@ -58,12 +58,9 @@ export class ApplicationSpec {
     for (const file of allFiles) {
       if (path.resolve(file.filePath) === path.resolve(indexPath)) continue;
 
-      if (!file.data.url && file.data.format === undefined && file.data.version === undefined) continue;
+      if (file.data.format !== APPLICATION_SPEC_FORMAT) continue;
 
       const parsed = APPLICATION_SPEC_PAGE_SCHEMA.safeParse(file.data);
-      if (!parsed.success && parsed.error.issues.some((issue) => issue.path[0] === 'format')) {
-        throw new Error(`Invalid application spec format in ${file.filePath}`);
-      }
       if (!parsed.success && parsed.error.issues.some((issue) => issue.path[0] === 'version')) {
         throw new Error(`Unsupported application spec version in ${file.filePath}: ${String(file.data.version)}`);
       }

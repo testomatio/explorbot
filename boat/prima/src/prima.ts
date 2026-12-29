@@ -27,6 +27,7 @@ import { compactAriaSnapshot } from '../../../src/utils/aria.ts';
 import { browserErrorMessage } from '../../../src/utils/browser-errors.ts';
 import { pluralize } from '../../../src/utils/logger.ts';
 import { mdq } from '../../../src/utils/markdown-query.ts';
+import { Screencast } from '../../../src/utils/screencast.ts';
 import { safeFilename, truncate } from '../../../src/utils/strings.ts';
 import { type ArtifactPaths, type EnvelopeData, type HistoryEntry, type InstanceInfo, STATUS_FILE, STEP_FILES, VIDEO_FILE, readArtifacts, writeArtifacts } from './envelope.ts';
 import { isFunctionExpression, takePwValue, toCodeceptWrapper } from './pw-parser.ts';
@@ -81,7 +82,7 @@ export class Prima {
   private sessionUrl?: string;
   private attached: string | null = null;
   private session: SessionRun | null = null;
-  private recording: string | null = null;
+  private screencast: Screencast | null = null;
   private recordingStartedAt = 0;
   private timeline: VideoTimeline | null = null;
 
@@ -290,7 +291,7 @@ export class Prima {
     envelope.changes = undefined;
     envelope.verdict = { status: 'passed' };
     const open = ledger.filter((entry) => entry.status === 'open').length;
-    if (open) envelope.verdict.reason = `${open} of ${ledger.length} instructions unconfirmed`;
+    if (open) envelope.verdict = { status: 'inconclusive', reason: `${open} of ${ledger.length} instructions unconfirmed` };
 
     const blocked = ledger.filter((entry) => entry.status === 'blocked');
     if (blocked.length) {
@@ -692,26 +693,33 @@ export class Prima {
     const page = this.bot.getExplorer().page;
     if (!page) return;
     mkdirSync(this.statusDir(), { recursive: true });
-    const file = path.join(this.statusDir(), VIDEO_FILE);
-    await page.screencast.stop().catch(() => {});
-    await page.screencast.start({ path: file, size: page.viewportSize() || undefined });
-    await page.screencast.showActions({ position: 'top-left' }).catch(() => {});
-    this.recording = file;
+    const screencast = new Screencast(page, path.join(this.statusDir(), VIDEO_FILE));
+    await screencast.stop().catch(() => {});
+    await screencast.start();
+    this.screencast = screencast;
     this.recordingStartedAt = performance.now();
     this.timeline = new VideoTimeline();
     this.timeline.start(this.recordingStartedAt);
   }
 
   async stopVideo(envelope: EnvelopeData): Promise<void> {
-    if (!this.recording) return;
-    const stopped = await this.bot
-      .getExplorer()
-      .page?.screencast.stop()
+    if (!this.screencast) return;
+    const recording = this.screencast.path;
+    const stopped = await this.screencast
+      .stop()
       .then(() => true)
       .catch(() => false);
-    this.timeline?.save(path.dirname(this.recording));
+    const idle = this.timeline?.idleStart() || 0;
+    if (stopped && idle && new VideoEditor().trimStart(recording, idle)) {
+      this.timeline?.shift(idle);
+      for (const step of envelope.steps || []) {
+        if (step.at === undefined) continue;
+        step.at = Math.max(0, step.at - idle);
+      }
+    }
+    this.timeline?.save(path.dirname(recording));
     if (!stopped || !envelope.artifacts) return;
-    envelope.artifacts.video = this.recording;
+    envelope.artifacts.video = recording;
   }
 
   async video(edits: VideoEdits = {}): Promise<string> {
@@ -1152,7 +1160,7 @@ export class Prima {
         A reported instruction is finished — you will not be asked for it again and must not act on it again.
       `,
       inputSchema: z.object({
-        numbers: z.array(z.number()).describe('Numbers of the instructions now satisfied, as they are numbered in the instruction list'),
+        numbers: z.array(z.coerce.number()).describe('Numbers of the instructions now satisfied, as they are numbered in the instruction list'),
         proof: z.string().describe('What on the page shows they are satisfied'),
       }),
       execute: async () => ({ success: true, action: 'completed' }),
@@ -1166,7 +1174,7 @@ export class Prima {
         The rest of the sequence continues without it.
       `,
       inputSchema: z.object({
-        instruction: z.number().describe('Number of the instruction that cannot be carried out'),
+        instruction: z.coerce.number().describe('Number of the instruction that cannot be carried out'),
         reason: z.string().describe('What stopped it — what you looked for and what the page showed instead'),
       }),
       execute: async () => ({ success: true, action: 'blocked' }),

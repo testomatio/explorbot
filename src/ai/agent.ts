@@ -1,8 +1,8 @@
 import type { RequestStore } from '../api/request-store.ts';
+import type { PlaywrightRecorder } from '../browser-engines/playwright-recorder.ts';
 import type { ExplorbotConfig } from '../config.ts';
 import type Explorer from '../explorer.ts';
 import type { KnowledgeTracker } from '../knowledge-tracker.ts';
-import type { PlaywrightRecorder } from '../playwright-recorder.ts';
 import type { StateManager } from '../state-manager.ts';
 import type { Judge } from './judge.ts';
 import type { AIProvider } from './provider.ts';

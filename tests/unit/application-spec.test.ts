@@ -80,10 +80,19 @@ describe('ApplicationSpec', () => {
     expect(() => new ApplicationSpec('missing/docs')).toThrow('Application spec not found');
   });
 
-  it('rejects an unsupported page format', () => {
-    writeFileSync(`${projectDir}/output/docs/pages/invalid.md`, matter.stringify('# /invalid', { url: '/invalid', format: 'unknown', version: APPLICATION_SPEC_VERSION }), 'utf8');
+  it('ignores markdown that is not a Docbot page', () => {
+    const sourcesDir = `${projectDir}/output/docs/.sources/docs`;
+    mkdirSync(sourcesDir, { recursive: true });
+    writePage('users.md', '/users', 'User list');
+    writeFileSync(`${sourcesDir}/plain.md`, '# Plain', 'utf8');
+    writeFileSync(`${sourcesDir}/url.md`, matter.stringify('# Linked', { url: 'https://docs.example.com/billing' }), 'utf8');
+    writeFileSync(`${sourcesDir}/versioned.md`, matter.stringify('# Versioned', { format: 'unknown', version: 2.1 }), 'utf8');
 
-    expect(() => new ApplicationSpec('output/docs')).toThrow('Invalid application spec format');
+    const spec = new ApplicationSpec('output/docs');
+
+    expect(spec.pageCount).toBe(1);
+    expect(spec.markdownFileCount).toBe(4);
+    expect(spec.renderFor(new ActionResult({ url: '/billing' }))).toBe('');
   });
 
   it('rejects an unsupported page version', () => {

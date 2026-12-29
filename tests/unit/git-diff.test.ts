@@ -2,8 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { buildChartMount } from '../../src/ai/odysseus/tools.ts';
-import { loadScoutCorpus } from '../../src/ai/scout/tools.ts';
+import { buildChartMount, loadSpecCorpus } from '../../src/ai/odysseus/tools.ts';
 import { defaultBase, findRepoRoot, isChangeSetEmpty, readChangeSet, readRepoDiff, runGit } from '../../src/utils/git-diff.ts';
 
 describe('git-diff', () => {
@@ -125,8 +124,8 @@ describe('git-diff', () => {
   });
 
   it('mounts the files of the branch passed as from, not the checked out ones', () => {
-    const mount = buildChartMount(readChangeSet('origin/main', [{ dir: other, from: 'feature/title-limit' }]), loadScoutCorpus([]));
-    const checkedOut = buildChartMount(readChangeSet('origin/main', [{ dir: clone }]), loadScoutCorpus([]));
+    const mount = buildChartMount(readChangeSet('origin/main', [{ dir: other, from: 'feature/title-limit' }]), loadSpecCorpus([]));
+    const checkedOut = buildChartMount(readChangeSet('origin/main', [{ dir: clone }]), loadSpecCorpus([]));
     expect(mount.files['/repo/title.ts']).toBe('export const MAX_TITLE = 120;\n');
     expect(mount.files['/repo/legacy.ts']).toBeUndefined();
     expect(mount.files['/repo/logo.png']).toBeUndefined();

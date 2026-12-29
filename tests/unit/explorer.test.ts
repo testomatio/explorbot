@@ -235,11 +235,11 @@ mock.module('codeceptjs/lib/listener/store.js', () => ({
 
 import { isTemplateMatch } from '../../src/ai/planner/subpages.ts';
 import { RequestStore } from '../../src/api/request-store.ts';
+import { PlaywrightRecorder } from '../../src/browser-engines/playwright-recorder.ts';
 import { ConfigParser } from '../../src/config.ts';
 import { ExperienceTracker } from '../../src/experience-tracker.ts';
 import Explorer from '../../src/explorer.ts';
 import { KnowledgeTracker } from '../../src/knowledge-tracker.ts';
-import { PlaywrightRecorder } from '../../src/playwright-recorder.ts';
 import { Reporter } from '../../src/reporter.ts';
 import { StateManager } from '../../src/state-manager.ts';
 import { isDynamicSegment } from '../../src/utils/url-matcher.ts';

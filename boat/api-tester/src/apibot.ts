@@ -1,16 +1,19 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { AIProvider } from '../../../src/ai/provider.ts';
+import { Scout, ScoutQuery } from '../../../src/ai/scout.ts';
 import { RequestStore } from '../../../src/api/request-store.ts';
-import { extractEndpointDefinition, loadSpec, resolveEndpoints, searchEndpoints, validateSpecs } from '../../../src/api/spec-reader.ts';
+import { extractEndpointDefinition, loadSpec, resolveEndpoints, searchEndpoints } from '../../../src/api/spec-reader.ts';
+import { resolveSpecBundlePath } from '../../../src/application-spec.ts';
 import { KnowledgeTracker } from '../../../src/knowledge-tracker.ts';
 import { Reporter } from '../../../src/reporter.ts';
 import { Plan, type Test } from '../../../src/test-plan.ts';
 import { setVerboseMode, tag } from '../../../src/utils/logger.ts';
 import { Chief } from './ai/chief.ts';
-import { Curler } from './ai/curler.ts';
+import { Curler, type CurlerTestOptions } from './ai/curler.ts';
 import { ApiClient } from './api-client.ts';
 import { type ApibotConfig, ApibotConfigParser, type ApibotRunOptions } from './config.ts';
+import { SampleRequests } from './sample-request.ts';
 
 export class ApiBot {
   private configParser: ApibotConfigParser;
@@ -23,7 +26,8 @@ export class ApiBot {
   private reporter!: Reporter;
   private knowledgeTracker!: KnowledgeTracker;
   private options: ApibotOptions;
-  private apiSpec: any;
+  private apiSpec?: any;
+  private sampleRequests = new SampleRequests([]);
 
   constructor(options: ApibotOptions = {}) {
     this.options = options;
@@ -51,9 +55,15 @@ export class ApiBot {
     this.reporter = new Reporter(this.config.reporter);
     this.knowledgeTracker = new KnowledgeTracker({ knowledgeDir: this.configParser.getKnowledgeDir() });
 
-    validateSpecs(this.config.api.spec);
-    this.apiSpec = await loadSpec(this.config.api.spec!, outputDir);
-    tag('info').log('OpenAPI spec loaded');
+    if (this.config.api.spec?.length) {
+      this.apiSpec = await loadSpec(this.config.api.spec, outputDir);
+      tag('info').log('OpenAPI spec loaded');
+    } else {
+      tag('info').log('No OpenAPI spec: learning the endpoint from its responses');
+    }
+
+    this.sampleRequests = SampleRequests.parse(this.options.body);
+    this.sampleRequests.rebase((endpoint) => this.configParser.resolveEndpointPath(endpoint));
 
     await this.healthCheck();
   }
@@ -106,16 +116,37 @@ export class ApiBot {
     return (this.agents.curler ||= this.createAgent(({ ai, apiClient, requestState, knowledge }) => new Curler(ai, apiClient, requestState, this.reporter, knowledge)));
   }
 
+  agentScout(): Scout | null {
+    const requirements = this.options.requirements;
+    if (!requirements) return null;
+    if (this.config.ai?.agents?.scout?.enabled === false) return null;
+
+    return (this.agents.scout ||= this.createAgent(({ ai }) => {
+      const dir = resolveSpecBundlePath(requirements);
+      if (!dir) throw new Error(`Requirements not found: ${requirements}`);
+      return new Scout(ai, [dir]);
+    }));
+  }
+
   async plan(target: string, opts: { style?: string; fresh?: boolean } = {}): Promise<Plan> {
     if (opts.fresh) {
       this.currentPlan = undefined;
       this.agents.chief = undefined;
     }
 
-    const endpoint = this.configParser.resolveEndpointPath(target);
+    const endpoint = this.resolveEndpoint(target);
     const chief = this.agentChief();
-    const specDefinition = this.getEndpointDefinition(endpoint);
-    this.currentPlan = await chief.plan(endpoint, { style: opts.style, specDefinition, maxTests: this.options.maxTests });
+    const specDefinition = this.tryGetEndpointDefinition(endpoint);
+    const requirements = await this.collectRequirements(endpoint);
+    this.currentPlan = await chief.plan(endpoint, {
+      style: opts.style,
+      specDefinition,
+      requirements,
+      hasSpec: !!this.apiSpec,
+      focus: this.options.focus,
+      sampleRequests: this.sampleRequests,
+      maxTests: this.options.maxTests,
+    });
     const savedPath = this.savePlan();
     if (savedPath) {
       tag('info').log(`Plan saved to: ${path.relative(process.cwd(), savedPath)}`);
@@ -176,23 +207,30 @@ export class ApiBot {
   }
 
   async runTest(test: Test): Promise<{ success: boolean }> {
-    return this.agentCurler().test(test, {
+    const opts: CurlerTestOptions = {
       specDefinition: this.tryGetEndpointDefinition(test.startUrl!),
       baseEndpoint: this.config.api.baseEndpoint,
-      searchSpec: (query: string) => this.searchSpec(query),
-    });
+      hasSpec: !!this.apiSpec,
+      focus: this.options.focus,
+      sampleRequests: this.sampleRequests,
+    };
+    if (this.apiSpec) opts.searchSpec = (query: string) => this.searchSpec(query);
+    return this.agentCurler().test(test, opts);
   }
 
   getRequestState(): RequestStore {
     return this.requestState;
   }
 
-  getEndpointDefinition(endpoint: string): string {
+  getEndpointDefinition(endpoint: string): string | undefined {
+    if (!this.apiSpec) return undefined;
     return extractEndpointDefinition(this.apiSpec, endpoint, this.config.api.baseEndpoint);
   }
 
   expandEndpoints(pattern: string): string[] {
-    return resolveEndpoints(this.apiSpec, this.configParser.resolveEndpointPath(pattern), this.config.api.baseEndpoint);
+    const endpoint = this.resolveEndpoint(pattern);
+    if (!this.apiSpec) return [endpoint];
+    return resolveEndpoints(this.apiSpec, endpoint, this.config.api.baseEndpoint);
   }
 
   searchSpec(query: string): string {
@@ -208,10 +246,28 @@ export class ApiBot {
     }
   }
 
+  private resolveEndpoint(target: string): string {
+    const endpoint = this.configParser.resolveEndpointPath(target);
+    if (!this.apiSpec && (endpoint.includes('{') || endpoint.includes('*'))) throw new Error(noSpecMessage(endpoint));
+    return endpoint;
+  }
+
+  private async collectRequirements(endpoint: string): Promise<string> {
+    const scout = this.agentScout();
+    if (!scout) return '';
+
+    const query = new ScoutQuery({ url: `${this.config.api.baseEndpoint}${endpoint}`, title: `API endpoint ${endpoint}`, feature: `the ${endpoint} API endpoint` });
+    if (this.options.focus) query.feature = `${this.options.focus}, in ${query.feature}`;
+
+    return scout.collectDocs(query).catch((error: Error) => {
+      tag('warning').log(`Scout failed, planning without requirements: ${error.message}`);
+      return '';
+    });
+  }
+
   private generatePlanFilename(suffix?: string): string {
-    const endpoint = this.currentPlan?.url || '/';
-    let name = endpoint.replace(/^\//, '').replace(/[^a-zA-Z0-9]/g, '_') || 'root';
-    if (suffix) name = `${name}_${suffix}`;
+    const parts = [this.currentPlan?.url || '/', this.options.focus, suffix].filter(Boolean);
+    const name = parts.map((part) => part.replace(/^\//, '').replace(/[^a-zA-Z0-9]/g, '_')).join('_') || 'root';
     return `${name.slice(0, 200)}.md`;
   }
 }
@@ -221,3 +277,7 @@ interface ApibotOptions extends ApibotRunOptions {
 }
 
 export type { ApibotOptions };
+
+function noSpecMessage(endpoint: string): string {
+  return `Endpoint "${endpoint}" has a parameter or a pattern with no value. Without an OpenAPI spec there is nothing to fill it from: pass real values instead of {parameter} and *, or add a spec with --spec.`;
+}

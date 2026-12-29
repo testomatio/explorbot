@@ -28,11 +28,11 @@ spec/
     `-- users.md
 ```
 
-`index.md` is required and serves as a human-readable entry point. Its contents are not injected into agents. Page files may be nested anywhere below `pages/` and must use the contract below.
+This is the layout Docbot writes. `index.md` is an entry point for people and is not injected into agents. Page files may be nested anywhere in the bundle and must use the contract below.
 
 ## Page contract
 
-Every page is a Markdown file with YAML front matter:
+A page is a Markdown file with this YAML front matter:
 
 ```markdown
 ---
@@ -64,7 +64,7 @@ Lists the application's users.
 
 The front matter fields are mandatory:
 
-- `format` must be `explorbot-application-spec`.
+- `format` must be `explorbot-application-spec`. It marks the file as a spec page; a Markdown file without it is not tied to any page, only searched by [Scout](#scout).
 - `version` must be `1`.
 - `url` is the URL pattern used to select the page for the current browser state. It supports the same patterns as [knowledge files](./knowledge.md#url-patterns).
 
@@ -74,8 +74,12 @@ Screenshots and other relative links may be included for readers, but Explorbot 
 
 ## Validation
 
-Explorbot rejects a bundle when `index.md` or `pages/` is missing, when it contains no page files, or when a page has an unsupported format, version, or missing URL.
+Explorbot stops when the bundle does not exist, or when a spec page has an unsupported `version` or no `url`. Other Markdown files in the folder are never validated.
+
+## Requirements folders
+
+For a folder that Docbot did not write, such as a wiki, product requirements or a copy of a documentation site, use `--requirements <path>` (repeatable). Its files need no front matter and no particular layout: nothing is checked, and Scout searches the folder for what matters to the page being planned.
 
 ## Scout
 
-Beyond the per-URL injection, the same bundle feeds the [Scout agent](../reference/configuration.md#scout-agent): when Scout is enabled, it searches `pages/` (and any extra `ai.agents.scout.dirs`) for documentation relevant to the page being planned and reports it to the Planner. Pages already injected for the current URL are excluded from scouting, so the two channels never duplicate each other.
+Beyond the per-URL injection, the same bundle feeds the [Scout agent](../reference/configuration.md#scout-agent): when Scout is enabled, it searches the whole bundle (and any extra `ai.agents.scout.dirs`) for documentation relevant to the page being planned and reports it to the Planner. Pages already injected for the current URL are excluded from scouting, so the two channels never duplicate each other.

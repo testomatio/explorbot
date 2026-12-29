@@ -8,6 +8,7 @@ import {
   type ApiConfig as BaseApiConfig,
   ConfigMissingError,
   EXPLORBOT_CONFIG_PATHS,
+  applyRecommendedReasoning,
   createModel,
   envConfigRequested,
   materializeKnowledge,
@@ -179,6 +180,7 @@ export class ApibotConfigParser {
 
     const basePath = base.pathname.replace(/\/$/, '');
     if (!basePath) return endpointPath;
+    endpointPath = fillPathParameters(endpointPath, basePath);
     if (endpointPath === basePath) return '/';
     if (endpointPath.startsWith(`${basePath}/`)) return endpointPath.slice(basePath.length);
     return endpointPath;
@@ -276,6 +278,7 @@ export class ApibotConfigParser {
       api,
       dirs: { output: '.', knowledge: 'knowledge' },
     };
+    applyRecommendedReasoning(this.config.ai, modelSpec || provider!, 'model');
     resolveLangfuse(this.config.ai, baseEndpoint);
     this.configPath = path.join(outputRoot, 'apibot.config.js');
     this.validateConfig(this.config);
@@ -338,12 +341,24 @@ export class ApibotConfigParser {
   }
 }
 
+export function focusOption(flag?: string): string | undefined {
+  return flag || process.env.EXPLORBOT_FOCUS;
+}
+
+export function bodyOption(flag?: string): string | undefined {
+  return flag || process.env.EXPLORBOT_API_BODY;
+}
+
 export function maxTestsOption(flag?: string): number | undefined {
   const raw = flag || process.env.EXPLORBOT_MAX_TESTS;
   if (!raw) return undefined;
   const value = Number.parseInt(raw, 10);
   if (!value || value < 1) throw new Error(`--max-tests needs a positive number, got "${raw}"`);
   return value;
+}
+
+export function requirementsOption(flag?: string): string | undefined {
+  return flag || process.env.EXPLORBOT_SPEC || undefined;
 }
 
 export function stylesOption(flag?: string): string[] | undefined {
@@ -353,6 +368,17 @@ export function stylesOption(flag?: string): string[] | undefined {
   return styles;
 }
 
+function fillPathParameters(endpointPath: string, basePath: string): string {
+  const segments = endpointPath.split('/');
+  const baseSegments = basePath.split('/');
+  for (const [index, segment] of baseSegments.entries()) {
+    if (segments[index] === segment) continue;
+    if (!segments[index]?.startsWith('{')) return endpointPath;
+    segments[index] = segment;
+  }
+  return segments.join('/');
+}
+
 interface ApibotRunOptions {
   config?: string;
   path?: string;
@@ -360,8 +386,11 @@ interface ApibotRunOptions {
   baseEndpoint?: string;
   spec?: string;
   header?: string[];
+  focus?: string;
+  body?: string;
   maxTests?: number;
   styles?: string[];
+  requirements?: string;
 }
 
 export type { ApibotConfig, ApiConfig, HookFn, ApibotRunOptions };

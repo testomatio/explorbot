@@ -11,9 +11,10 @@ import { createDocsCommands } from '../boat/doc-collector/src/cli.ts';
 import { createPrimaCommands } from '../boat/prima/src/cli.ts';
 import { flushTelemetry } from '../src/ai/provider.js';
 import { HelpJsonCommand } from '../src/commands/help-json-command.js';
-import { authOption, decisionModelOption, diffOption, fromOption, knowledgeOption, repoOption, reporterOption, wsOption } from '../src/commands/options/index.js';
+import { authOption, decisionModelOption, diffOption, engineEndpointOption, engineOption, fromOption, knowledgeOption, repoOption, reporterOption, wsOption } from '../src/commands/options/index.js';
 import { PlanCommand } from '../src/commands/plan-command.js';
 import { RecommendedModelsCommand } from '../src/commands/recommended-models-command.js';
+import { SkillsCommand } from '../src/commands/skills-command.js';
 import { App } from '../src/components/App.js';
 import { StatusPane } from '../src/components/StatusPane.js';
 import { ConfigParser, EXPLORBOT_ENV_VARS, PROVIDERS, outputPath } from '../src/config.js';
@@ -66,7 +67,7 @@ program
     },
   });
 
-const globalOptions = [knowledgeOption, authOption, decisionModelOption, reporterOption, wsOption, diffOption, fromOption, repoOption];
+const globalOptions = [knowledgeOption, authOption, decisionModelOption, reporterOption, wsOption, engineOption, engineEndpointOption, diffOption, fromOption, repoOption];
 for (const option of globalOptions) option.register(program);
 const isGlobalOption = (flags: string) => globalOptions.some((option) => option.flags === flags);
 
@@ -97,6 +98,7 @@ interface CLIOptions {
   incognito?: boolean;
   session?: string | boolean;
   spec?: string | string[];
+  requirements?: string[];
   docs?: string[];
 }
 
@@ -113,6 +115,7 @@ function buildExplorBotOptions(from: string | undefined, options: CLIOptions): E
     incognito: options.incognito,
     session: options.session,
     applicationSpec: spec,
+    requirements: options.requirements,
     docs: options.docs,
   } as ExplorBotOptions;
 }
@@ -127,6 +130,7 @@ function addCommonOptions(cmd: Command): Command {
     .option('-s, --show', 'Show browser window')
     .option('--headless', 'Run browser in headless mode')
     .option('--incognito', 'Run without recording experiences')
+    .option('--requirements <path>', 'Requirements to plan from: a folder of markdown in any layout, searched by the Scout agent (repeatable)', (val: string, acc: string[]) => [...(acc || []), val])
     .option('--spec <path>', 'Use a Docbot application spec directory or index.md (repeatable)', (val: string, acc: string[]) => [...(acc || []), val])
     .option('--docs <source>', 'Documentation for the Scout agent: a markdown directory or a git repository URL such as https://github.com/org/repo/tree/main/wiki (repeatable; cloned under output/scout/repos, refreshed daily)', (val: string, acc: string[]) => [...(acc || []), val])
     .option('--session [file]', 'Save/restore browser session from file');
@@ -861,6 +865,7 @@ program
   });
 
 RecommendedModelsCommand.register(program);
+SkillsCommand.register(program);
 
 program
   .command('sites')

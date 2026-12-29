@@ -234,6 +234,10 @@ Langfuse tracks token usage per call. Use it to:
 - Find expensive operations
 - Tune prompts to reduce tokens
 
+## Evals
+
+Every finished test attaches a `test_result` score to its `test: <scenario>` trace, and the trace output holds the result, the summary and the notes. See [Evals](evals.md) for how to set up verdict review in Langfuse and label results.
+
 ## Self-Hosting Langfuse
 
 For privacy or compliance, you can self-host Langfuse. Langfuse v3 requires docker compose with Postgres, ClickHouse, and Redis — follow the [self-hosting docs](https://langfuse.com/self-hosting).

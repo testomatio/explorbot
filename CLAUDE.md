@@ -115,7 +115,7 @@ One verb each; a responsibility that can't be phrased as the verb doesn't belong
 
 Negative contract (all agents):
 
-- May persist artifacts to disk, but must not **expose filesystem operations as AI tools** — `readFile`/`writeFile`/`bash` tools belong to Captain alone (Scout shares Captain's `bash` + `readFile` over an in-memory copy of the docs corpus — nothing outside the corpus is reachable; Odysseus shares Captain's `bash` + `readFile` over a read-only copy of the repository under review — `/repo`, `/diff`, `/spec`; both build it through `src/ai/sandbox.ts`)
+- May persist artifacts to disk, but must not **expose filesystem operations as AI tools** — `readFile`/`writeFile`/`bash` tools belong to Captain alone (Scout gets `bash` + `readFile` over the documentation folders, mounted copy-on-write in a sandbox — nothing outside them is reachable or changed; Odysseus gets `bash` + `readFile` over a read-only copy of the repository under review — `/repo`, `/diff`, `/spec` — built through `src/ai/sandbox.ts`)
 - Must not instantiate CodeceptJS/Playwright — all browser interaction through Explorer/Action
 - Must not read config/env — dependencies arrive via `createAgent`
 
@@ -713,7 +713,6 @@ export default {
 
 Run `bun run format` after each code change
 After big changes run linter: `bun run lint:fix`
-Before each commit run `/changelog` skill to update CHANGELOG.md
 **Never use NodeJS**
 This application is only Bun
 
@@ -752,6 +751,14 @@ bun run format       # Format code with Biome
 bun run lint:fix     # Fix linting issues
 bun run check:fix    # Run all Biome checks and fixes
 ```
+
+### Property-based tests
+
+Prefer property-based tests with fast-check in `tests/pbt/` over example-based unit tests when a rule should hold across many inputs or sequences of actions. Good candidates include state transitions, parser round trips, normalization, and overlay detection near size or visibility thresholds.
+
+- State the invariant first. Generate valid inputs with shared generators from `tests/pbt/generators.ts`. For stateful behavior, compare each step with a simple independent model.
+- Use a focused unit test when a single example fully describes the behavior. Keep browser layout and AI interactions in integration tests.
+- Run `bun run test:pbt` separately from `bun run test:unit`. To reproduce a failure, set `PBT_SEED` to the reported seed and `PBT_RUNS` to the original run count. Use the shrunk counterexample to diagnose the bug and keep the general property as the regression test.
 
 ### Agent Integration Tests
 

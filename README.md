@@ -155,7 +155,7 @@ Handling logins, cookie banners, modals, and test data takes a few lines — see
 
 ## It also tests REST APIs
 
-Point Explorbot at an OpenAPI spec and it plans and runs API tests too. See [API Testing](docs/api-testing/basics.md).
+Point Explorbot at an API — with or without an OpenAPI spec — and it plans and runs API tests too. See [API Testing](docs/api-testing/basics.md).
 
 ## Keep going
 
@@ -164,7 +164,7 @@ When you're ready to go deeper, the [full documentation](docs/) covers everythin
 ## FAQ
 
 **Can I run it in Cursor or Claude Code?**
-Not as a replacement — Explorbot is a separate application designed for constant testing, while Cursor, Codex, and Claude Code are coding agents. But a coding agent can drive Explorbot as a terminal command or subagent: it writes the test plan, Explorbot executes it against the real app. See [Agentic Usage](docs/workflow/agentic-usage.md).
+Not as a replacement — Explorbot is a separate application designed for constant testing, while Cursor, Codex, and Claude Code are coding agents. But a coding agent can drive Explorbot as a terminal command or subagent: it writes the test plan, Explorbot executes it against the real app. Explorbot ships the skills that teach an agent to use it — `npx explorbot skills install` writes them for Claude Code, Codex and OpenCode. See [Agentic Usage](docs/workflow/agentic-usage.md).
 
 **Can I bring a Cursor or OpenAI subscription?**
 No. Explorbot needs an API key, not a chat subscription. Use pay-per-token access — Groq, OpenRouter, or OpenAI's own API.

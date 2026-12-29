@@ -9,9 +9,8 @@ import { loop } from '../utils/loop.ts';
 import { relativeToCwd } from '../utils/next-steps.ts';
 import { RulesLoader } from '../utils/rules-loader.ts';
 import type { Agent } from './agent.ts';
-import { buildChartMount, createOdysseusTools, mountDir } from './odysseus/tools.ts';
+import { type SpecCorpus, buildChartMount, createOdysseusTools, mountDir } from './odysseus/tools.ts';
 import type { Provider } from './provider.ts';
-import type { ScoutCorpus } from './scout/tools.ts';
 
 const MAX_ITERATIONS = 6;
 const MAX_TOOL_ROUNDTRIPS = 8;
@@ -26,7 +25,7 @@ export class Odysseus implements Agent {
 
   constructor(
     private provider: Provider,
-    private spec: ScoutCorpus
+    private spec: SpecCorpus
   ) {}
 
   async chart(changes: ChangeSet): Promise<ChangeDigest> {

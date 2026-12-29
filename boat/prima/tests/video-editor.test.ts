@@ -65,6 +65,13 @@ describe.skipIf(!hasFfmpeg)('VideoEditor', () => {
     expect(duration(edited)).toBeCloseTo(2 + 1 + 3, 0);
   });
 
+  test('cuts the start of a recording in place', () => {
+    const source = clip('late start', 'testsrc=size=320x240');
+
+    expect(new VideoEditor().trimStart(source.file, 2.5)).toBe(true);
+    expect(duration(source.file)).toBeCloseTo(1.5, 0);
+  });
+
   test('writes nothing when no clip moved', () => {
     const output = path.join(dir, 'none.webm');
     const { used } = new VideoEditor().render([clip('blank only', 'color=c=black:size=320x240')], output);

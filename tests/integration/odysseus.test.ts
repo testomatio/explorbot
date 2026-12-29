@@ -6,8 +6,8 @@ import { createOpenAI } from '@ai-sdk/openai';
 import { LLMock } from '@copilotkit/aimock';
 import matter from 'gray-matter';
 import { Odysseus } from '../../src/ai/odysseus.ts';
+import { loadSpecCorpus } from '../../src/ai/odysseus/tools.ts';
 import { Provider } from '../../src/ai/provider.ts';
-import { loadScoutCorpus } from '../../src/ai/scout/tools.ts';
 import { ConfigParser } from '../../src/config.ts';
 import { readDigestSections } from '../../src/utils/change-digest.ts';
 import { type ChangeSet, readChangeSet, runGit } from '../../src/utils/git-diff.ts';
@@ -89,7 +89,7 @@ describe('Odysseus with aimock', () => {
     mock.on({ sequenceIndex: 0 }, { toolCalls: [toolCall('b1', 'bash', { command: 'ls / && find /repo /diff /spec -type f' })] });
     mock.on({}, { content: validDigest });
 
-    const digest = await new Odysseus(provider, loadScoutCorpus([specDir])).chart(changes);
+    const digest = await new Odysseus(provider, loadSpecCorpus([specDir])).chart(changes);
 
     expect(digest.markdown).toBe(validDigest);
     const systemPrompt = promptText(mock.getRequests()[0]);
@@ -120,7 +120,7 @@ describe('Odysseus with aimock', () => {
   it('reuses the digest of a clean commit without calling the model', async () => {
     mock.on({ sequenceIndex: 0 }, { toolCalls: [toolCall('b1', 'bash', { command: 'ls /diff' })] });
     mock.on({}, { content: validDigest });
-    const odysseus = new Odysseus(provider, loadScoutCorpus([]));
+    const odysseus = new Odysseus(provider, loadSpecCorpus([]));
     await odysseus.chart(changes);
     mock.clearRequests();
 
@@ -136,7 +136,7 @@ describe('Odysseus with aimock', () => {
     mock.on({ sequenceIndex: 1 }, { content: '## Card title length limit\n\nThe limit is now 80.' });
     mock.on({}, { content: '## Card title length limit\n\n<!-- target: visible -->\n\nThe limit is now 80.' });
 
-    const digest = await new Odysseus(provider, loadScoutCorpus([])).chart(dirty);
+    const digest = await new Odysseus(provider, loadSpecCorpus([])).chart(dirty);
 
     expect(mock.getRequests()).toHaveLength(3);
     expect(promptText(mock.getRequests()[2])).toContain('does not match the required format');
@@ -151,7 +151,7 @@ describe('Odysseus with aimock', () => {
     mock.on({ sequenceIndex: 1 }, { content: 'I have not traced every change yet.' });
     mock.on({}, { content: validDigest });
 
-    const digest = await new Odysseus(provider, loadScoutCorpus([])).chart(dirty);
+    const digest = await new Odysseus(provider, loadSpecCorpus([])).chart(dirty);
 
     expect(mock.getRequests()).toHaveLength(3);
     expect(promptText(mock.getRequests()[2])).toContain('not the change digest');

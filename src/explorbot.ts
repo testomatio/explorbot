@@ -10,6 +10,7 @@ import { Historian } from './ai/historian.ts';
 import { Judge } from './ai/judge.ts';
 import { Navigator } from './ai/navigator.ts';
 import { Odysseus } from './ai/odysseus.ts';
+import { loadSpecCorpus } from './ai/odysseus/tools.ts';
 import { Pilot } from './ai/pilot.ts';
 import { Planner } from './ai/planner.ts';
 import { AIProvider } from './ai/provider.ts';
@@ -17,7 +18,6 @@ import { Quartermaster } from './ai/quartermaster.ts';
 import { Rerunner } from './ai/rerunner.ts';
 import { Researcher } from './ai/researcher.ts';
 import { Scout } from './ai/scout.ts';
-import { loadScoutCorpus } from './ai/scout/tools.ts';
 import { SessionAnalyst } from './ai/session-analyst.ts';
 import { Tester } from './ai/tester.ts';
 import { createAgentTools } from './ai/tools.ts';
@@ -25,12 +25,12 @@ import { ApiClient } from './api/api-client.ts';
 import { RequestStore } from './api/request-store.ts';
 import { loadSpec } from './api/spec-reader.ts';
 import { resolveSpecBundlePath } from './application-spec.ts';
+import { PlaywrightRecorder } from './browser-engines/playwright-recorder.ts';
 import type { ExplorbotConfig, ReporterConfig } from './config.js';
 import { ConfigParser } from './config.ts';
 import { ExperienceTracker } from './experience-tracker.ts';
 import Explorer from './explorer.ts';
 import { KnowledgeTracker } from './knowledge-tracker.ts';
-import { PlaywrightRecorder } from './playwright-recorder.ts';
 import { Reporter } from './reporter.ts';
 import { StateManager, WebPageState } from './state-manager.ts';
 import { Stats } from './stats.ts';
@@ -60,6 +60,7 @@ export interface ExplorBotOptions {
   reporter?: ReporterConfig;
   attachedBrowser?: Browser;
   applicationSpec?: string | string[];
+  requirements?: string[];
   docs?: string[];
 }
 
@@ -138,6 +139,9 @@ export class ExplorBot {
   async startProviderOnly(): Promise<void> {
     if (this.provider) return;
     this.config = await this.configParser.loadConfig(this.options);
+    for (const source of this.options.requirements || []) {
+      if (!resolveSpecBundlePath(source)) throw new Error(`Requirements not found: ${source}`);
+    }
     if (this.options.session === true) this.options.session = path.join(this.configParser.getOutputDir(), 'session.json');
     if (typeof this.options.session === 'string') this.options.session = path.resolve(this.options.path || '.', this.options.session);
     if (this.options.optionalAi) return this.bootstrapOptionalProvider();
@@ -397,22 +401,22 @@ export class ExplorBot {
     if (!explicitlyEnabled && !hasSpec) return null;
 
     if (dirs.length === 0) {
-      tag('warning').log('Scout enabled but no documentation found — set --docs, --spec or ai.agents.scout.dirs');
+      tag('warning').log('Scout enabled but no documentation found — set --requirements, --docs, --spec or ai.agents.scout.dirs');
       return null;
     }
 
-    return (this.agents.scout ||= this.createAgent(({ ai }) => new Scout(ai, loadScoutCorpus(dirs))));
+    return (this.agents.scout ||= this.createAgent(({ ai }) => new Scout(ai, dirs)));
   }
 
   agentOdysseus(): Odysseus {
-    return (this.agents.odysseus ||= new Odysseus(this.provider, loadScoutCorpus(this.scoutCorpusDirs())));
+    return (this.agents.odysseus ||= new Odysseus(this.provider, loadSpecCorpus(this.scoutCorpusDirs())));
   }
 
   private scoutCorpusDirs(): string[] {
     const dirs: string[] = [];
 
     const specPaths = normalizeSpecPaths(this.options.applicationSpec || this.config.dirs?.spec);
-    for (const specPath of specPaths) {
+    for (const specPath of [...specPaths, ...(this.options.requirements || [])]) {
       const bundle = resolveSpecBundlePath(specPath);
       if (bundle && existsSync(bundle)) dirs.push(bundle);
     }
