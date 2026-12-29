@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import dedent from 'dedent';
 import type { ChangeSet, RepoDiff } from '../../utils/git-diff.ts';
-import { listTrackedFiles } from '../../utils/git-diff.ts';
+import { listTrackedFiles, readBlobs, readTree } from '../../utils/git-diff.ts';
 import { sliceFileContent } from '../captain/file-tools.ts';
 import { createSandbox } from '../sandbox.ts';
 import { type ScoutCorpus, toPosix } from '../scout/tools.ts';
@@ -10,6 +10,7 @@ import { type ScoutCorpus, toPosix } from '../scout/tools.ts';
 const MAX_REPO_FILES = 5000;
 const MAX_FILE_BYTES = 256 * 1024;
 const MAX_DIGEST = 20000;
+const BLOB_BATCH = 500;
 
 export function buildChartMount(changes: ChangeSet, spec: ScoutCorpus): ChartMount {
   const files: Record<string, string> = {};
@@ -25,13 +26,11 @@ export function buildChartMount(changes: ChangeSet, spec: ScoutCorpus): ChartMou
     }
 
     let mounted = 0;
-    for (const relativePath of changedFirst(listTrackedFiles(repo.root), repo)) {
+    for (const [relativePath, content] of readRepoFiles(repo)) {
       if (mounted >= MAX_REPO_FILES) {
         partial = true;
         break;
       }
-      const content = readTextFile(path.join(repo.root, relativePath));
-      if (content === null) continue;
       files[`${repoDir}/${relativePath}`] = content;
       mounted++;
     }
@@ -68,6 +67,29 @@ export async function createOdysseusTools(files: Record<string, string>) {
 export function mountDir(root: string, repo: RepoDiff, several: boolean): string {
   if (!several) return root;
   return `${root}/${repo.name}`;
+}
+
+function* readRepoFiles(repo: RepoDiff): Generator<[string, string]> {
+  if (!repo.source) {
+    for (const relativePath of changedFirst(listTrackedFiles(repo.root), repo)) {
+      const content = readTextFile(path.join(repo.root, relativePath));
+      if (content !== null) yield [relativePath, content];
+    }
+    return;
+  }
+
+  const tree = readTree(repo.root, repo.source);
+  const paths = changedFirst([...tree.keys()], repo).filter((relativePath) => tree.get(relativePath)!.size <= MAX_FILE_BYTES);
+  for (let i = 0; i < paths.length; i += BLOB_BATCH) {
+    const batch = paths.slice(i, i + BLOB_BATCH);
+    const contents = readBlobs(
+      repo.root,
+      batch.map((relativePath) => tree.get(relativePath)!.oid)
+    );
+    for (const [index, content] of contents.entries()) {
+      if (!content.includes('\0')) yield [batch[index], content];
+    }
+  }
 }
 
 function changedFirst(tracked: string[], repo: RepoDiff): string[] {

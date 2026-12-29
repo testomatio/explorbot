@@ -23,7 +23,7 @@ export class DiffPlanCommand extends PlanCommand {
     let source = diffRequest.source;
     if (typeof opts.diff === 'string') source = opts.diff;
 
-    const digest = await new DiffCommand(this.explorBot).resolveDigest(source);
+    const digest = await new DiffCommand(this.explorBot).resolveDigest(source, opts.from as string | undefined);
     if (!digest) return;
     const sections = readDigestSections(digest.markdown);
     if (!sections.some((section) => section.target === 'web')) {

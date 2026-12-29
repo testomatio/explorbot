@@ -40,6 +40,7 @@ export class ExploreCommand extends BaseCommand {
     { flags: '--prefer <patterns>', description: 'URL patterns of deep pages to explore first (comma-separated), e.g. "**/launch,/settings/*"; Explorbot navigates to a matching page by itself' },
     { flags: '--max-depth <number>', description: 'How many page levels below the start page sub-page discovery may follow, counting both pages tests land on and links on explored pages. Default: 3' },
     { flags: '--diff [base]', description: "Explore the pages changed on the current branch first: a git ref (default: origin's default branch) or a change digest file" },
+    { flags: '--from <branch>', description: 'With --diff: branch with the changes (default: what is checked out)' },
   ];
   suggestions: Suggestion[] = [
     { command: 'navigate <page>', hint: 'go to another page' },
@@ -101,7 +102,7 @@ export class ExploreCommand extends BaseCommand {
     const mainUrl = this.getCurrentPageUrl();
     if (opts.prefer) this.prefer = splitPatterns(opts.prefer as string);
     if (!this.prefer.length) this.prefer = [...(this.explorBot.getConfig().explore?.prefer ?? [])];
-    this.prefer = [...new Set([...(await this.changedRoutes(opts.diff)), ...this.prefer, ...this.rememberedPatterns(mainUrl)])];
+    this.prefer = [...new Set([...(await this.changedRoutes(opts.diff, opts.from as string | undefined)), ...this.prefer, ...this.rememberedPatterns(mainUrl)])];
     if (mainUrl) this.pageDepths.set(normalizeUrl(mainUrl), 0);
     const startState = this.explorBot.stateManager().getCurrentState();
     const error = getStateErrorPageError(this.explorBot.stateManager().getCurrentState());
@@ -338,13 +339,13 @@ export class ExploreCommand extends BaseCommand {
     }
   }
 
-  private async changedRoutes(diff: string | boolean | undefined): Promise<string[]> {
+  private async changedRoutes(diff: string | boolean | undefined, from?: string): Promise<string[]> {
     let source = diffRequest.source;
     if (diff) source = '';
     if (typeof diff === 'string') source = diff;
     if (typeof source !== 'string') return [];
     const { DiffCommand } = await import('./diff-command.js');
-    const digest = await new DiffCommand(this.explorBot).resolveDigest(source);
+    const digest = await new DiffCommand(this.explorBot).resolveDigest(source, from);
     if (!digest) return [];
     const routes = readDigestSections(digest.markdown)
       .filter((section) => section.target === 'web')

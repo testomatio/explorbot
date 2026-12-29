@@ -65,7 +65,7 @@ describe('Odysseus with aimock', () => {
     writeFileSync(path.join(root, 'src', 'limits.ts'), 'export const MAX_CARD_TITLE = 80;\n');
     commit(root, 'Limit card titles to 80 characters');
     writeFileSync(path.join(root, '.env'), 'SECRET=untracked\n');
-    changes = readChangeSet('main', [root]);
+    changes = readChangeSet('main', [{ dir: root }]);
 
     specDir = mkdtempSync(path.join(tmpdir(), 'odysseus-spec-'));
     writeFileSync(path.join(specDir, 'cards.md'), matter.stringify('A card shows its title and description.', { url: '/boards/*/cards/*' }));

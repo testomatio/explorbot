@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-29
+
+### New CLI Options
+- **`--from <branch>`** — Names the branch with the changes for `diff`, `plan --diff`, `test --diff` and `explore --diff` when it is not the one checked out. Takes a branch, tag or commit; a branch that exists only on the remote is found as `origin/<branch>`. The checkout stays as it is, and uncommitted changes are left out.
+  ```bash
+  explorbot diff origin/main --from feature-branch
+  explorbot test --diff origin/main --from feature-branch --base-url https://pr-482.preview.example.com
+  ```
+
+### New TUI Commands
+- **`/diff --from <branch>`** — Prints and saves the change digest of a branch that is not checked out. `/plan`, `/test` and `/explore` take `--from` together with `--diff`.
+  ```
+  /diff origin/main --from feature-branch
+  /plan --diff origin/main --from feature-branch
+  ```
+
+### Changes
+- `--repo` with a git URL always reads the branch named in the URL, also when the repository was cloned earlier for another branch. Branch names with a slash work in `/tree/<branch>`.
+
 ## 2026-12-19
 
 ### New CLI Options

@@ -48,7 +48,8 @@ Three properties hold the design together:
 | Value | Source |
 |---|---|
 | base | `--diff <ref>`; without a value, `git symbolic-ref refs/remotes/origin/HEAD` |
-| range | `git merge-base <base> HEAD` → working tree, so a branch is compared to where it forked, not to commits that landed on base since |
+| source | the working tree; with `--from <branch>`, that branch, tag or commit (also looked up as `origin/<branch>`), read from git objects without a checkout |
+| range | `git merge-base <base> <source>` → source, so a branch is compared to where it forked, not to commits that landed on base since |
 | changed files | `git diff --name-status -M` — added / modified / deleted / renamed |
 | size | `git diff --numstat` — binary files show as `-` and carry no patch |
 | patches | `git diff -U10` per file, each capped (default 400 lines, the cut is stated in the file) |

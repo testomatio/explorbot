@@ -490,6 +490,7 @@ The `--focus` flag narrows generated tests to one feature area.
 ```bash
 npx explorbot plan / --diff origin/main --base-url https://pr-482.preview.example.com
 npx explorbot plan --diff                                  # base = origin's default branch
+npx explorbot plan --diff origin/main --from feature-branch   # a branch that is not checked out
 npx explorbot plan / --diff origin/main --repo ../app      # Explorbot lives outside the app repo
 npx explorbot plan --diff output/odysseus/origin-main-3f9c2ab.md   # plan from a saved or edited digest
 ```
@@ -497,6 +498,8 @@ npx explorbot plan --diff output/odysseus/origin-main-3f9c2ab.md   # plan from a
 `--diff` compares the merge base of the base ref and `HEAD` with the working tree, so uncommitted changes are included (the run warns, since a preview only runs pushed commits). The Odysseus agent reads the diff and the repository and writes a change digest: a short summary, then one section per changed capability with its `target` (`web` or `api`), the routes where a user meets it, what must exist beforehand, and the cases that cover it. Changes of appearance only are named in the summary and not planned. Every route is then opened in the browser — a static path directly, a dynamic pattern through the Navigator — and the Planner plans the page it reached with the changes as context. Routes that could not be opened, and `web` changes with no route, are planned from the start page with scenarios that enter the target page themselves. `api` changes are listed, not planned. When the digest has no `web` changes, `plan --diff` and `test --diff` stop before starting the browser. Planning from a digest skips page research: the Planner plans the digest's cases, and the tester finds the controls at run time.
 
 The result is one file, `output/plans/diff-<base>-<commit>.md` (`-dirty` appended when the working tree has uncommitted changes, e.g. `diff-origin-main-3f9c2ab.md`). It opens with a plan description — the digest summary, the path of the digest file and a route check table saying what was reached, what was not and why — followed by one plan per page. A new commit gives a new file; the same commit planned again overwrites its own. A digest file without `base`/`head` frontmatter plans into `diff-<digest file name>.md`. With `--diff` the path is optional and defaults to the root of the base URL. `--diff` accepts a git ref or an existing digest markdown file.
+
+`--from <branch>` names the branch with the changes when it is not the one checked out: a branch, tag or commit, looked up locally and then on `origin`. It is read from git without a checkout, so uncommitted changes are left out. It works with `diff` and with `--diff` on `plan`, `test` and `explore`.
 
 `--repo <path or git URL>` (repeatable) names the repository under review when it is not the working directory; a URL, optionally with `/tree/<branch>`, is cloned under `output/odysseus/repos` and refreshed on each run. The first repository names the plan file. Git-tracked source files of the repositories are sent to the configured AI provider.
 
@@ -506,6 +509,7 @@ Run Odysseus alone: compute the diff, chart it, print the change digest and save
 
 ```bash
 npx explorbot diff origin/main
+npx explorbot diff origin/main --from feature-branch
 npx explorbot diff origin/main --repo ../app --spec output/docs
 ```
 

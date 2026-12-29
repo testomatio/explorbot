@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { buildChartMount } from '../../src/ai/odysseus/tools.ts';
+import { loadScoutCorpus } from '../../src/ai/scout/tools.ts';
 import { defaultBase, findRepoRoot, isChangeSetEmpty, readChangeSet, readRepoDiff, runGit } from '../../src/utils/git-diff.ts';
 
 describe('git-diff', () => {
@@ -30,6 +32,7 @@ describe('git-diff', () => {
     writeFileSync(path.join(clone, 'logo.png'), Buffer.from([0, 1, 2, 3, 0, 255]));
     git(clone, 'add', '.');
     commit(clone, 'Limit project titles to 120 characters', 'Long titles broke the sidebar');
+    git(clone, 'push', '-q', 'origin', 'feature/title-limit');
 
     writeFileSync(path.join(origin, 'landed.ts'), 'export const landed = true;\n');
     commit(origin, 'Change that landed on main after the fork');
@@ -37,6 +40,7 @@ describe('git-diff', () => {
 
     other = path.join(root, 'other');
     git(root, 'clone', '-q', origin, other);
+    for (const dir of [clone, other]) git(dir, 'config', 'diff.mnemonicPrefix', 'false');
   });
 
   afterAll(() => {
@@ -92,16 +96,58 @@ describe('git-diff', () => {
 
   it('reads the default base from origin/HEAD', () => {
     expect(defaultBase(clone)).toBe('origin/main');
-    expect(readChangeSet(undefined, [clone]).base).toBe('origin/main');
+    expect(readChangeSet(undefined, [{ dir: clone }]).base).toBe('origin/main');
   });
 
   it('mounts a second repository even when it has no changes', () => {
-    const changes = readChangeSet('origin/main', [clone, other]);
+    const changes = readChangeSet('origin/main', [{ dir: clone }, { dir: other }]);
     expect(changes.repos).toHaveLength(2);
     expect(changes.repos[1].files).toHaveLength(0);
     expect(changes.head).toBe(changes.repos[0].head);
     expect(isChangeSetEmpty(changes)).toBe(false);
-    expect(isChangeSetEmpty(readChangeSet('origin/main', [other]))).toBe(true);
+    expect(isChangeSetEmpty(readChangeSet('origin/main', [{ dir: other }]))).toBe(true);
+  });
+
+  it('reads the branch passed as from without touching the checkout', () => {
+    writeFileSync(path.join(other, 'title.ts'), 'export const MAX_TITLE = 1;\n');
+    try {
+      const diff = readRepoDiff(other, 'origin/main', undefined, 'feature/title-limit');
+      const checkedOut = readRepoDiff(clone, 'origin/main');
+      expect(diff.branch).toBe('origin/feature/title-limit');
+      expect(diff.head).toBe(checkedOut.head);
+      expect(diff.files).toEqual(checkedOut.files);
+      expect(diff.commits).toEqual(checkedOut.commits);
+      expect(diff.dirty).toBe(false);
+      expect(git(other, 'rev-parse', '--abbrev-ref', 'HEAD').trim()).toBe('main');
+    } finally {
+      git(other, 'checkout', '-q', '--', 'title.ts');
+    }
+  });
+
+  it('mounts the files of the branch passed as from, not the checked out ones', () => {
+    const mount = buildChartMount(readChangeSet('origin/main', [{ dir: other, from: 'feature/title-limit' }]), loadScoutCorpus([]));
+    const checkedOut = buildChartMount(readChangeSet('origin/main', [{ dir: clone }]), loadScoutCorpus([]));
+    expect(mount.files['/repo/title.ts']).toBe('export const MAX_TITLE = 120;\n');
+    expect(mount.files['/repo/legacy.ts']).toBeUndefined();
+    expect(mount.files['/repo/logo.png']).toBeUndefined();
+    expect(mount).toEqual(checkedOut);
+  });
+
+  it('reads a second repository without the branch at the base, and fails when the first lacks it', () => {
+    const plain = path.join(root, 'plain');
+    git(root, 'clone', '-q', '--single-branch', '-b', 'main', origin, plain);
+    git(plain, 'checkout', '-q', '-b', 'unrelated');
+    writeFileSync(path.join(plain, 'unrelated.ts'), 'export const unrelated = true;\n');
+    commit(plain, 'Unrelated work');
+
+    const from = 'feature/title-limit';
+    const changes = readChangeSet('origin/main', [
+      { dir: other, from },
+      { dir: plain, from },
+    ]);
+    expect(changes.repos[1].files).toHaveLength(0);
+    expect(changes.repos[1].branch).toBe('origin/main');
+    expect(() => readChangeSet('origin/main', [{ dir: plain, from }])).toThrow('Unknown ref "feature/title-limit"');
   });
 
   it('fails loudly for a directory outside git and for an unknown ref', () => {

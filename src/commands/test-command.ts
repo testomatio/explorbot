@@ -11,6 +11,7 @@ export class TestCommand extends BaseCommand {
   options = [
     { flags: '--from-plan <file>', description: 'Load plan file before selecting tests' },
     { flags: '--diff [base]', description: "Plan the code changes of the current branch, then run every test of that plan: a git ref (default: origin's default branch) or a change digest file" },
+    { flags: '--from <branch>', description: 'With --diff: branch with the changes (default: what is checked out)' },
     { flags: '--max-pages <count>', description: 'With --diff: maximum number of changed pages to plan (default 8)' },
   ];
   suggestions: Suggestion[] = [

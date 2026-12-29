@@ -26,6 +26,7 @@ export class PlanCommand extends BaseCommand {
     { flags: '--min-tests <count>', description: 'Minimum number of tests to generate' },
     { flags: '--max-tests <count>', description: 'Maximum number of tests to generate' },
     { flags: '--diff [base]', description: "Plan for the code changes of the current branch: a git ref (default: origin's default branch) or a change digest file" },
+    { flags: '--from <branch>', description: 'With --diff: branch with the changes (default: what is checked out)' },
     { flags: '--max-pages <count>', description: 'With --diff: maximum number of changed pages to plan (default 8)' },
   ];
 

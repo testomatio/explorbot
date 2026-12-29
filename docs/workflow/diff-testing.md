@@ -19,9 +19,10 @@ This charts the diff, plans the changed pages, runs every test, and writes the s
 
 ## Commands
 
-All diff-based commands share two flags:
+All diff-based commands share three flags:
 
 - **`--diff [base]`**: the branch to compare against, such as `origin/main`. Without a value, origin's default branch is used. It also accepts a saved digest file instead of a git ref.
+- **`--from <branch>`**: the branch with the changes, when it is not the one checked out. See [Reviewing another branch](#reviewing-another-branch).
 - **`--repo <path or git URL>`**: the repository under review, when it is not the current directory.
 
 | Command | What it does |
@@ -32,6 +33,17 @@ All diff-based commands share two flags:
 | `explorbot explore --diff [base]` | Explores as usual, but visits the changed pages first |
 
 In the TUI, use `/diff [base]` and `/plan --diff [base]`.
+
+## Reviewing another branch
+
+By default the changes are those of the checked out branch, uncommitted edits included. Name another branch with `--from`:
+
+```bash
+npx explorbot diff origin/main --from feature-branch
+npx explorbot test --diff origin/main --from feature-branch --base-url https://pr-482.preview.example.com
+```
+
+The branch is read from git, so your checkout stays as it is and uncommitted edits are not part of the diff. `--from` takes a branch, a tag or a commit. A branch that exists only on the remote is found as `origin/<branch>`; run `git fetch` first to have its latest commits.
 
 ## The change digest
 
@@ -83,7 +95,7 @@ npx explorbot diff origin/main --repo https://github.com/org/app/tree/feature-br
 npx explorbot diff origin/main --repo ../backend --repo ../frontend
 ```
 
-A git URL is cloned under `output/odysseus/repos` and refreshed on each run. With several repositories, the first names the plan file. A second repository helps when the change is in one repository and its pages are declared in another, for example a backend change whose screens live in a separate frontend.
+A git URL is cloned under `output/odysseus/repos` and refreshed on each run. Its branch is the one in `/tree/<branch>`, or the default branch; `--from` replaces it. With several repositories, the first names the plan file, and `--from` applies to all of them: the first must have the branch, and the others are read at the base, without changes, when they don't have it. A second repository helps when the change is in one repository and its pages are declared in another, for example a backend change whose screens live in a separate frontend.
 
 If the routes of a change can't be found in the code, give Odysseus the application documentation with `--spec` (see [Application spec](./application-spec.md)). It is used to place changes whose pages the code doesn't declare.
 
