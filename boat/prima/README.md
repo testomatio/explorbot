@@ -150,7 +150,7 @@ Next to the video Prima keeps a project folder, `<purpose>-video`. Edit `design.
 
 To define your own style, write `./rules/prima/video/styles/<name>.md` and pass `--style <name>`. A file named `presentation.md` there replaces the built-in one. A style is guidance for the agent editing the scenes; every project starts from the same scenes.
 
-Videos are drawn by `prima-video`, a renderer built on [fframes](https://github.com/dmtrKovalenko/fframes). Prima downloads it on first use to `~/.explorbot/bin` and checks its SHA-256; nothing else has to be installed besides `ffmpeg`. There are builds for Linux and macOS, x64 and arm64. On a machine without internet access, or to use your own build, set `PRIMA_CLI_VIDEO_RENDERER` to the path of the binary. Where neither is available, `--style` stops before doing any work and says so; `prima video` without it still works. Its source is in `boat/prima/video-renderer`.
+Videos are drawn by `prima-video`, a renderer built on [fframes](https://github.com/dmtrKovalenko/fframes). It is installed together with Prima, as the optional dependency `@testomatio/prima-video-<platform>`; nothing else has to be installed besides `ffmpeg`. There are builds for Linux and macOS, x64 and arm64. To use your own build, set `PRIMA_CLI_VIDEO_RENDERER` to the path of the binary. Where neither is available, as on Windows or after an install with `--omit=optional`, `--style` stops before doing any work and says so; `prima video` without it still works. Its source is in [testomatio/prima-video](https://github.com/testomatio/prima-video).
 
 ## AI model
 

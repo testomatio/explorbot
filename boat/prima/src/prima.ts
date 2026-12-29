@@ -34,11 +34,11 @@ import { type ArtifactPaths, type EnvelopeData, type HistoryEntry, type Instance
 import { isFunctionExpression, takePwValue, toCodeceptWrapper } from './pw-parser.ts';
 import { type PwServerDescriptor, readDescriptors, selectDescriptor } from './pw-registry.ts';
 import { type SessionRun, commandNumber, commandPosition, commandPositions, latestSessionFile, purposeFile, readSession, recordCommand, sessionFile, sessionsDir } from './session-log.ts';
-import { type VideoClip, VideoEditor } from './video-editor.ts';
-import { type VideoCheck, VideoProject } from './video-project.ts';
-import { VideoRenderer } from './video-renderer.ts';
-import { VideoEffects } from './video-effects.ts';
-import { OVERLAY_KINDS, type TimelineStep, VideoTimeline } from './video-timeline.ts';
+import { type VideoClip, VideoEditor } from './video/video-editor.ts';
+import { type VideoCheck, VideoProject } from './video/video-project.ts';
+import { VideoRenderer } from './video/video-renderer.ts';
+import { VideoEffects } from './video/video-effects.ts';
+import { OVERLAY_KINDS, type TimelineStep, VideoTimeline } from './video/video-timeline.ts';
 
 const WITHHELD_TOOLS = ['learnExperience', 'askUser', 'research'];
 const ITERATIONS_PER_INSTRUCTION = 2;
@@ -913,9 +913,9 @@ export class Prima {
     return this.recordingStopped;
   }
 
-  private async styledVideo(purpose: string, edits: VideoEdits, clips: VideoClip[], uncut: string[]): Promise<string> {
+  private styledVideo(purpose: string, edits: VideoEdits, clips: VideoClip[], uncut: string[]): string {
     const renderer = new VideoRenderer();
-    const binary = await renderer.ensure();
+    const binary = renderer.locate();
     const guide = VideoProject.styleGuide(edits.style!);
     const checks = this.recordedChecks(purpose, edits.evidence);
     VideoEditor.requireFfmpeg();

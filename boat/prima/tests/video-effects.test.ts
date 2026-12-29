@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import type { VideoClip } from '../src/video-editor.ts';
-import { DEFAULT_TRANSITION, VideoEffects } from '../src/video-effects.ts';
+import type { VideoClip } from '../src/video/video-editor.ts';
+import { DEFAULT_TRANSITION, VideoEffects } from '../src/video/video-effects.ts';
 
 const button = { x: 0.4, y: 0.5, width: 0.1, height: 0.05 };
 

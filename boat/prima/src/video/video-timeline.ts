@@ -1,10 +1,10 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import type { NetworkCall } from '../../../src/action-result.ts';
-import type { ExecutedStep } from '../../../src/action.ts';
-import type { PointerMark } from '../../../src/utils/screencast-pointer.ts';
-import { type LogDestination, type TaggedLogEntry, addDestination } from '../../../src/utils/logger.ts';
-import { truncate } from '../../../src/utils/strings.ts';
+import type { NetworkCall } from '../../../../src/action-result.ts';
+import type { ExecutedStep } from '../../../../src/action.ts';
+import type { PointerMark } from '../../../../src/utils/screencast-pointer.ts';
+import { type LogDestination, type TaggedLogEntry, addDestination } from '../../../../src/utils/logger.ts';
+import { truncate } from '../../../../src/utils/strings.ts';
 import type { VideoSegment } from './video-editor.ts';
 
 export const TIMELINE_FILE = 'timeline.json';

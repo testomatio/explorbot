@@ -1,4 +1,4 @@
-import { commandNumber, commandPosition } from './session-log.ts';
+import { commandNumber, commandPosition } from '../session-log.ts';
 import type { VideoClip, VideoSegment } from './video-editor.ts';
 
 const TRANSITIONS: Record<string, number> = { cut: 0, fade: 0.4, slide: 0.5, zoom: 0.6 };

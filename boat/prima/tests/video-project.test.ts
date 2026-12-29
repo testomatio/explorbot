@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { type VideoClip, VideoEditor } from '../src/video-editor.ts';
-import { type VideoCheck, VideoProject } from '../src/video-project.ts';
+import { type VideoClip, VideoEditor } from '../src/video/video-editor.ts';
+import { type VideoCheck, VideoProject } from '../src/video/video-project.ts';
 
 class FixedSizeEditor extends VideoEditor {
   probe() {

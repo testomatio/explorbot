@@ -6,9 +6,9 @@ import { ConfigParser } from '../../../src/config.ts';
 import { SettledExpectation } from '../../../src/test-plan.ts';
 import { type EnvelopeData, renderEnvelope } from '../src/envelope.ts';
 import { Prima } from '../src/prima.ts';
-import { VideoEditor } from '../src/video-editor.ts';
-import { VideoProject } from '../src/video-project.ts';
-import { VideoRenderer } from '../src/video-renderer.ts';
+import { VideoEditor } from '../src/video/video-editor.ts';
+import { VideoProject } from '../src/video/video-project.ts';
+import { VideoRenderer } from '../src/video/video-renderer.ts';
 import { latestSessionFile, purposeFile, readSession, recordCommand, sessionFile, sessionsDir } from '../src/session-log.ts';
 
 const session = { key: 'default', endpoint: 'ws://127.0.0.1:5000/one', title: 'prima session "default"' };
@@ -196,7 +196,7 @@ describe('prima purpose log', () => {
     const spies = [
       spyOn(VideoEditor.prototype, 'byMotion').mockImplementation((clips) => ({ used: clips, still: [] })),
       spyOn(VideoEditor, 'requireFfmpeg').mockReturnValue(undefined),
-      spyOn(VideoRenderer.prototype, 'ensure').mockResolvedValue('/bin/prima-video'),
+      spyOn(VideoRenderer.prototype, 'locate').mockReturnValue('/bin/prima-video'),
       spyOn(VideoRenderer.prototype, 'render').mockReturnValue(undefined),
     ];
     const sized = (width: number, height: number) => ({ title: '', subtitle: '', end: [], clips: [{ number: '0001', file: '0001.webm', width, height, segments: [] }], checks: [] });

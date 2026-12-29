@@ -11,7 +11,7 @@
 
 ### Changes
 - Prima: `--caption` with a place that is not a command and a step, such as `0002.x`, is refused with the shape it should have, as `--zoom` and `--hold` are, instead of being dropped without a word.
-- Prima: `prima video --style` checks for its renderer before anything else and stops with what to do when this machine has none; the `prima` skill tells the agent to make the plain video then. A renderer download gives up after 5 minutes and a render after 30, and an unfinished download leaves no file behind.
+- Prima: `prima video --style` checks for its renderer before anything else and stops with what to do when this machine has none; the `prima` skill tells the agent to make the plain video then. A render gives up after 30 minutes.
 - Prima: while a video is recorded, only the recorded page shows the pointer and glides to what it acts on; once recording ends, Playwright works exactly as without Prima.
 - `--spec` and `EXPLORBOT_SPEC` no longer stop with `Invalid application spec format` when the folder also holds ordinary markdown with a `url`, `version` or `format` in its front matter. Such files are left to Scout. Docbot's own pages are still checked for their version and URL.
 - [Scout] Searches the documentation folders directly instead of loading their files first. There is no limit of 500 files anymore, files whose front matter cannot be parsed are no longer skipped, and `rg` or `grep` does not have to be installed.
@@ -107,7 +107,7 @@
   ```
 
 ### Configuration
-- **`PRIMA_CLI_VIDEO_RENDERER`** (or `EXPLORBOT_VIDEO_RENDERER`) — Path of the `prima-video` program that draws styled videos. Default: Prima downloads it to `~/.explorbot/bin` on first use and checks its SHA-256. Builds are for Linux and macOS.
+- **`PRIMA_CLI_VIDEO_RENDERER`** (or `EXPLORBOT_VIDEO_RENDERER`) — Path of the `prima-video` program that draws styled videos. Default: the one installed with Prima, as the optional dependency `@testomatio/prima-video-<platform>`. Builds are for Linux and macOS.
 
 ### Changes
 - [Prima] A styled video keeps a project folder next to the video. Colors, labels and scenes can be edited there, by you or your coding agent, and running the same command again keeps the edits while it renews recordings and results.

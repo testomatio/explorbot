@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'cross-spawn';
-import { RECORDING_FPS } from '../../../src/utils/screencast.ts';
+import { RECORDING_FPS } from '../../../../src/utils/screencast.ts';
 import type { TimelineEvent, TimelineStep } from './video-timeline.ts';
 
 const DROP_STALE_FRAMES = 'mpdecimate=hi=64*48:lo=64*24:frac=0.5';

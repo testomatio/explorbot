@@ -1,11 +1,11 @@
 import { copyFileSync, cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { RulesLoader } from '../../../src/utils/rules-loader.ts';
+import { RulesLoader } from '../../../../src/utils/rules-loader.ts';
 import { type VideoClip, VideoEditor } from './video-editor.ts';
 import { DEFAULT_TRANSITION } from './video-effects.ts';
 
-const TEMPLATE_DIR = fileURLToPath(new URL('../video-template', import.meta.url));
+const TEMPLATE_DIR = fileURLToPath(new URL('../../video-template', import.meta.url));
 const EDITABLE = ['design.json', 'scenes', 'media'];
 const RULES = 'prima/video';
 

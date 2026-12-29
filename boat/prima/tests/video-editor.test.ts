@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { type VideoClip, VideoEditor } from '../src/video-editor.ts';
+import { type VideoClip, VideoEditor } from '../src/video/video-editor.ts';
 
 const hasFfmpeg = !spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).error;
 let dir = '';

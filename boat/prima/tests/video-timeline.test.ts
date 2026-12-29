@@ -3,7 +3,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { tag } from '../../../src/utils/logger.ts';
-import { type TimelineStep, VideoTimeline } from '../src/video-timeline.ts';
+import { type TimelineStep, VideoTimeline } from '../src/video/video-timeline.ts';
 
 function step(label: string, start: number, end: number, events: TimelineStep['events'] = []): TimelineStep {
   return { label, ok: true, start, end, events };
