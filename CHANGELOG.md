@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-30
+
+### Changes
+- [Pilot] A test that saves an item the page does not show is now judged by how much of the list is loaded. When the app accepted the save and the list loads more as it is scrolled or has more pages, the test passes with a notice that the item was not seen on the page. When the list is loaded to its end and the item is missing, the test fails.
+- [Pilot] Steps in as soon as the Tester runs JavaScript in the page, and redirects it to ordinary actions. Scripts no longer count as progress, so a test that only runs scripts is stopped.
+- [Tester] Looks for a saved item once with `xpathCheck` and once with the page's own search instead of scrolling through a long list. This makes tests on pages with hundreds of items much shorter.
+- [Tester] When `xpathCheck` finds nothing, it says if the longest list on the page may not be fully loaded.
+- [Researcher] Detects lists that load more on scroll when the list sits inside another scrolling container.
+
 ## 2026-12-28
 
 ### New CLI Options

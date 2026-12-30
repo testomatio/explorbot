@@ -26,7 +26,7 @@ import type { Pilot } from './pilot.ts';
 import { Researcher } from './researcher.ts';
 import { actionRule, capabilityGroundingRule, dataProtectionRules, explicitToolsRule, focusedElementRule, formRequirementsRule, locatorRule, multipleTabsRule, sectionContextRule } from './rules.ts';
 import { TaskAgent } from './task-agent.ts';
-import { createCodeceptJSTools, createIframeTools, withdrawVisionTools } from './tools.ts';
+import { createCodeceptJSTools, createIframeTools, ranPageScript, withdrawVisionTools } from './tools.ts';
 
 const debugLog = createDebug('explorbot:tester');
 
@@ -66,6 +66,7 @@ export class Tester extends TaskAgent implements Agent {
   private seenUiMapUrls = new Set<string>();
   private lastAnalyzedStateHash: string | null = null;
   private stalledIterations = 0;
+  private ranScript = false;
   private enabledExplicitTools = new Set<string>();
   private previousRegionPresent: boolean | null = null;
   private regionTransitioned = false;
@@ -123,6 +124,7 @@ export class Tester extends TaskAgent implements Agent {
     this.seenUiMapUrls.clear();
     this.lastAnalyzedStateHash = null;
     this.stalledIterations = 0;
+    this.ranScript = false;
     this.enabledExplicitTools = new Set(normalizeExplicitTools(task.explicitTools));
     this.pendingReview = '';
     this.previousRegionPresent = null;
@@ -355,10 +357,11 @@ export class Tester extends TaskAgent implements Agent {
             maxToolRoundtrips: 3,
             toolChoice: 'required',
             agentName: 'tester',
-            stopWhen: () => task.hasFinished || !!this.pendingReview,
+            stopWhen: ({ steps }: any) => task.hasFinished || !!this.pendingReview || steps.at(-1).toolCalls.some(ranPageScript),
           });
 
           if (!result) throw new Error('Failed to get response from provider');
+          this.ranScript = !!result.toolExecutions?.some(ranPageScript);
 
           if (result.response?.text && result.toolExecutions?.length === 0) {
             task.addNote(result.response.text.substring(0, 200));
@@ -508,7 +511,7 @@ export class Tester extends TaskAgent implements Agent {
   }
 
   private get isStruggling(): boolean {
-    return this.stalledIterations >= this.MAX_STALLED_ITERATIONS - 1;
+    return this.ranScript || this.stalledIterations >= this.MAX_STALLED_ITERATIONS - 1;
   }
 
   private get currentActionTools(): string[] {
@@ -526,7 +529,7 @@ export class Tester extends TaskAgent implements Agent {
     const currentState = this.getCurrentState();
     const stateChanged = previousState.url !== currentState.url || previousState.hash !== currentState.hash;
     const actionTools = [...this.currentActionTools, ...this.DELEGATED_ACTION_TOOLS, ...this.SPECIAL_CONTEXT_ACTION_TOOLS];
-    const hasSuccessfulAction = toolExecutions.some((execution) => execution.wasSuccessful && actionTools.includes(execution.toolName));
+    const hasSuccessfulAction = toolExecutions.some((execution) => execution.wasSuccessful && actionTools.includes(execution.toolName) && !ranPageScript(execution));
     const hasSuccessfulAssertion = toolExecutions.some((execution) => execution.wasSuccessful && this.ASSERTION_TOOLS.includes(execution.toolName));
 
     if (stateChanged || hasSuccessfulAction || hasSuccessfulAssertion) {
@@ -813,6 +816,9 @@ export class Tester extends TaskAgent implements Agent {
     - Use form() for text input (I.fillField, I.type), dropdown selection (I.selectOption), file uploads (I.attachFile), and multi-step form interactions
     - Use pressKey() for pressing special keys (Enter, Escape, Tab, Arrow keys) or key combinations with modifiers (Ctrl+A, Shift+Delete, etc.)
     - Use container CSS locators from <page_ui_map> to interact with elements inside sections
+    - Work with the page the way a user does. Do not run JavaScript in it to look something up or to prove a result, unless <knowledge> prescribes that script. xpathCheck() searches everything the page has loaded, verify() asserts it.
+    - "Pagination: infinite" under a UI map section means the list loads more items as it is scrolled, "Pagination: controls" means the rest is on other pages. What is loaded is only a part of such a list.
+    - When an item you saved is not in the loaded part of such a list, look for it once with xpathCheck() and once with the page's own search or filter, then clear that search so the whole list is back. Do not walk through the list. If the app accepted the request that saved it, record that and call finish() — Pilot weighs the accepted request.
     - Systematically use record({ notes: ["..."] }) to write your findings, planned actions, observations, etc.
     - When creating/editing/deleting a named entity, include its identifier verbatim in the note — Pilot uses it to confirm provenance.
     - Call record({ notes: ["..."], status: "success" }) when you see success/info message on a page or when expected outcome is achieved
@@ -1077,6 +1083,7 @@ export class Tester extends TaskAgent implements Agent {
 
           Provide a specific assertion to verify the final state.
           The assertion MUST prove that YOUR ACTIONS changed the page state.
+          When the app accepted your change but the item sits in a part of a long list that is not loaded, name the change and the request that accepted it.
           Do NOT verify something that was already true before you started testing.
           Do NOT provide an assertion that verifies absence, failure, an empty state, or that the goal did not happen.
 

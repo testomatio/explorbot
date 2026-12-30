@@ -12,6 +12,7 @@ import { isFatalBrowserError } from '../utils/browser-errors.ts';
 import { cleanHtmlSnippet } from '../utils/html.ts';
 import { createDebug, tag } from '../utils/logger.js';
 import { pause } from '../utils/loop.js';
+import { measureList } from '../utils/pagination.ts';
 import { compactErrorMessage, normalizeInlineText, truncate } from '../utils/strings.ts';
 import { WebElement } from '../utils/web-element.ts';
 import type { ToolDeps } from './agent.ts';
@@ -406,6 +407,9 @@ export function createCodeceptJSTools({ explorer, stateManager, judge }: ToolDep
         Example - filling a form with ARIA locators:
         I.fillField({"role":"textbox","text":"Title"}, 'My Article')
         I.selectOption({"role":"combobox","text":"Category"}, 'Technology')
+
+        Every command must be something a user can do on the page. Do not run JavaScript in the page to look something up
+        or to prove a result: xpathCheck() searches the loaded page and verify() asserts what it shows.
 
         Do not submit form - use verify() first to check fields were filled correctly, then click() to submit.
         Do not use: wait functions, amOnPage, saveScreenshot        
@@ -1052,8 +1056,9 @@ export function createAgentTools({ explorer, stateManager, ai, judge, researcher
 
     xpathCheck: tool({
       description: dedent`
-        It seems the desired element could not be reached by Tester.
-        Full HTML context is too large to provide, but you can propose XPath locators to search for the needed element.
+        Search the HTML of the loaded page by XPath. Use it to find out whether an item is on the page at all,
+        and to find a locator for an element that could not be reached.
+        It sees everything the page has loaded, including rows outside the visible area, but not list items the page has not loaded yet.
 
         Think carefully about the XPath — if it's too narrow you may miss the element.
         Use broad enough locators combining: ids, classes, aria-* attributes, semantic elements, data attributes, text content.
@@ -1089,7 +1094,10 @@ export function createAgentTools({ explorer, stateManager, ai, judge, researcher
         }
 
         if (result.totalFound === 0) {
-          return failedToolResult('xpathCheck', `No elements matched XPath: ${xpath}`, {
+          const list = await measureList(explorer);
+          let message = `No elements matched XPath: ${xpath}`;
+          if (list?.listCut) message += `\nThe longest list on the page has ${list.listItems} loaded items and runs past the visible area. An item it has not loaded yet cannot be matched.`;
+          return failedToolResult('xpathCheck', message, {
             suggestion: 'Do not guess another expression. Narrow down from what you know about the target: its role, its visible text, its nearest labelled ancestor. Add one constraint at a time.',
           });
         }
@@ -1212,6 +1220,7 @@ const ARIA_OUTPUT_CAP = 4000;
 const HTML_OUTPUT_CAP = 6000;
 const ANALYSIS_OUTPUT_CAP = 2000;
 const JUDGE_RECENT_ACTIONS_LIMIT = 8;
+const PAGE_SCRIPT_COMMANDS = ['I.executeScript', 'I.executeAsyncScript', 'I.usePlaywrightTo'];
 const KEY_ALIASES: Record<string, string> = { Esc: 'Escape', Del: 'Delete' };
 
 function cap(text: string | undefined | null, max: number): string {
@@ -1252,6 +1261,11 @@ function transformContainsCommand(command: string): string {
 export function errorText(error: unknown): string {
   if (error instanceof Error) return compactErrorMessage(error);
   return 'Unknown error occurred';
+}
+
+export function ranPageScript(toolCall: { input?: any }): boolean {
+  const code = toolCall.input?.codeBlock || '';
+  return PAGE_SCRIPT_COMMANDS.some((command) => code.includes(command));
 }
 
 export async function commitNote(activeNote: any, result: TestResult, toolResult: any, action: any): Promise<void> {

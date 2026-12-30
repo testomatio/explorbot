@@ -48,7 +48,7 @@ When a click or fill fails because the locator matched more than one element, Ex
 
 Every few steps, Pilot reviews the Tester's recent actions with the `agenticModel`. On a routine review it first asks whether the recent actions advance the scenario toward its remaining expected outcomes. The decision model sees the scenario, its planned steps, which expected outcomes are checked and which remain, the run log, the pages visited, the current page and the recent actions.
 
-A review forced by a run of failed or empty steps skips the question and goes straight to Pilot.
+A review forced by a run of failed or empty steps, or by JavaScript the Tester ran in the page, skips the question and goes straight to Pilot.
 
 - **Approved:** the review is skipped and the Tester continues. This saves one `agenticModel` call.
 - **Fallback:** Pilot runs its full review as usual.

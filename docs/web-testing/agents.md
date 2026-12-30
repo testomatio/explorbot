@@ -83,6 +83,15 @@ The Pilot intervenes when:
 - The same action repeats several times (loop)
 - The same locator keeps failing (need a different approach)
 - Only research or context calls run, with no action tools (no progress)
+- The Tester runs JavaScript in the page instead of using it as a user would. The run pauses for a review right after the script, and scripts do not count as progress
+
+The Pilot also gives the final verdict. A test can save an item that the page then does not show. What happens next depends on how much of the list is loaded:
+
+| List on the page | Save request accepted | Verdict |
+|---|---|---|
+| Loads more as it is scrolled, or has more pages | yes | passed, with a notice that the item was not seen on the page |
+| Loaded to its end | yes | failed |
+| Any | no | the accepted-request rule does not apply |
 
 ## Analyst Agent
 
