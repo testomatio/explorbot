@@ -87,12 +87,13 @@ The Pilot intervenes when:
 
 These reviews run every few steps, also when the test stays on one page.
 
-The Pilot also gives the final verdict. A test can save an item that the page then does not show. What happens next depends on how much of the list is loaded:
+The Pilot also gives the final verdict. A test can save an item that the page then does not show. What happens next depends on whether the page can show the whole list. The Pilot scrolls the longest list, puts the scroll position back, and looks for paging controls or a stated total such as `1-25 of 310`:
 
 | List on the page | Save request accepted | Verdict |
 |---|---|---|
-| Loads more as it is scrolled, or has more pages | yes | passed, with a notice that the item was not seen on the page |
-| Loaded to its end | yes | failed |
+| Loads more as it is scrolled, has more pages, or states a total above the rows shown | yes | passed, with a notice that the item was not seen on the page |
+| Swaps its rows while it is scrolled, as virtual lists do | yes | passed, with a notice that the page could not settle it |
+| None of these | yes | failed |
 | Any | no | the accepted-request rule does not apply |
 
 ## Analyst Agent

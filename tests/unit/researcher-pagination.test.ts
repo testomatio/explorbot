@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { WithPagination } from '../../src/ai/researcher/pagination.ts';
 import { ResearchResult } from '../../src/ai/researcher/research-result.ts';
+import { restoreScroll, scrollToFarEnd } from '../../src/utils/pagination.ts';
 
 const RESEARCH = `## Menu
 
@@ -23,35 +24,30 @@ class Base {
 const agentWith = (measures: Record<string, any>, afterScrollRows: number) => {
   const Agent = WithPagination(Base as any);
   const agent = new Agent() as any;
-  const scrolled = new Set<string>();
-  const attempts: string[] = [];
+  const scrolled: string[] = [];
+  const restores: any[] = [];
+  let captures = 0;
 
   agent.explorer = {
     withPage: async (fn: any) =>
       fn({
-        evaluate: async (_fn: any, arg: any) => {
-          const css = typeof arg === 'string' ? arg : arg?.css;
-          const measure = measures[css];
+        url: () => 'http://localhost/suites',
+        evaluate: async (fn: any, arg: any) => {
+          if (fn === restoreScroll) return restores.push(arg);
+          if (fn === scrollToFarEnd) return scrolled.push(arg);
+          const measure = measures[arg];
           if (!measure) return null;
-          if (scrolled.has(css)) return { ...measure, items: afterScrollRows };
-          return measure;
+          if (scrolled.includes(arg)) return { ...measure, css: arg, list: arg, items: afterScrollRows };
+          return { ...measure, css: arg, list: arg };
         },
       }),
-    action: () => ({
-      attempt: async (code: string) => {
-        attempts.push(code);
-        for (const css of Object.keys(measures)) {
-          if (code.includes(css)) scrolled.add(css);
-        }
-        return true;
-      },
-    }),
+    capture: async () => captures++,
   };
 
-  return { agent, attempts };
+  return { agent, scrolled, restores, captures: () => captures };
 };
 
-const scrollable = { hasPagingControls: false, isFeed: false, scrolls: true, items: 20, scrollTop: 0, pageScrollY: 0 };
+const scrollable = { hasPagingControls: false, isFeed: false, scrolls: true, items: 20, offsets: [{ left: 0, top: 0 }] };
 
 describe('detectPagination', () => {
   it('records infinite when scrolling adds rows', async () => {
@@ -83,34 +79,36 @@ describe('detectPagination', () => {
 
   it('does not probe a section that cannot scroll', async () => {
     const result = new ResearchResult(RESEARCH, '/suites');
-    const { agent, attempts } = agentWith({ '.suites-list-content': { ...scrollable, scrolls: false, items: 5 } }, 99);
+    const { agent, scrolled } = agentWith({ '.suites-list-content': { ...scrollable, scrolls: false, items: 5 } }, 99);
 
     await agent.detectPagination(result);
 
-    expect(attempts).toEqual([]);
+    expect(scrolled).toEqual([]);
     expect(result.text).not.toContain('Pagination:');
   });
 
-  it('restores both scroll offsets after probing', async () => {
+  it('restores every scroll offset after probing', async () => {
     const result = new ResearchResult(RESEARCH, '/suites');
-    const restores: any[] = [];
-    const { agent } = agentWith({ '.suites-list-content': { ...scrollable, scrollTop: 120, pageScrollY: 300 } }, 40);
-    const originalWithPage = agent.explorer.withPage;
-    agent.explorer.withPage = async (fn: any) =>
-      originalWithPage(async (page: any) => {
-        const wrapped = {
-          evaluate: async (evaluated: any, arg: any) => {
-            if (arg && typeof arg === 'object' && 'pageScrollY' in arg) restores.push(arg);
-            return page.evaluate(evaluated, arg);
-          },
-        };
-        return fn(wrapped);
-      });
+    const offsets = [
+      { left: 0, top: 120 },
+      { left: 0, top: 300 },
+    ];
+    const { agent, restores } = agentWith({ '.suites-list-content': { ...scrollable, offsets } }, 40);
 
     await agent.detectPagination(result);
 
     expect(restores).toHaveLength(1);
-    expect(restores[0]).toMatchObject({ css: '.suites-list-content', scrollTop: 120, pageScrollY: 300 });
+    expect(restores[0]).toMatchObject({ list: '.suites-list-content', offsets });
+  });
+
+  it('refreshes the page state only when rows were added', async () => {
+    const grown = agentWith({ '.suites-list-content': scrollable }, 40);
+    const same = agentWith({ '.suites-list-content': scrollable }, 20);
+
+    await Promise.all([grown, same].map(({ agent }) => agent.detectPagination(new ResearchResult(RESEARCH, '/suites'))));
+
+    expect(grown.captures()).toBe(1);
+    expect(same.captures()).toBe(0);
   });
 
   it('records nothing when the page cannot be measured', async () => {
@@ -127,33 +125,33 @@ describe('detectPagination', () => {
 
   it('records controls from paging markers without scrolling', async () => {
     const result = new ResearchResult(RESEARCH, '/suites');
-    const { agent, attempts } = agentWith({ '.suites-list-content': { ...scrollable, hasPagingControls: true } }, 99);
+    const { agent, scrolled } = agentWith({ '.suites-list-content': { ...scrollable, hasPagingControls: true } }, 99);
 
     await agent.detectPagination(result);
 
     expect(result.text).toContain('Pagination: controls');
-    expect(attempts).toEqual([]);
+    expect(scrolled).toEqual([]);
   });
 
   it('records infinite for a feed without scrolling', async () => {
     const result = new ResearchResult(RESEARCH, '/suites');
-    const { agent, attempts } = agentWith({ '.suites-list-content': { ...scrollable, isFeed: true } }, 99);
+    const { agent, scrolled } = agentWith({ '.suites-list-content': { ...scrollable, isFeed: true } }, 99);
 
     await agent.detectPagination(result);
 
     expect(result.text).toContain('Pagination: infinite');
-    expect(attempts).toEqual([]);
+    expect(scrolled).toEqual([]);
   });
 
   it('leaves an already recorded strategy alone', async () => {
     const recorded = RESEARCH.replace("> Container: '.suites-list-content'", "> Container: '.suites-list-content'\n> Pagination: controls");
     const result = new ResearchResult(recorded, '/suites');
-    const { agent, attempts } = agentWith({ '.suites-list-content': scrollable }, 40);
+    const { agent, scrolled } = agentWith({ '.suites-list-content': scrollable }, 40);
 
     await agent.detectPagination(result);
 
     expect(result.text).toContain('Pagination: controls');
     expect(result.text).not.toContain('Pagination: infinite');
-    expect(attempts).toEqual([]);
+    expect(scrolled).toEqual([]);
   });
 });

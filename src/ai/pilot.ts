@@ -15,7 +15,7 @@ import { ErrorPageError } from '../utils/error-page.ts';
 import { createDebug, tag } from '../utils/logger.ts';
 
 const debugLog = createDebug('explorbot:pilot');
-import { truncate, truncateJson } from '../utils/strings.ts';
+import { truncate, truncateJson, truncateMiddle } from '../utils/strings.ts';
 import type { Agent, AgentDeps } from './agent.ts';
 import { type Conversation, toolExecutionLabel } from './conversation.ts';
 import type { Fisherman } from './fisherman.ts';
@@ -172,6 +172,8 @@ export class Pilot implements Agent {
       </accepted_writes>
 
       ${pageList ? `<page_list>\n${pageList}\n</page_list>` : ''}
+
+      ${acceptedWrites ? `<page_aria>\n${truncateMiddle(currentState.getCompactARIA(), JUDGE_PAGE_CAP)}\n</page_aria>` : ''}
 
       <notes>
       ${notes}
@@ -433,12 +435,17 @@ export class Pilot implements Agent {
       ${this.buildSharedEvidenceRules()}
 
       SAVED BUT NOT SHOWN: <accepted_writes> lists the requests of this run that change data and that the app
-      accepted. <page_list> says how much of its longest list the page has loaded. Use them when the change the
-      scenario names was accepted, but its result is nowhere on the page. This replaces the need to see the result:
-      - The list goes on past what is loaded (loads more as it is scrolled, has more pages, or states a total
-        above the rows it shows) → the page cannot settle it, so the accepted request does. Decide "pass" and
-        fill notice.
-      - The list is loaded to its end → the result belongs there and is missing. Decide "fail".
+      accepted. <page_list> says what scrolling its longest list showed, <page_aria> is the structure of the page.
+      Use them when the change the scenario names was accepted, but its result is nowhere on the page. This replaces
+      the need to see the result:
+      - The list goes on past the rows shown: it loads more as it is scrolled, or <page_aria> has a control that
+        leads to more of it, or states a total above the rows shown → the page cannot settle it, so the accepted
+        request does. Decide "pass" and fill notice.
+      - <page_list> says the rows shown cannot settle what the list holds → the accepted request decides here too.
+        Decide "pass" and say in notice that the page could not settle it, not that more would load.
+      - Nothing was added by scrolling, or the whole list is visible → this alone does not prove the list is complete.
+        Check <page_aria> for such a control or total first. With neither, the result belongs there and is missing.
+        Decide "fail".
       - A search or filter is still applied → <page_list> describes only its matches, not the list. Decide by what
         <session_log> says about the list before it was applied; when it says nothing, "continue" and have it cleared.
       - The page shows an error about this change, or a request for it failed → the accepted request does not count.

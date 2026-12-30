@@ -30,7 +30,8 @@ function buildPilot(verdict: Record<string, unknown>) {
 
 const submit = (requests: any[], input: any = { explanation: 'Submit the form' }, toolName = 'pressKey') => ({ toolName, wasSuccessful: true, input, output: { pageDiff: { requests } } });
 const conversationOf = (...executions: any[]) => ({ getToolExecutions: () => executions, addUserText: () => {} });
-const state: any = { url: '/items', overlay: {} };
+const pageWith = (aria: string): any => ({ url: '/items', overlay: {}, getCompactARIA: () => aria });
+const state = pageWith('- list');
 const createTask = () => new Test('create an item', 'normal', ['the item appears in the list'], '/items');
 
 describe('Pilot verdict on a saved item the page does not show', () => {
@@ -41,6 +42,16 @@ describe('Pilot verdict on a saved item the page does not show', () => {
 
     expect(messages[0][1].content).toContain("pressKey 'Submit the form': POST /api/items → 201");
     expect(messages[0][1].content).toContain(PAGE_LIST);
+  });
+
+  it('shows the verdict the pager below a list too long to show whole', async () => {
+    const { pilot, messages } = buildPilot({ decision: 'pass' });
+    const page = pageWith(`${'- link "Item"\n'.repeat(3000)}- button "Next page"`);
+
+    await pilot.reviewFinish(createTask(), page, conversationOf(submit([{ method: 'POST', path: '/api/items', status: 201 }])));
+
+    expect(messages[0][1].content).toContain('- button "Next page"');
+    expect(messages[0][1].content.length).toBeLessThan(20000);
   });
 
   it('counts neither reads nor rejected writes', async () => {
@@ -54,6 +65,7 @@ describe('Pilot verdict on a saved item the page does not show', () => {
 
     expect(messages[0][1].content).toMatch(/<accepted_writes>\s+None\s+<\/accepted_writes>/);
     expect(messages[0][1].content).not.toContain('<page_list>');
+    expect(messages[0][1].content).not.toContain('<page_aria>');
     expect(measured()).toBe(0);
   });
 
