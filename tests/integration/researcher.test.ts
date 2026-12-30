@@ -124,7 +124,7 @@ async function buildExpansionDiff(rows: number): Promise<Diff> {
 describe('Researcher time limit', () => {
   const calls: AbortSignal[] = [];
 
-  function createSlowResearcher(answers: string[] = []) {
+  function createSlowResearcher(answers: string[] = [], matchesPerLocator = 1) {
     const model = new MockLanguageModelV3({
       provider: 'test',
       modelId: 'slow-model',
@@ -136,6 +136,7 @@ describe('Researcher time limit', () => {
       },
     });
     const deps = createMockDeps();
+    deps.explorer.page.count = async () => matchesPerLocator;
     const config = { ...deps.config, ai: { ...deps.config.ai, agents: { researcher: { timeout: 0.3 } } } };
     return new Researcher({ ...deps, config, ai: new Provider({ model, config: {} }) } as any);
   }
@@ -173,6 +174,17 @@ describe('Researcher time limit', () => {
     expect(map).toContain('Create Task');
     expect(map).not.toContain('## Data');
     expect(getCachedResearch(fakeStateBaseHash())).toContain('Create Task');
+  });
+
+  it('keeps the map when the time runs out while its locators are being fixed', async () => {
+    const slow = createSlowResearcher([taskBoardResearch], 2);
+    const map = await slow.research(fakeState, { force: true });
+
+    expect(calls.length).toBe(2);
+    expect(calls[1].aborted).toBe(true);
+    expect(map).toContain('Create Task');
+    expect(await slow.research(fakeState)).toContain('Create Task');
+    expect(calls.length).toBe(2);
   });
 
   it('waits for the map when the caller asked for no limit', async () => {

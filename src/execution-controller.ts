@@ -52,8 +52,11 @@ export class ExecutionController extends EventEmitter {
   async withDeadline<T>(ms: number, work: () => Promise<T>): Promise<T> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), ms);
+    const signals = [controller.signal];
+    const outer = this.deadline.getStore();
+    if (outer) signals.push(outer);
     try {
-      return await this.deadline.run(controller.signal, work);
+      return await this.deadline.run(AbortSignal.any(signals), work);
     } finally {
       clearTimeout(timer);
     }

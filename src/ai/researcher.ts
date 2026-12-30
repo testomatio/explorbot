@@ -229,6 +229,7 @@ export class Researcher extends ResearcherBase implements Agent {
         }
         retriesLeft = 0;
         researchText = await this.researchBySections();
+        executionController.throwIfDeadlineExceeded();
         activeConversation = this.provider.startConversation(this.getSystemMessage(), 'researcher');
       }
 
@@ -325,7 +326,6 @@ export class Researcher extends ResearcherBase implements Agent {
         if (fallback) markSectionAsFocused(result, fallback);
       }
 
-      executionController.throwIfDeadlineExceeded();
       const keepMap = (error: Error) => {
         if (!executionController.isDeadlineExceeded()) throw error;
       };

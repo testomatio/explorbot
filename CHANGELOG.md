@@ -3,7 +3,7 @@
 ## 2026-12-30
 
 ### Configuration
-- **`ai.agents.researcher.timeout`** — Seconds a page research may take while planning or testing. When it takes longer, the research is cancelled, the run continues with the ARIA snapshot of the page, and that page is not researched again in the session. Default: `60`; `0` removes the limit. The `research` command, `prima research` and `docs collect` have no limit.
+- **`ai.agents.researcher.timeout`** — Seconds a page research may take while planning or testing. If the UI map is not written by then, the research is cancelled, the run continues with the ARIA snapshot of the page, and that page is not researched again in the session. A map that is already written is kept, and the remaining checks are skipped. Default: `60`; `0` removes the limit. The `research` command, `prima research` and `docs collect` have no limit.
 
 ### Changes
 - [Provider] The `reasoning` effort of an agent or a model role now reaches OpenRouter. It was dropped before, so models ran at their default effort. `none` is not sent, because models with mandatory reasoning reject it; use `minimal` there.
