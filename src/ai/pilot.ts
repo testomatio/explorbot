@@ -26,16 +26,17 @@ import type { Provider } from './provider.ts';
 import type { Researcher } from './researcher.ts';
 import { capabilityGroundingRule, dataProtectionRules } from './rules.ts';
 import { isInteractive } from './task-agent.ts';
-import { ranPageScript, withdrawVisionTools } from './tools.ts';
+import { withdrawVisionTools } from './tools.ts';
 
 const CHECK_TOOLS = ['verify', 'see', 'research'];
 const EVIDENCE_TOOLS = ['verify', 'see'];
+const CODE_TOOLS = ['click', 'form'];
 const META_TOOLS = ['record', 'reset', 'stop', 'finish'];
 const PILOT_REASONING_LIMIT = 500;
 const PILOT_MESSAGE_LIMIT = 2;
 const PILOT_MESSAGE_MAX_LENGTH = 160;
 const PILOT_REQUEST_LIMIT = 5;
-const PILOT_SCRIPT_MAX_LENGTH = 300;
+const PILOT_CODE_MAX_LENGTH = 300;
 const OUTCOME_STATUS: Record<string, SettledStatus> = {
   'The run shows this outcome happened.': 'passed',
   'The run shows this outcome did not happen.': 'failed',
@@ -441,7 +442,8 @@ export class Pilot implements Agent {
       - A search or filter is still applied → <page_list> describes only its matches, not the list. Decide by what
         <session_log> says about the list before it was applied; when it says nothing, "continue" and have it cleared.
       - The page shows an error about this change, or a request for it failed → the accepted request does not count.
-      Count a request only when it was sent by the action that makes the change. Unrelated background traffic proves nothing.
+      Count a request only when it was sent by the action that makes the change. Unrelated background traffic proves nothing,
+      and neither does a request sent by JavaScript the Tester ran in the page.
 
       DECISION:
       - "pass": scenario goal is fully accomplished. Set requestVerification to a one-sentence claim about
@@ -606,7 +608,7 @@ export class Pilot implements Agent {
     const actionsContext = this.formatActions(toolCalls);
     const stateContext = this.buildStateContext(currentState);
 
-    const hasFailures = toolCalls.length === 0 || toolCalls.some((t) => !t.wasSuccessful || ranPageScript(t));
+    const hasFailures = toolCalls.length === 0 || toolCalls.some((t) => !t.wasSuccessful);
 
     const text = await this.sendToPilot(
       dedent`
@@ -1149,10 +1151,11 @@ export class Pilot implements Agent {
   private formatAcceptedWrites(testerConversation: Conversation): string {
     const lines: string[] = [];
     for (const execution of testerConversation.getToolExecutions()) {
-      if (ranPageScript(execution)) continue;
       const writes = (execution.output?.pageDiff?.requests ?? []).filter((r: any) => WRITE_METHODS.has(r.method) && r.status < 400);
       if (!writes.length) continue;
-      lines.push(`${execution.toolName} '${toolExecutionLabel(execution.input)}': ${formatRequests(writes)}`);
+      let line = `${execution.toolName} '${toolExecutionLabel(execution.input)}': ${formatRequests(writes)}`;
+      if (execution.output.code) line += `\n  executed: ${truncate(execution.output.code, PILOT_CODE_MAX_LENGTH)}`;
+      lines.push(line);
     }
     return lines.join('\n');
   }
@@ -1187,9 +1190,7 @@ export class Pilot implements Agent {
     return toolCalls
       .map((t) => {
         const status = t.wasSuccessful ? 'SUCCESS' : 'FAILED';
-        const scripted = ranPageScript(t);
-        let kind = CHECK_TOOLS.includes(t.toolName) ? 'CHECK' : 'ACTION';
-        if (scripted) kind = 'SCRIPT';
+        const kind = CHECK_TOOLS.includes(t.toolName) ? 'CHECK' : 'ACTION';
         const description = t.input?.explanation || t.input?.request || truncateJson(t.input);
         const analysisText = t.output?.analysis;
         const resultMessage = analysisText ? (analysisText.length > 500 ? `${analysisText.slice(0, 500)}...` : analysisText) : t.output?.message || '';
@@ -1198,10 +1199,9 @@ export class Pilot implements Agent {
         let line = `[${status}] ${kind} ${t.toolName}: ${description}`;
 
         const executedCode = t.output?.code;
-        if (executedCode && t.toolName === 'click') {
-          line += `\n   executed: ${executedCode}`;
+        if (executedCode && CODE_TOOLS.includes(t.toolName)) {
+          line += `\n   executed: ${truncate(executedCode, PILOT_CODE_MAX_LENGTH)}`;
         }
-        if (scripted) line += `\n   script: ${truncate(t.input.codeBlock, PILOT_SCRIPT_MAX_LENGTH)}`;
 
         const targeted = t.output?.targetedHtml;
         if (targeted) {
@@ -1304,9 +1304,10 @@ export class Pilot implements Agent {
       - Empty dropdown/list when items expected → wait explicitly, then check the state changed: ariaDiff and any GET that loaded data. If still nothing loaded, confirm the empty state with verify(), or askApi() for whether the data exists at all.
       - Search-and-select needs SEQUENCE: focus trigger → type to filter → click option. Tell Tester to split into separate tool calls.
       - Multi-action explanation in one tool call → instruct Tester to split.
-      - SCRIPT in recent actions → Tester ran JavaScript inside the page instead of using it as a user would. Unless knowledge
-        prescribes that script, stop it: say in PROGRESS what Tester was trying to find out, answer it yourself with
+      - Actions that change nothing the scenario asks for and only gather proof of what already happened → Tester is wandering,
+        whether it does so by scripts, scrolling or menus. Say in PROGRESS what it was trying to find out, answer it yourself with
         xpathCheck() or askApi() when you can, then give one ordinary action or tell Tester to finish().
+      - "executed" runs JavaScript in the page → Tester stopped using the page as a user would. Stop it unless knowledge prescribes that script.
       - Save accepted (a write request below 400) but the item is not on the page → a long list may not have loaded it.
         One xpathCheck() and one use of the page's own search, cleared afterwards, are enough. After that tell Tester to finish(): the verdict weighs
         the accepted request, so there is nothing more to prove.

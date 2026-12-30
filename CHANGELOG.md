@@ -4,7 +4,8 @@
 
 ### Changes
 - [Pilot] A test that saves an item the page does not show is now judged by how much of the list is loaded. When the app accepted the save and the list loads more as it is scrolled or has more pages, the test passes with a notice that the item was not seen on the page. When the list is loaded to its end and the item is missing, the test fails.
-- [Pilot] Steps in as soon as the Tester runs JavaScript in the page, and redirects it to ordinary actions. Scripts no longer count as progress, so a test that only runs scripts is stopped.
+- [Pilot] Reviews the Tester's progress every few steps also when the test stays on one page. Before, a page that was already reviewed was skipped, so a long test on one page ran almost unsupervised.
+- [Pilot] Sees the code of form actions, not only their description, and stops a Tester that runs JavaScript in the page or keeps proving what already happened.
 - [Tester] Looks for a saved item once with `xpathCheck` and once with the page's own search instead of scrolling through a long list. This makes tests on pages with hundreds of items much shorter.
 - [Tester] When `xpathCheck` finds nothing, it says if the longest list on the page may not be fully loaded.
 - [Researcher] Detects lists that load more on scroll when the list sits inside another scrolling container.

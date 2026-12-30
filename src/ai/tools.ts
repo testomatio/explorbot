@@ -1220,7 +1220,6 @@ const ARIA_OUTPUT_CAP = 4000;
 const HTML_OUTPUT_CAP = 6000;
 const ANALYSIS_OUTPUT_CAP = 2000;
 const JUDGE_RECENT_ACTIONS_LIMIT = 8;
-const PAGE_SCRIPT_COMMANDS = ['I.executeScript', 'I.executeAsyncScript', 'I.usePlaywrightTo'];
 const KEY_ALIASES: Record<string, string> = { Esc: 'Escape', Del: 'Delete' };
 
 function cap(text: string | undefined | null, max: number): string {
@@ -1261,11 +1260,6 @@ function transformContainsCommand(command: string): string {
 export function errorText(error: unknown): string {
   if (error instanceof Error) return compactErrorMessage(error);
   return 'Unknown error occurred';
-}
-
-export function ranPageScript(toolCall: { input?: any }): boolean {
-  const code = toolCall.input?.codeBlock || '';
-  return PAGE_SCRIPT_COMMANDS.some((command) => code.includes(command));
 }
 
 export async function commitNote(activeNote: any, result: TestResult, toolResult: any, action: any): Promise<void> {

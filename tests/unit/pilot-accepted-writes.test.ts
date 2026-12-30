@@ -43,15 +43,14 @@ describe('Pilot verdict on a saved item the page does not show', () => {
     expect(messages[0][1].content).toContain(PAGE_LIST);
   });
 
-  it('counts neither reads, rejected writes nor requests a script sent', async () => {
+  it('counts neither reads nor rejected writes', async () => {
     const { pilot, messages, measured } = buildPilot({ decision: 'fail' });
-    const scripted = submit([{ method: 'POST', path: '/api/scripted', status: 200 }], { explanation: 'Check', codeBlock: 'I.executeScript(() => fetch("/api/scripted"))' }, 'form');
     const plain = submit([
       { method: 'GET', path: '/api/read', status: 200 },
       { method: 'POST', path: '/api/rejected', status: 422 },
     ]);
 
-    await pilot.reviewFinish(createTask(), state, conversationOf(plain, scripted));
+    await pilot.reviewFinish(createTask(), state, conversationOf(plain));
 
     expect(messages[0][1].content).toMatch(/<accepted_writes>\s+None\s+<\/accepted_writes>/);
     expect(messages[0][1].content).not.toContain('<page_list>');
@@ -70,16 +69,25 @@ describe('Pilot verdict on a saved item the page does not show', () => {
   });
 });
 
-describe('Pilot reads scripted actions', () => {
-  it('marks a page script and shows its code, unlike an ordinary form action', () => {
-    const { pilot } = buildPilot({});
-    const actions: string = (pilot as any).formatActions([
-      { toolName: 'form', wasSuccessful: true, input: { explanation: 'Look for the item', codeBlock: 'I.executeScript(() => document.title)' }, output: {} },
-      { toolName: 'form', wasSuccessful: true, input: { explanation: 'Fill the name', codeBlock: "I.fillField('Name', 'Foo')" }, output: {} },
-    ]);
+describe('Pilot sees what a form action executed', () => {
+  const code = 'I.executeScript(() => fetch("/api/items", { method: "POST" }))';
 
-    expect(actions).toContain('[SUCCESS] SCRIPT form: Look for the item');
-    expect(actions).toContain('script: I.executeScript(() => document.title)');
-    expect(actions).toContain('[SUCCESS] ACTION form: Fill the name');
+  it('in the recent actions', () => {
+    const { pilot } = buildPilot({});
+    const actions: string = (pilot as any).formatActions([{ toolName: 'form', wasSuccessful: true, input: { explanation: 'Look for the item' }, output: { code } }]);
+
+    expect(actions).toContain('[SUCCESS] ACTION form: Look for the item');
+    expect(actions).toContain(`executed: ${code}`);
+  });
+
+  it('next to the write request it sent', async () => {
+    const { pilot, messages } = buildPilot({ decision: 'fail' });
+    const execution: any = submit([{ method: 'POST', path: '/api/items', status: 201 }], { explanation: 'Check' }, 'form');
+    execution.output.code = code;
+
+    await pilot.reviewFinish(createTask(), state, conversationOf(execution));
+
+    expect(messages[0][1].content).toContain("form 'Check': POST /api/items → 201");
+    expect(messages[0][1].content).toContain(`executed: ${code}`);
   });
 });

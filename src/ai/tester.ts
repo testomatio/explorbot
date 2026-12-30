@@ -26,7 +26,7 @@ import type { Pilot } from './pilot.ts';
 import { Researcher } from './researcher.ts';
 import { actionRule, capabilityGroundingRule, dataProtectionRules, explicitToolsRule, focusedElementRule, formRequirementsRule, locatorRule, multipleTabsRule, sectionContextRule } from './rules.ts';
 import { TaskAgent } from './task-agent.ts';
-import { createCodeceptJSTools, createIframeTools, ranPageScript, withdrawVisionTools } from './tools.ts';
+import { createCodeceptJSTools, createIframeTools, withdrawVisionTools } from './tools.ts';
 
 const debugLog = createDebug('explorbot:tester');
 
@@ -64,9 +64,7 @@ export class Tester extends TaskAgent implements Agent {
   private pageStateHash: string | null = null;
   private pageActionResult: ActionResult | null = null;
   private seenUiMapUrls = new Set<string>();
-  private lastAnalyzedStateHash: string | null = null;
   private stalledIterations = 0;
-  private ranScript = false;
   private enabledExplicitTools = new Set<string>();
   private previousRegionPresent: boolean | null = null;
   private regionTransitioned = false;
@@ -122,9 +120,7 @@ export class Tester extends TaskAgent implements Agent {
     this.pageStateHash = null;
     this.pageActionResult = null;
     this.seenUiMapUrls.clear();
-    this.lastAnalyzedStateHash = null;
     this.stalledIterations = 0;
-    this.ranScript = false;
     this.enabledExplicitTools = new Set(normalizeExplicitTools(task.explicitTools));
     this.pendingReview = '';
     this.previousRegionPresent = null;
@@ -340,7 +336,7 @@ export class Tester extends TaskAgent implements Agent {
             if (isNewPage && this.pilot) {
               const guidance = await this.pilot.reviewNewPage(task, currentState, conversation);
               if (guidance) nextStep += `\n\n${guidance}${this.applyExplicitTools(guidance)}`;
-            } else if (this.shouldAnalyzeProgress(iteration, currentState) && this.pilot) {
+            } else if (this.shouldAnalyzeProgress(iteration) && this.pilot) {
               let guidance: string;
               if (this.isStruggling) {
                 guidance = await this.pilot.analyzeProgress(task, currentState, conversation);
@@ -348,7 +344,6 @@ export class Tester extends TaskAgent implements Agent {
                 guidance = await this.pilot.periodicAnalyzeProgress(task, currentState, conversation);
               }
               if (guidance) nextStep += `\n\n${guidance}${this.applyExplicitTools(guidance)}`;
-              this.lastAnalyzedStateHash = currentState.hash;
             }
             conversation.addUserText(nextStep);
           }
@@ -357,11 +352,10 @@ export class Tester extends TaskAgent implements Agent {
             maxToolRoundtrips: 3,
             toolChoice: 'required',
             agentName: 'tester',
-            stopWhen: ({ steps }: any) => task.hasFinished || !!this.pendingReview || steps.at(-1).toolCalls.some(ranPageScript),
+            stopWhen: () => task.hasFinished || !!this.pendingReview,
           });
 
           if (!result) throw new Error('Failed to get response from provider');
-          this.ranScript = !!result.toolExecutions?.some(ranPageScript);
 
           if (result.response?.text && result.toolExecutions?.length === 0) {
             task.addNote(result.response.text.substring(0, 200));
@@ -499,19 +493,17 @@ export class Tester extends TaskAgent implements Agent {
     };
   }
 
-  private shouldAnalyzeProgress(iteration: number, currentState: ActionResult): boolean {
+  private shouldAnalyzeProgress(iteration: number): boolean {
     if (this.regionTransitioned) {
       this.regionTransitioned = false;
       return true;
     }
     if (this.isStruggling) return true;
-    if (iteration % this.progressCheckInterval !== 0) return false;
-    if (this.lastAnalyzedStateHash === currentState.hash) return false;
-    return true;
+    return iteration % this.progressCheckInterval === 0;
   }
 
   private get isStruggling(): boolean {
-    return this.ranScript || this.stalledIterations >= this.MAX_STALLED_ITERATIONS - 1;
+    return this.stalledIterations >= this.MAX_STALLED_ITERATIONS - 1;
   }
 
   private get currentActionTools(): string[] {
@@ -529,7 +521,7 @@ export class Tester extends TaskAgent implements Agent {
     const currentState = this.getCurrentState();
     const stateChanged = previousState.url !== currentState.url || previousState.hash !== currentState.hash;
     const actionTools = [...this.currentActionTools, ...this.DELEGATED_ACTION_TOOLS, ...this.SPECIAL_CONTEXT_ACTION_TOOLS];
-    const hasSuccessfulAction = toolExecutions.some((execution) => execution.wasSuccessful && actionTools.includes(execution.toolName) && !ranPageScript(execution));
+    const hasSuccessfulAction = toolExecutions.some((execution) => execution.wasSuccessful && actionTools.includes(execution.toolName));
     const hasSuccessfulAssertion = toolExecutions.some((execution) => execution.wasSuccessful && this.ASSERTION_TOOLS.includes(execution.toolName));
 
     if (stateChanged || hasSuccessfulAction || hasSuccessfulAssertion) {
