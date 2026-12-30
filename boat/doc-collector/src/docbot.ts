@@ -148,6 +148,7 @@ class DocBot {
           screenshot: !light && this.shouldUseScreenshots(),
           force: true,
           light,
+          noTimeout: true,
         });
         const pagePath = this.getPageFilePath(state.url);
         const captureState = this.shouldUseScreenshots()

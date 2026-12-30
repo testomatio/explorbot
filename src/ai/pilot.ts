@@ -1008,14 +1008,13 @@ export class Pilot implements Agent {
 
   private async fetchRequestedContext(text: string, currentState: ActionResult): Promise<string> {
     const parts: string[] = [];
+    const pageAria = dedent`
+      <page_aria>
+      ${currentState.getInteractiveARIA()}
+      </page_aria>
+    `;
 
-    if (text.includes('ATTACH_ARIA')) {
-      parts.push(dedent`
-        <page_aria>
-        ${currentState.getInteractiveARIA()}
-        </page_aria>
-      `);
-    }
+    if (text.includes('ATTACH_ARIA')) parts.push(pageAria);
 
     if (text.includes('ATTACH_SUMMARY')) {
       const summary = await this.researcher.summary(currentState);
@@ -1043,6 +1042,7 @@ export class Pilot implements Agent {
           </page_ui_map>
         `);
       }
+      if (!uiMap && !parts.includes(pageAria)) parts.push(pageAria);
     }
 
     return parts.join('\n\n');

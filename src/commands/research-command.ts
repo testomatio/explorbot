@@ -38,6 +38,7 @@ export class ResearchCommand extends BaseCommand {
       data: includeData,
       deep: enableDeep,
       fix: !noFix,
+      noTimeout: true,
     });
 
     tag('multiline').log(result);

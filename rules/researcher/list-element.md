@@ -1,5 +1,5 @@
 <list_element_indexing>
-When multiple elements share the same structure (e.g., list items, tabs, table rows, menu links):
+When you map several elements that share the same structure (e.g., tabs, filters, menu links):
 Each element MUST have a UNIQUE CSS selector.
 
 CSS — use :has-text("text") to disambiguate by visible text content:

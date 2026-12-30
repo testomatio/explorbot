@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createOpenAI } from '@ai-sdk/openai';
 import { LLMock } from '@copilotkit/aimock';
+import { MockLanguageModelV3 } from 'ai/test';
 import { ActionResult, Diff } from '../../src/action-result.ts';
 import { clearActivity } from '../../src/activity.ts';
 import { Provider } from '../../src/ai/provider.ts';
@@ -119,6 +120,69 @@ async function buildExpansionDiff(rows: number): Promise<Diff> {
   const current = page(`<div class="tree"><ul>${TREE_ROW.repeat(rows)}</ul></div>`, '- main\n- button "Select folder"');
   return Diff.create(current, previous);
 }
+
+describe('Researcher time limit', () => {
+  const calls: AbortSignal[] = [];
+
+  function createSlowResearcher(answers: string[] = []) {
+    const model = new MockLanguageModelV3({
+      provider: 'test',
+      modelId: 'slow-model',
+      doGenerate: async ({ abortSignal }: any) => {
+        calls.push(abortSignal);
+        const text = answers.shift();
+        if (text) return { finishReason: 'stop', usage: { inputTokens: 1, outputTokens: 1 }, content: [{ type: 'text' as const, text }] } as any;
+        return new Promise((_resolve, reject) => abortSignal?.addEventListener('abort', () => reject(abortSignal.reason)));
+      },
+    });
+    const deps = createMockDeps();
+    const config = { ...deps.config, ai: { ...deps.config.ai, agents: { researcher: { timeout: 0.3 } } } };
+    return new Researcher({ ...deps, config, ai: new Provider({ model, config: {} }) } as any);
+  }
+
+  beforeEach(() => {
+    calls.length = 0;
+    clearResearchCache();
+    ConfigParser.setupTestConfig();
+  });
+
+  it('cancels the AI call and answers without a map', async () => {
+    const slow = createSlowResearcher();
+    const started = Date.now();
+
+    expect(await slow.research(fakeState, { fix: false, force: true })).toBe('');
+    expect(Date.now() - started).toBeLessThan(3000);
+    expect(calls.length).toBe(1);
+    expect(calls[0].aborted).toBe(true);
+    expect(getCachedResearch(fakeStateBaseHash())).toBe('');
+  });
+
+  it('does not spend the time again on a page that already timed out', async () => {
+    const slow = createSlowResearcher();
+    await slow.research(fakeState, { fix: false });
+    expect(await slow.research(fakeState, { fix: false })).toBe('');
+    expect(calls.length).toBe(1);
+  });
+
+  it('keeps a finished map when the time runs out in a later step', async () => {
+    const slow = createSlowResearcher([taskBoardResearch]);
+    const map = await slow.research(fakeState, { fix: false, force: true, data: true });
+
+    expect(calls.length).toBe(2);
+    expect(calls[1].aborted).toBe(true);
+    expect(map).toContain('Create Task');
+    expect(map).not.toContain('## Data');
+    expect(getCachedResearch(fakeStateBaseHash())).toContain('Create Task');
+  });
+
+  it('waits for the map when the caller asked for no limit', async () => {
+    const slow = createSlowResearcher();
+    const pending = slow.research(fakeState, { fix: false, force: true, noTimeout: true });
+    const outcome = await Promise.race([pending.then(() => 'answered'), new Promise((resolve) => setTimeout(() => resolve('still waiting'), 900))]);
+    expect(outcome).toBe('still waiting');
+    expect(calls[0]?.aborted || false).toBe(false);
+  });
+});
 
 describe('Researcher with aimock', () => {
   let mock: LLMock;

@@ -221,6 +221,7 @@ export class Provider {
       ...this.defaultRetryOptions,
       maxAttempts: options.maxRetries || this.config.retryAttempts || this.defaultRetryOptions.maxAttempts,
       baseDelay: this.config.retryDelay || this.defaultRetryOptions.baseDelay,
+      signal: executionController.getAbortSignal(),
     };
   }
 
@@ -251,11 +252,14 @@ export class Provider {
     };
   }
 
-  private finalizeConfig(config: Record<string, any>, options: any, telemetry: any): void {
+  private finalizeConfig(config: Record<string, any>, options: any, telemetry: any, role = MODEL_ROLES.find((name) => this.config[name] === config.model)): void {
     if (telemetry) config.telemetry = telemetry;
-    const role = MODEL_ROLES.find((name) => this.config[name] === config.model);
     const reasoning = this.getReasoningForAgent(options.agentName) || this.config.reasoning?.[role!];
     if (reasoning) config.reasoning ??= reasoning;
+    if (!config.reasoning || ['provider-default', 'none'].includes(config.reasoning)) return;
+    if (modelProvider(config.model) !== 'openrouter') return;
+    const { openrouter, ...providerOptions } = config.providerOptions || {};
+    config.providerOptions = { ...providerOptions, openrouter: { reasoning: { effort: config.reasoning }, ...openrouter } };
   }
 
   private buildGenerateConfig(defaults: Record<string, any>, overrides: Record<string, any>, options: any): Record<string, any> {
@@ -725,7 +729,7 @@ export class Provider {
     return null;
   }
 
-  async processImage(prompt: string, image: string): Promise<any> {
+  async processImage(prompt: string, image: string, options: { agentName?: string } = {}): Promise<any> {
     if (!this.config.visionModel) {
       throw new Error(`Vision model not configured. Set ai.visionModel in your config; ${getCliName()} recommended-models lists the providers that serve one`);
     }
@@ -756,8 +760,7 @@ export class Provider {
       model: this.config.visionModel,
       abortSignal: executionController.getAbortSignal(),
     };
-    if (this.config.reasoning?.visionModel) config.reasoning ??= this.config.reasoning.visionModel;
-    if (telemetry) config.telemetry = telemetry;
+    this.finalizeConfig(config, options, telemetry, 'visionModel');
 
     try {
       promptLog(`Processing image with prompt: ${prompt}`);

@@ -569,7 +569,7 @@ export class Prima {
 
     const previousState = this.bot.stateManager().getCurrentState();
     const result = await this.capturedResult(previousState);
-    const uiMap = await researcher.research(result, { screenshot: true, data: opts.data, deep: opts.deep, force: opts.fresh });
+    const uiMap = await researcher.research(result, { screenshot: true, data: opts.data, deep: opts.deep, force: opts.fresh, noTimeout: true });
     return this.reportEnvelope(command, result, previousState, { research: dropVolatileColumns(uiMap) });
   }
 

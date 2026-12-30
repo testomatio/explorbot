@@ -11,7 +11,7 @@ import { WebPageState } from '../state-manager.js';
 import { Stats } from '../stats.ts';
 import { diffAriaSnapshots } from '../utils/aria.ts';
 import { ErrorPageError, type PageCondition, detectPageCondition } from '../utils/error-page.ts';
-import { isBodyEmpty } from '../utils/html.ts';
+import { collapseRepeatedRows, isBodyEmpty } from '../utils/html.ts';
 import { createDebug, tag } from '../utils/logger.js';
 import { mdq } from '../utils/markdown-query.ts';
 import { waitForDomChange, waitForPageReadiness } from '../utils/page-readiness.ts';
@@ -37,6 +37,7 @@ import { TaskAgent } from './task-agent.ts';
 export type { Locator } from './researcher/locators.ts';
 
 const debugLog = createDebug('explorbot:researcher');
+const DEFAULT_TIMEOUT = 60;
 const HIDDEN_CONTENT_STATEMENT = 'The page has collapsed or hidden content behind controls that open or expand it.';
 
 export const POSSIBLE_SECTIONS = {
@@ -62,6 +63,7 @@ export class Researcher extends ResearcherBase implements Agent {
   declare config: ExplorbotConfig;
   private experienceTracker!: ExperienceTracker;
   private hasScreenshotToAnalyze = false;
+  private timedOutStates = new Set<string>();
   declare actionResult: ActionResult | undefined;
 
   constructor(deps: AgentDeps) {
@@ -107,7 +109,34 @@ export class Researcher extends ResearcherBase implements Agent {
     `;
   }
 
-  async research(state: WebPageState, opts: { screenshot?: boolean; force?: boolean; deep?: boolean; data?: boolean; fix?: boolean; light?: boolean; _retriesLeft?: number } = {}): Promise<string> {
+  async research(state: WebPageState, opts: ResearchOptions = {}): Promise<string> {
+    if (opts.noTimeout) return this.researchPage(state, opts);
+
+    const { baseHash } = ActionResult.fromState(state);
+    if (!opts.force && this.timedOutStates.has(baseHash)) return getCachedResearch(baseHash);
+
+    const research = await this.withinTimeout(() => this.researchPage(state, opts));
+    if (research !== null) return research;
+    this.timedOutStates.add(baseHash);
+    return '';
+  }
+
+  async withinTimeout<T>(work: () => Promise<T>): Promise<T | null> {
+    const timeout = this.settings.timeout ?? DEFAULT_TIMEOUT;
+    if (timeout <= 0) return work();
+
+    return executionController.withDeadline(timeout * 1000, async () => {
+      try {
+        return await work();
+      } catch (error) {
+        if (error instanceof ErrorPageError || !executionController.isDeadlineExceeded()) throw error;
+        tag('warning').log(`Research took longer than ${timeout}s, continuing with the ARIA snapshot only`);
+        return null;
+      }
+    });
+  }
+
+  async researchPage(state: WebPageState, opts: ResearchOptions = {}): Promise<string> {
     const { screenshot = false, force = false, deep = false, data = false, fix = true, light = false } = opts;
     const maxRetries = this.settings.retries ?? 2;
     let retriesLeft = opts._retriesLeft ?? maxRetries;
@@ -215,7 +244,7 @@ export class Researcher extends ResearcherBase implements Agent {
       if (!light && !interrupted() && result.locators.length === 0 && retriesLeft > 0) {
         tag('warning').log(`No locators parsed, retrying research (${maxRetries - retriesLeft + 1}/${maxRetries})...`);
         await new Promise((r) => setTimeout(r, 1000));
-        return this.research(state, { ...opts, force: true, _retriesLeft: retriesLeft - 1 } as any);
+        return this.researchPage(state, { ...opts, force: true, _retriesLeft: retriesLeft - 1 });
       }
 
       if (!light && !interrupted()) {
@@ -224,7 +253,7 @@ export class Researcher extends ResearcherBase implements Agent {
         if (containerCount > 0 && brokenContainers.length === containerCount && retriesLeft > 0) {
           tag('warning').log(`All ${containerCount} containers broken, retrying research (${maxRetries - retriesLeft + 1}/${maxRetries})...`);
           await new Promise((r) => setTimeout(r, 2000));
-          return this.research(state, { ...opts, force: true, _retriesLeft: retriesLeft - 1 } as any);
+          return this.researchPage(state, { ...opts, force: true, _retriesLeft: retriesLeft - 1 });
         }
 
         for (const loc of result.locators) {
@@ -296,7 +325,12 @@ export class Researcher extends ResearcherBase implements Agent {
         if (fallback) markSectionAsFocused(result, fallback);
       }
 
-      if (!interrupted() && deep && (await this.hasHiddenContent())) {
+      executionController.throwIfDeadlineExceeded();
+      const keepMap = (error: Error) => {
+        if (!executionController.isDeadlineExceeded()) throw error;
+      };
+
+      if (!interrupted() && deep && (await this.hasHiddenContent().catch(keepMap)) && !interrupted()) {
         try {
           await this.performDeepAnalysis(researchState, result);
         } catch (err) {
@@ -305,8 +339,8 @@ export class Researcher extends ResearcherBase implements Agent {
       }
 
       if (!interrupted() && data) {
-        const extractedData = await this.extractData(state);
-        result.text += `\n\n## Data\n\n${extractedData}`;
+        const extractedData = await this.extractData(state).catch(keepMap);
+        if (extractedData) result.text += `\n\n## Data\n\n${extractedData}`;
       }
 
       if (interrupted()) {
@@ -443,7 +477,7 @@ export class Researcher extends ResearcherBase implements Agent {
       - In split-pane layouts, keep global toolbar, list pane, and detail pane as separate sections. Do not copy toolbar/list elements into the detail section unless they are physically inside that detail container.
       - If the URL or page state opens an entity detail panel, describe that panel as the active detail context and include its close/back/pin controls when present.
       - If an element has data-explorbot-hit="covered" or "offscreen", do not present it as directly actionable. Prefer the overlay, drawer, dialog, or focused section covering it, and mention what must be dismissed or revealed first.
-      - Every element with an eidx attribute MUST appear in exactly one matching UI map section — describe icon-only buttons by their visual role.
+      - Every distinct control MUST appear in exactly one matching UI map section — describe icon-only buttons by their visual role.
       - Every UI map row needs a CSS selector; ARIA may be "-" for icon-only buttons, CSS must never be "-".
       - Mark elements with likely hover interactions (title, aria-describedby, menu items with submenus) as "(hover)".
       </rules>
@@ -480,13 +514,13 @@ export class Researcher extends ResearcherBase implements Agent {
   private async buildResearchPrompt(): Promise<string> {
     if (!this.actionResult) throw new Error('actionResult is not set');
 
-    const html = await this.actionResult.combinedHtml();
+    const html = collapseRepeatedRows(await this.actionResult.combinedHtml());
     const knowledge = this.knowledgeTracker.renderRelevantContext(this.actionResult);
 
     const ariaSnapshot = this.actionResult.getCompactARIA();
 
     return dedent`
-      Analyze this web page and provide a comprehensive research report in markdown format.
+      Analyze this web page and describe its sections and controls in a concise markdown report.
 
       ${this.researchRules()}
 
@@ -517,15 +551,14 @@ export class Researcher extends ResearcherBase implements Agent {
       - Include coordinates when available from screenshot analysis. Use "-" when not available.
       - If some sections are not present, do not include them in the output.
       - Proposed sections must be relevant to the page.
-      - List all interactive elements on page and put them into appropriate sections.
-      - Group similar interactive elements (like dynamic lists or content) into one item
+      - Put every distinct control of the page into the appropriate section.
       - At minimum include Main section if no other sections are clear.
       - For pane sections, explain the relationship between panes.
       - Each section must include only its relevant UI elements.
       - Follow <section_format> and provided <section_example> when describing sections.
       - When a section contains a list of similar data items (records, entities, rows — content that varies by data, not by app UI), output it as a Data section with NO table.
       - Data section heading MUST be a level-2 heading (##) that starts exactly with "Data:" — for example: "## Data: Suites List". Do NOT use ### or add section numbers.
-      - Data sections must NOT include a UI map table. Only include the container and a brief summary line.
+      - Data sections must NOT include a UI map table. Only include the container and a brief summary line. The controls its items repeat go once into the table of the section that holds the list.
       - When the data list has controls that move between pages of the collection, add "> Pagination: controls" under its container.
       - Example data section:
 
@@ -788,4 +821,15 @@ export class Researcher extends ResearcherBase implements Agent {
 
     await this.explorer.action().execute(`I.pressKey('Escape')`);
   }
+}
+
+interface ResearchOptions {
+  screenshot?: boolean;
+  force?: boolean;
+  deep?: boolean;
+  data?: boolean;
+  fix?: boolean;
+  light?: boolean;
+  noTimeout?: boolean;
+  _retriesLeft?: number;
 }

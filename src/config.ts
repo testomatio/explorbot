@@ -111,6 +111,7 @@ interface ResearcherAgentConfig extends AgentConfig {
   sections?: string[];
   focusSections?: string[];
   errorPageTimeout?: number;
+  timeout?: number;
 }
 
 interface TesterAgentConfig extends AgentConfig {

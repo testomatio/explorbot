@@ -121,7 +121,7 @@ export function WithDeepAnalysis<T extends Constructor>(Base: T) {
       );
 
       tag('substep').log(`Researching overlay: ${region.name}`);
-      const sectionMarkdown = await this._analyzeExpandedAction('', region.name, diff, alreadyExpanded, region.root);
+      const sectionMarkdown = await (this as any).withinTimeout(() => this._analyzeExpandedAction('', region.name!, diff, alreadyExpanded, region.root));
       if (!sectionMarkdown) {
         debugLog(`Overlay "${region.name}" produced no meaningful expansion`);
         return null;
@@ -263,7 +263,7 @@ export function WithDeepAnalysis<T extends Constructor>(Base: T) {
           - Skip regular text buttons, links, and navigation items
           - Respond with comma-separated eidx refs only, e.g.: e3, e7, e15
         `;
-        visionCall = this.provider.processImage(visionPrompt, screenshot.toString('base64'));
+        visionCall = this.provider.processImage(visionPrompt, screenshot.toString('base64'), { agentName: 'researcher' });
       }
 
       let textRes: { text?: string } | null = null;
@@ -278,9 +278,7 @@ export function WithDeepAnalysis<T extends Constructor>(Base: T) {
       const eidxSet = new Set<string>();
       const parseRefs = (text: string | undefined) => {
         if (!text) return [];
-        const matches = text.match(/e?\d+/g) || [];
-        const refs = matches.map((m) => (m.startsWith('e') ? m : `e${m}`));
-        return refs.filter((r) => allElements.has(r));
+        return text.split(/\W+/).flatMap((token) => [token, `e${token}`].filter((ref) => allElements.has(ref)));
       };
 
       for (const res of [textRes, visionRes]) {

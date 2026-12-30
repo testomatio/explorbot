@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { EventEmitter } from 'node:events';
 import * as readline from 'node:readline';
 import { clearActivity } from './activity.ts';
@@ -11,6 +12,7 @@ export class ExecutionController extends EventEmitter {
   private interruptResolvers: Array<() => void> = [];
   private abortController: AbortController | null = null;
   private awaitingInput = false;
+  private deadline = new AsyncLocalStorage<AbortSignal>();
 
   private constructor() {
     super();
@@ -41,7 +43,28 @@ export class ExecutionController extends EventEmitter {
   }
 
   getAbortSignal(): AbortSignal | undefined {
-    return this.abortController?.signal;
+    const execution = this.abortController?.signal;
+    const deadline = this.deadline.getStore();
+    if (!execution || !deadline) return execution || deadline;
+    return AbortSignal.any([execution, deadline]);
+  }
+
+  async withDeadline<T>(ms: number, work: () => Promise<T>): Promise<T> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ms);
+    try {
+      return await this.deadline.run(controller.signal, work);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  isDeadlineExceeded(): boolean {
+    return !!this.deadline.getStore()?.aborted;
+  }
+
+  throwIfDeadlineExceeded(): void {
+    this.deadline.getStore()?.throwIfAborted();
   }
 
   interrupt(): void {
@@ -62,7 +85,7 @@ export class ExecutionController extends EventEmitter {
   }
 
   isInterrupted(): boolean {
-    return this.interrupted;
+    return this.interrupted || this.isDeadlineExceeded();
   }
 
   waitForInterrupt(): Promise<void> {

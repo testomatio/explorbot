@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-30
+
+### Configuration
+- **`ai.agents.researcher.timeout`** — Seconds a page research may take while planning or testing. When it takes longer, the research is cancelled, the run continues with the ARIA snapshot of the page, and that page is not researched again in the session. Default: `60`; `0` removes the limit. The `research` command, `prima research` and `docs collect` have no limit.
+
+### Changes
+- [Provider] The `reasoning` effort of an agent or a model role now reaches OpenRouter. It was dropped before, so models ran at their default effort. `none` is not sent, because models with mandatory reasoning reject it; use `minimal` there.
+- [Researcher] Screenshot calls use the Researcher's reasoning effort, `low` by default.
+- [Researcher] Long lists of similar records are shortened before a page is sent to the model: the first rows and every row with a new kind of control stay, the others are replaced by their count.
+- [Researcher] UI maps are shorter: controls that every row of a list repeats are listed once. Tabs, menu items, filters and navigation links are still listed one by one.
+- [Researcher] Element refs are no longer lost after a page navigation, so coordinates are filled in and deep research finds elements to expand again.
+
 ## 2026-12-28
 
 ### New CLI Options

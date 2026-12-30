@@ -220,6 +220,7 @@ The Researcher takes all standard agent options plus options that control intera
 |--------|------|-------------|
 | `maxExpandableClicks` | `number` | Maximum expandable elements clicked during deep analysis (default: 10) |
 | `errorPageTimeout` | `number` | Seconds to wait for a blank or barely rendered page to finish loading before research; uses the same readiness checks as every action, and the judge when `ai.decisionModel` is set (default: 10, `0` disables the wait) |
+| `timeout` | `number` | Seconds a page research may take while planning or testing. When it takes longer, the run continues with the ARIA snapshot of the page and does not research that page again in this session (default: 60, `0` removes the limit). The `research` command, `prima research` and `docs collect` have no limit |
 | `focusSections` | `string[]` | CSS selectors that narrow research to a matching element when present (e.g. an open modal or drawer). First match wins. Applies only to the per-section fallback used after a truncated research response. |
 
 ```javascript
@@ -609,6 +610,7 @@ export default {
         systemPrompt: '...',       // Additional instructions
         maxExpandableClicks: 10,   // Max expandable elements clicked in deep analysis
         errorPageTimeout: 10,      // Seconds to wait for page to settle (0 disables)
+        timeout: 60,               // Seconds before a run continues without research (0 disables)
         focusSections: [],         // CSS selectors that narrow per-section research
       },
       pilot: { stepsToReview: 5 }, // Recent steps the Pilot reviews

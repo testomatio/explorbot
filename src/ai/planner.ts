@@ -750,6 +750,7 @@ export class Planner extends PlannerBase implements Agent {
   private async collectResearch(state: ActionResult): Promise<string> {
     const currentState = this.stateManager.getCurrentState();
     const research = await this.researcher.research(currentState || state, { deep: true });
+    if (!research) return ActionResult.fromState(currentState || state).getInteractiveARIA();
     let plannerResearch = mdq(research).query('code').replace('').toString();
     plannerResearch = mdq(plannerResearch)
       .query('table')
