@@ -348,17 +348,18 @@ export class Pilot implements Agent {
   private buildSharedEvidenceRules(): string {
     return dedent`
       EVIDENCE PRIORITY (strict):
-      0) Changes the app accepted. A page often displays only part of its data: lists load in portions, are split
-         into pages or narrowed by a filter. So a change can be saved while its result is not in sight. A request
-         the app accepted from the scenario's own action is persisted evidence of that change.
-         When the result is not in sight, first work out how much of its data the page displays:
-         - a filter hides the rest → have it cleared, then judge
-         - only a part, or you cannot tell → the request decides: pass, and name what was not seen
-         - all of it, or the page reports an error about the change → the result is missing: fail
       1) Final observable state proving the scenario goal
       2) verify()/see() results in the LAST few actions before stop/finish
       3) Intermediate action outcomes (diagnostic, not decisive)
       Mixed evidence with a clear final-state success → pass. Mixed with unclear final state → continue.
+
+      ACCEPTED BUT NOT IN SIGHT: a page often displays only part of its data — lists load in portions, are split
+      into pages or narrowed by a filter — so a change can be saved while its result is not in sight. A request the
+      app accepted from the scenario's own action is persisted evidence of that change. When the result is not in
+      sight, first work out how much of its data the page displays:
+      - a filter hides the rest → have it cleared, then judge
+      - only a part, or you cannot tell → the request decides: pass, and name what was not seen
+      - all of it, or the page reports an error about the change → the result is missing: fail
 
       EVIDENCE SOURCES disagree often: verify(), see(), visual_analysis, session_log. No single source
       overrides the others — weigh them together. Tester's record() notes are the LEAST reliable; always
