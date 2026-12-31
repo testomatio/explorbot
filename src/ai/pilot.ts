@@ -353,13 +353,16 @@ export class Pilot implements Agent {
       3) Intermediate action outcomes (diagnostic, not decisive)
       Mixed evidence with a clear final-state success → pass. Mixed with unclear final state → continue.
 
-      ACCEPTED BUT NOT IN SIGHT: a page often displays only part of its data — lists load in portions, are split
-      into pages or narrowed by a filter — so a change can be saved while its result is not in sight. A request the
-      app accepted from the scenario's own action is persisted evidence of that change. When the result is not in
-      sight, first work out how much of its data the page displays:
-      - a filter hides the rest → have it cleared, then judge
-      - only a part, or you cannot tell → the request decides: pass, and name what was not seen
-      - all of it, or the page reports an error about the change → the result is missing: fail
+      WHEN THE RESULT IS NOT IN SIGHT, the change may still be saved. Usual reasons:
+      - Side loading: a list shows its first portion and requests the rest on scroll, by a button or by pages.
+      - Virtual list: only the rows around the scroll position exist in the page, others are drawn on scroll.
+      - One-way sending: the page sends the change and does not read it back, so it shows old data until reloaded.
+      - Current view: a filter, a tab or the sort order keeps the result out of the rows shown.
+      What to do:
+      - Check what the app answered. A request it accepted from the scenario's own action means the change is saved.
+      - Clearing a filter or one reload may bring the result into sight → have it done, then judge.
+      - The page shows only part of its data, or you cannot tell → trust the request: pass, and name what was not seen.
+      - The page shows all its data without the result, or reports an error about the change → fail.
 
       EVIDENCE SOURCES disagree often: verify(), see(), visual_analysis, session_log. No single source
       overrides the others — weigh them together. Tester's record() notes are the LEAST reliable; always
