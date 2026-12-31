@@ -83,6 +83,18 @@ The Pilot intervenes when:
 - The same action repeats several times (loop)
 - The same locator keeps failing (need a different approach)
 - Only research or context calls run, with no action tools (no progress)
+- The Tester only gathers proof of something that already happened
+
+These reviews run every few steps, also when the test stays on one page.
+
+The Pilot also gives the final verdict. A test can save an item that the page then does not show. What happens next depends on how much of its data the page shows. The Pilot scrolls the longest list, puts the scroll position back, and looks for paging controls or a stated total such as `1-25 of 310`:
+
+| List on the page | Save request accepted | Verdict |
+|---|---|---|
+| Shows only a part: it loads more as it is scrolled, has more pages, or states a total above the rows shown | yes | passed, with a notice that the item was not seen on the page |
+| Swaps its rows while it is scrolled, as virtual lists do, so the Pilot cannot tell | yes | passed, with the same notice |
+| Shows everything | yes | failed |
+| Any | no | the accepted-request rule does not apply |
 
 ## Analyst Agent
 

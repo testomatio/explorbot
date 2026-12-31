@@ -64,7 +64,6 @@ export class Tester extends TaskAgent implements Agent {
   private pageStateHash: string | null = null;
   private pageActionResult: ActionResult | null = null;
   private seenUiMapUrls = new Set<string>();
-  private lastAnalyzedStateHash: string | null = null;
   private stalledIterations = 0;
   private enabledExplicitTools = new Set<string>();
   private previousRegionPresent: boolean | null = null;
@@ -121,7 +120,6 @@ export class Tester extends TaskAgent implements Agent {
     this.pageStateHash = null;
     this.pageActionResult = null;
     this.seenUiMapUrls.clear();
-    this.lastAnalyzedStateHash = null;
     this.stalledIterations = 0;
     this.enabledExplicitTools = new Set(normalizeExplicitTools(task.explicitTools));
     this.pendingReview = '';
@@ -338,7 +336,7 @@ export class Tester extends TaskAgent implements Agent {
             if (isNewPage && this.pilot) {
               const guidance = await this.pilot.reviewNewPage(task, currentState, conversation);
               if (guidance) nextStep += `\n\n${guidance}${this.applyExplicitTools(guidance)}`;
-            } else if (this.shouldAnalyzeProgress(iteration, currentState) && this.pilot) {
+            } else if (this.shouldAnalyzeProgress(iteration) && this.pilot) {
               let guidance: string;
               if (this.isStruggling) {
                 guidance = await this.pilot.analyzeProgress(task, currentState, conversation);
@@ -346,7 +344,6 @@ export class Tester extends TaskAgent implements Agent {
                 guidance = await this.pilot.periodicAnalyzeProgress(task, currentState, conversation);
               }
               if (guidance) nextStep += `\n\n${guidance}${this.applyExplicitTools(guidance)}`;
-              this.lastAnalyzedStateHash = currentState.hash;
             }
             conversation.addUserText(nextStep);
           }
@@ -496,15 +493,13 @@ export class Tester extends TaskAgent implements Agent {
     };
   }
 
-  private shouldAnalyzeProgress(iteration: number, currentState: ActionResult): boolean {
+  private shouldAnalyzeProgress(iteration: number): boolean {
     if (this.regionTransitioned) {
       this.regionTransitioned = false;
       return true;
     }
     if (this.isStruggling) return true;
-    if (iteration % this.progressCheckInterval !== 0) return false;
-    if (this.lastAnalyzedStateHash === currentState.hash) return false;
-    return true;
+    return iteration % this.progressCheckInterval === 0;
   }
 
   private get isStruggling(): boolean {
@@ -813,6 +808,8 @@ export class Tester extends TaskAgent implements Agent {
     - Use form() for text input (I.fillField, I.type), dropdown selection (I.selectOption), file uploads (I.attachFile), and multi-step form interactions
     - Use pressKey() for pressing special keys (Enter, Escape, Tab, Arrow keys) or key combinations with modifiers (Ctrl+A, Shift+Delete, etc.)
     - Use container CSS locators from <page_ui_map> to interact with elements inside sections
+    - Work with the page the way a user does, unless <knowledge> prescribes otherwise. xpathCheck() searches everything the page has loaded, verify() asserts it.
+    - A change the app accepted needs no more proof on a page that displays only part of its data: record it and call finish().
     - Systematically use record({ notes: ["..."] }) to write your findings, planned actions, observations, etc.
     - When creating/editing/deleting a named entity, include its identifier verbatim in the note — Pilot uses it to confirm provenance.
     - Call record({ notes: ["..."], status: "success" }) when you see success/info message on a page or when expected outcome is achieved

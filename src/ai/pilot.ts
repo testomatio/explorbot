@@ -3,6 +3,7 @@ import dedent from 'dedent';
 import { z } from 'zod';
 import { ActionResult } from '../action-result.ts';
 import type { RequestStore } from '../api/request-store.ts';
+import { WRITE_METHODS } from '../api/xhr-capture.ts';
 import type { PlaywrightRecorder } from '../browser-engines/playwright-recorder.ts';
 import { ConfigParser } from '../config.ts';
 import type Explorer from '../explorer.ts';
@@ -14,9 +15,9 @@ import { ErrorPageError } from '../utils/error-page.ts';
 import { createDebug, tag } from '../utils/logger.ts';
 
 const debugLog = createDebug('explorbot:pilot');
-import { truncateJson } from '../utils/strings.ts';
+import { truncate, truncateJson, truncateMiddle } from '../utils/strings.ts';
 import type { Agent, AgentDeps } from './agent.ts';
-import type { Conversation } from './conversation.ts';
+import { type Conversation, toolExecutionLabel } from './conversation.ts';
 import type { Fisherman } from './fisherman.ts';
 import { createAskApiTool } from './fisherman/tools.ts';
 import { JUDGE_PAGE_CAP, type Judge, UNDECIDED } from './judge.ts';
@@ -29,11 +30,13 @@ import { withdrawVisionTools } from './tools.ts';
 
 const CHECK_TOOLS = ['verify', 'see', 'research'];
 const EVIDENCE_TOOLS = ['verify', 'see'];
+const CODE_TOOLS = ['click', 'form'];
 const META_TOOLS = ['record', 'reset', 'stop', 'finish'];
 const PILOT_REASONING_LIMIT = 500;
 const PILOT_MESSAGE_LIMIT = 2;
 const PILOT_MESSAGE_MAX_LENGTH = 160;
 const PILOT_REQUEST_LIMIT = 5;
+const PILOT_CODE_MAX_LENGTH = 300;
 const OUTCOME_STATUS: Record<string, SettledStatus> = {
   'The run shows this outcome happened.': 'passed',
   'The run shows this outcome did not happen.': 'failed',
@@ -130,6 +133,10 @@ export class Pilot implements Agent {
       }
     }
 
+    const acceptedWrites = this.formatAcceptedWrites(testerConversation);
+    let pageList = '';
+    if (acceptedWrites) pageList = await this.researcher.describePageList();
+
     const schema = z.object({
       decision: z
         .enum(['pass', 'fail', 'continue', 'skipped'])
@@ -140,8 +147,9 @@ export class Pilot implements Agent {
         .string()
         .nullable()
         .describe(
-          'REQUIRED whenever decision is "pass" — a one-sentence natural-language claim about the current page that, if true, proves the scenario goal (e.g., "New item \\"Foo\\" is visible in the items list"). NOT code: do not write I.*, expect(), .then(), grabTitle, or any JavaScript. Navigator translates the claim into CodeceptJS assertions and runs them; passing assertions are saved to the generated test file. Also use when evidence is insufficient before deciding pass/fail. Leave null for "continue", "fail", or "skipped".'
+          'REQUIRED whenever decision is "pass" — a one-sentence natural-language claim about the current page that, if true, proves the scenario goal (e.g., "New item \\"Foo\\" is visible in the items list"). NOT code: do not write I.*, expect(), .then(), grabTitle, or any JavaScript. Navigator translates the claim into CodeceptJS assertions and runs them; passing assertions are saved to the generated test file. Also use when evidence is insufficient before deciding pass/fail. Leave null for "continue", "fail", or "skipped", and for a "pass" that has a notice.'
         ),
+      notice: z.string().nullable().describe('Only for a "pass" decided by an accepted request because the page could not show the result: one sentence saying what was not seen on the page and why. Null in every other case.'),
     });
 
     const userContent = dedent`
@@ -159,6 +167,14 @@ export class Pilot implements Agent {
       ${successfulAssertions || 'None'}
       </successful_assertions>
 
+      <accepted_writes>
+      ${acceptedWrites || 'None'}
+      </accepted_writes>
+
+      ${pageList ? `<page_list>\n${pageList}\n</page_list>` : ''}
+
+      ${acceptedWrites ? `<page_aria>\n${truncateMiddle(currentState.getCompactARIA(), JUDGE_PAGE_CAP)}\n</page_aria>` : ''}
+
       <notes>
       ${notes}
       </notes>
@@ -167,7 +183,7 @@ export class Pilot implements Agent {
       ${sessionLog || 'No actions recorded'}
       </session_log>
 
-      When deciding "pass", you MUST also set requestVerification to a one-sentence natural-language
+      When deciding "pass" without a notice, you MUST also set requestVerification to a one-sentence natural-language
       claim about the current page (e.g., "New item Foo is visible in the items list"). NOT
       code — do not write I.*, expect(), .then(), or any JavaScript. Choose the strongest single
       piece of evidence (a unique element/text that exists ONLY because the scenario succeeded).
@@ -210,6 +226,10 @@ export class Pilot implements Agent {
 
       if (result.decision === 'pass') {
         task.setVerification(`Pilot: ${result.reason}`, TestResult.PASSED, verdictState);
+        if (result.notice) {
+          tag('warning').log(result.notice);
+          task.addVerificationDetail(result.notice);
+        }
         task.finish(TestResult.PASSED);
         return false;
       }
@@ -332,6 +352,17 @@ export class Pilot implements Agent {
       2) verify()/see() results in the LAST few actions before stop/finish
       3) Intermediate action outcomes (diagnostic, not decisive)
       Mixed evidence with a clear final-state success → pass. Mixed with unclear final state → continue.
+
+      When the result is not in sight, the change may still be saved. Usual reasons:
+      - Side loading: a list shows its first portion and requests the rest on scroll, by a button or by pages.
+      - Virtual list: only the rows around the scroll position exist in the page, others are drawn on scroll.
+      - One-way sending: the page sends the change and does not read it back, so it shows old data until reloaded.
+      - Current view: a filter, a tab or the sort order keeps the result out of the rows shown.
+      What to do:
+      - Check what the app answered. A request it accepted from the scenario's own action means the change is saved.
+      - Clearing a filter or one reload may bring the result into sight → have it done, then judge.
+      - The page shows only part of its data, or you cannot tell → trust the request: pass, and name what was not seen.
+      - The page shows all its data without the result, or reports an error about the change → fail.
 
       EVIDENCE SOURCES disagree often: verify(), see(), visual_analysis, session_log. No single source
       overrides the others — weigh them together. Tester's record() notes are the LEAST reliable; always
@@ -980,11 +1011,7 @@ export class Pilot implements Agent {
 
     const failedRequests = this.requestStore.getFailedRequests();
     if (failedRequests.length > 0) {
-      const sample = failedRequests
-        .slice(-5)
-        .map((r) => `${r.method} ${r.path} → ${r.status}`)
-        .join(', ');
-      lines.push(`network errors: ${sample}`);
+      lines.push(`network errors: ${formatRequests(failedRequests.slice(-5))}`);
     } else {
       lines.push('network errors: none');
     }
@@ -1121,6 +1148,18 @@ export class Pilot implements Agent {
     return parts.join('\n\n');
   }
 
+  private formatAcceptedWrites(testerConversation: Conversation): string {
+    const lines: string[] = [];
+    for (const execution of testerConversation.getToolExecutions()) {
+      const writes = (execution.output?.pageDiff?.requests ?? []).filter((r: any) => WRITE_METHODS.has(r.method) && r.status < 400);
+      if (!writes.length) continue;
+      let line = `${execution.toolName} '${toolExecutionLabel(execution.input)}': ${formatRequests(writes)}`;
+      if (execution.output.code) line += `\n  executed: ${truncate(execution.output.code, PILOT_CODE_MAX_LENGTH)}`;
+      lines.push(line);
+    }
+    return lines.join('\n');
+  }
+
   private hasCompletionEvidence(task: Test, currentState: ActionResult, testerConversation: Conversation): boolean {
     if (task.hasAchievedAny()) return true;
     return this.hasSuccessfulCheckEvidence(currentState, testerConversation);
@@ -1160,8 +1199,8 @@ export class Pilot implements Agent {
         let line = `[${status}] ${kind} ${t.toolName}: ${description}`;
 
         const executedCode = t.output?.code;
-        if (executedCode && t.toolName === 'click') {
-          line += `\n   executed: ${executedCode}`;
+        if (executedCode && CODE_TOOLS.includes(t.toolName)) {
+          line += `\n   executed: ${truncate(executedCode, PILOT_CODE_MAX_LENGTH)}`;
         }
 
         const targeted = t.output?.targetedHtml;
@@ -1197,7 +1236,7 @@ export class Pilot implements Agent {
           .concat(pageRequests.filter((r: any) => r.status < 400))
           .slice(0, PILOT_REQUEST_LIMIT);
         if (requests.length > 0) {
-          line += `\n   requests: ${requests.map((r: any) => `${r.method} ${r.path} → ${r.status}`).join(', ')}`;
+          line += `\n   requests: ${formatRequests(requests)}`;
         }
 
         const messages = this.formatPageMessages(t.output);
@@ -1265,6 +1304,9 @@ export class Pilot implements Agent {
       - Empty dropdown/list when items expected → wait explicitly, then check the state changed: ariaDiff and any GET that loaded data. If still nothing loaded, confirm the empty state with verify(), or askApi() for whether the data exists at all.
       - Search-and-select needs SEQUENCE: focus trigger → type to filter → click option. Tell Tester to split into separate tool calls.
       - Multi-action explanation in one tool call → instruct Tester to split.
+      - Actions that change nothing the scenario asks for and only gather proof of what already happened → Tester is wandering.
+        Say in PROGRESS what it was trying to find out, answer it yourself with xpathCheck() or askApi() when you can,
+        then give one ordinary action or tell Tester to finish().
 
       xpathCheck strategy when stuck: never guess one exact text. Combine synonyms, aria-label, title,
       role, icon classes with "or" in one XPath. If empty, broaden (drop role filter). Pass discovered
@@ -1328,4 +1370,8 @@ export class Pilot implements Agent {
       ${stepsText}
     `;
   }
+}
+
+function formatRequests(requests: Array<{ method: string; path: string; status: number }>): string {
+  return requests.map((r) => `${r.method} ${r.path} → ${r.status}`).join(', ');
 }

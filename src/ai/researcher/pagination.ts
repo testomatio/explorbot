@@ -1,6 +1,6 @@
 import type Explorer from '../../explorer.ts';
 import { mdq } from '../../utils/markdown-query.ts';
-import { type ListMeasure, type PaginationStrategy, inspectList, restoreScroll } from '../../utils/pagination.ts';
+import { type PaginationStrategy, hasNewRows, measureList, scrollList } from '../../utils/pagination.ts';
 import { type Constructor, debugLog } from './mixin.ts';
 import { extractPaginationFromBlockquote, parseDataSections, parseResearchSections } from './parser.ts';
 import type { ResearchResult } from './research-result.ts';
@@ -25,32 +25,32 @@ export function WithPagination<T extends Constructor>(Base: T) {
       }
     }
 
+    async describePageList(): Promise<string> {
+      const longest = await measureList(this.explorer);
+      if (!longest?.listItems) return '';
+
+      const size = `The longest list on the page shows ${longest.listItems} items`;
+      if (longest.hasPagingControls) return `${size}. It has paging controls, the rest is on other pages.`;
+      if (!longest.listCut) return `${size}, all of them in the visible area.`;
+
+      const before = await measureList(this.explorer, longest.list);
+      const after = before && (await scrollList(this.explorer, before));
+      if (!before || !after) return `${size}. It could not be scrolled, so the rows shown cannot settle what the whole list holds.`;
+      if (hasNewRows(before, after)) return `${size} and loads more as it is scrolled.`;
+      if (after.firstItem !== before.firstItem || after.lastItem !== before.lastItem) return `${size}. Its rows change while it is scrolled, so the rows shown cannot settle what the whole list holds.`;
+      return `${size}. Scrolling through it added nothing.`;
+    }
+
     private async probeSection(css: string): Promise<PaginationStrategy | null> {
-      const before = await this.measure(css);
+      const before = await measureList(this.explorer, css);
       if (!before) return null;
       if (before.hasPagingControls) return 'controls';
       if (before.isFeed) return 'infinite';
-      if (!before.scrolls) return null;
+      if (!before.scrolls && !before.listCut) return null;
 
-      const action = this.explorer.action();
-      const scrolled = await action.attempt(`I.scrollTo('${css} > *:last-child')`).catch(() => false);
-      if (!scrolled) return null;
-
-      const after = await this.measure(css);
-      await this.explorer.withPage((page) => page.evaluate(restoreScroll, { css, scrollTop: before.scrollTop, pageScrollY: before.pageScrollY })).catch(() => {});
-
-      if (!after) return null;
-      if (after.items > before.items) return 'infinite';
-      return null;
-    }
-
-    private measure(css: string): Promise<ListMeasure | null> {
-      return this.explorer
-        .withPage((page) => page.evaluate(inspectList, css))
-        .catch((err: Error) => {
-          debugLog(`List measurement failed for '${css}': ${err.message}`);
-          return null;
-        });
+      const after = await scrollList(this.explorer, before);
+      if (!hasNewRows(before, after)) return null;
+      return 'infinite';
     }
 
     private recordPagination(result: ResearchResult, name: string, strategy: PaginationStrategy): void {
@@ -65,4 +65,5 @@ export function WithPagination<T extends Constructor>(Base: T) {
 
 export interface PaginationMethods {
   detectPagination(result: ResearchResult): Promise<void>;
+  describePageList(): Promise<string>;
 }
