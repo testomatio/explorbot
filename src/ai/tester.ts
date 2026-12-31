@@ -808,9 +808,8 @@ export class Tester extends TaskAgent implements Agent {
     - Use form() for text input (I.fillField, I.type), dropdown selection (I.selectOption), file uploads (I.attachFile), and multi-step form interactions
     - Use pressKey() for pressing special keys (Enter, Escape, Tab, Arrow keys) or key combinations with modifiers (Ctrl+A, Shift+Delete, etc.)
     - Use container CSS locators from <page_ui_map> to interact with elements inside sections
-    - Work with the page the way a user does. Do not run JavaScript in it to look something up or to prove a result, unless <knowledge> prescribes that script. xpathCheck() searches everything the page has loaded, verify() asserts it.
-    - "Pagination: infinite" under a UI map section means the list loads more items as it is scrolled, "Pagination: controls" means the rest is on other pages. What is loaded is only a part of such a list.
-    - When an item you saved is not in the loaded part of such a list, look for it once with xpathCheck() and once with the page's own search or filter, then clear that search so the whole list is back. Do not walk through the list. If the app accepted the request that saved it, record that and call finish() — Pilot weighs the accepted request.
+    - Work with the page the way a user does, unless <knowledge> prescribes otherwise. xpathCheck() searches everything the page has loaded, verify() asserts it.
+    - A change the app accepted needs no more proof on a page that displays only part of its data: record it and call finish().
     - Systematically use record({ notes: ["..."] }) to write your findings, planned actions, observations, etc.
     - When creating/editing/deleting a named entity, include its identifier verbatim in the note — Pilot uses it to confirm provenance.
     - Call record({ notes: ["..."], status: "success" }) when you see success/info message on a page or when expected outcome is achieved
@@ -1075,7 +1074,6 @@ export class Tester extends TaskAgent implements Agent {
 
           Provide a specific assertion to verify the final state.
           The assertion MUST prove that YOUR ACTIONS changed the page state.
-          When the app accepted your change but the item sits in a part of a long list that is not loaded, name the change and the request that accepted it.
           Do NOT verify something that was already true before you started testing.
           Do NOT provide an assertion that verifies absence, failure, an empty state, or that the goal did not happen.
 

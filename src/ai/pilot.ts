@@ -348,6 +348,13 @@ export class Pilot implements Agent {
   private buildSharedEvidenceRules(): string {
     return dedent`
       EVIDENCE PRIORITY (strict):
+      0) Changes the app accepted. A page often displays only part of its data: lists load in portions, are split
+         into pages or narrowed by a filter. So a change can be saved while its result is not in sight. A request
+         the app accepted from the scenario's own action is persisted evidence of that change.
+         When the result is not in sight, first work out how much of its data the page displays:
+         - a filter hides the rest → have it cleared, then judge
+         - only a part, or you cannot tell → the request decides: pass, and name what was not seen
+         - all of it, or the page reports an error about the change → the result is missing: fail
       1) Final observable state proving the scenario goal
       2) verify()/see() results in the LAST few actions before stop/finish
       3) Intermediate action outcomes (diagnostic, not decisive)
@@ -433,24 +440,6 @@ export class Pilot implements Agent {
       ${capabilityGroundingRule}
 
       ${this.buildSharedEvidenceRules()}
-
-      SAVED BUT NOT SHOWN: <accepted_writes> lists the requests of this run that change data and that the app
-      accepted. <page_list> says what scrolling its longest list showed, <page_aria> is the structure of the page.
-      Use them when the change the scenario names was accepted, but its result is nowhere on the page. This replaces
-      the need to see the result:
-      - The list goes on past the rows shown: it loads more as it is scrolled, or <page_aria> has a control that
-        leads to more of it, or states a total above the rows shown → the page cannot settle it, so the accepted
-        request does. Decide "pass" and fill notice.
-      - <page_list> says the rows shown cannot settle what the list holds → the accepted request decides here too.
-        Decide "pass" and say in notice that the page could not settle it, not that more would load.
-      - Nothing was added by scrolling, or the whole list is visible → this alone does not prove the list is complete.
-        Check <page_aria> for such a control or total first. With neither, the result belongs there and is missing.
-        Decide "fail".
-      - A search or filter is still applied → <page_list> describes only its matches, not the list. Decide by what
-        <session_log> says about the list before it was applied; when it says nothing, "continue" and have it cleared.
-      - The page shows an error about this change, or a request for it failed → the accepted request does not count.
-      Count a request only when it was sent by the action that makes the change. Unrelated background traffic proves nothing,
-      and neither does a request sent by JavaScript the Tester ran in the page.
 
       DECISION:
       - "pass": scenario goal is fully accomplished. Set requestVerification to a one-sentence claim about
@@ -1311,13 +1300,9 @@ export class Pilot implements Agent {
       - Empty dropdown/list when items expected → wait explicitly, then check the state changed: ariaDiff and any GET that loaded data. If still nothing loaded, confirm the empty state with verify(), or askApi() for whether the data exists at all.
       - Search-and-select needs SEQUENCE: focus trigger → type to filter → click option. Tell Tester to split into separate tool calls.
       - Multi-action explanation in one tool call → instruct Tester to split.
-      - Actions that change nothing the scenario asks for and only gather proof of what already happened → Tester is wandering,
-        whether it does so by scripts, scrolling or menus. Say in PROGRESS what it was trying to find out, answer it yourself with
-        xpathCheck() or askApi() when you can, then give one ordinary action or tell Tester to finish().
-      - "executed" runs JavaScript in the page → Tester stopped using the page as a user would. Stop it unless knowledge prescribes that script.
-      - Save accepted (a write request below 400) but the item is not on the page → a long list may not have loaded it.
-        One xpathCheck() and one use of the page's own search, cleared afterwards, are enough. After that tell Tester to finish(): the verdict weighs
-        the accepted request, so there is nothing more to prove.
+      - Actions that change nothing the scenario asks for and only gather proof of what already happened → Tester is wandering.
+        Say in PROGRESS what it was trying to find out, answer it yourself with xpathCheck() or askApi() when you can,
+        then give one ordinary action or tell Tester to finish().
 
       xpathCheck strategy when stuck: never guess one exact text. Combine synonyms, aria-label, title,
       role, icon classes with "or" in one XPath. If empty, broaden (drop role filter). Pass discovered

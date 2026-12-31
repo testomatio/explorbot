@@ -408,8 +408,7 @@ export function createCodeceptJSTools({ explorer, stateManager, judge }: ToolDep
         I.fillField({"role":"textbox","text":"Title"}, 'My Article')
         I.selectOption({"role":"combobox","text":"Category"}, 'Technology')
 
-        Every command must be something a user can do on the page. Do not run JavaScript in the page to look something up
-        or to prove a result: xpathCheck() searches the loaded page and verify() asserts what it shows.
+        Every command must be something a user can do on the page.
 
         Do not submit form - use verify() first to check fields were filled correctly, then click() to submit.
         Do not use: wait functions, amOnPage, saveScreenshot        
