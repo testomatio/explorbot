@@ -1,0 +1,47 @@
+{# The cover: the title, the subtitle under it and the first screen of the app, its corners rounded,
+   rising at the foot of the frame, all on the cover colors of the theme. When the recording follows,
+   the screen grows to the full frame and the video goes on from there without a cut. #}
+<g>
+{% set cover = theme.cover %}
+<defs>
+  <radialGradient id="title-light" cx="0.5" cy="0.5" r="0.5">
+    <stop offset="0" stop-color="{{ cover.light }}" stop-opacity="0.75" />
+    <stop offset="1" stop-color="{{ cover.light }}" stop-opacity="0" />
+  </radialGradient>
+  <radialGradient id="title-deep" cx="0.5" cy="0.5" r="0.5">
+    <stop offset="0" stop-color="{{ cover.deep }}" stop-opacity="0.8" />
+    <stop offset="1" stop-color="{{ cover.deep }}" stop-opacity="0" />
+  </radialGradient>
+</defs>
+<rect width="1920" height="1080" fill="{{ cover.paper }}" />
+<circle cx="{{ ease_in_out(t, 0, seconds, 120, 300) }}" cy="-60" r="780" fill="url(#title-light)" />
+<circle cx="{{ ease_in_out(t, 0, seconds, 1900, 1740) }}" cy="240" r="860" fill="url(#title-deep)" />
+{% set style = theme.title if title|length <= 45 else theme.long_title %}
+{% set size = style.size %}
+{% set lines = wrap(title, 1600, style, 3) %}
+{% set grows = clip and scene.next == 'flow' %}
+{% set g = ease_in_out(t, seconds - 1.5, seconds, 0, 1) if grows else 0 %}
+{% set middle = 380 if clip else 540 %}
+{% set top = middle - (lines|length - 1) * size * 0.58 %}
+{% set leaving = 1 - g if grows else (ease_in(t, seconds - 0.35, seconds, 1, 0) if scene.next else 1) %}
+<g font-family="{{ style.font }}" font-weight="{{ style.weight }}" opacity="{{ leaving }}" transform="translate(0 {{ ease(t, 0, seconds, 0, -24) - 80 * g }})">
+  <rect x="160" y="{{ top - size * 1.35 }}" width="{{ ease(t, 0, 0.8, 40, 120) }}" height="10" rx="5" fill="{{ cover.ink }}" opacity="0.6" />
+  {% for line in lines %}
+  <g transform="translate(0 {{ spring(t, loop.index0 * 0.08, 40, 0) }})">
+    <text x="156" y="{{ top + loop.index0 * size * 1.16 }}" font-size="{{ size }}" letter-spacing="-2" fill="{{ cover.ink }}">{{ line }}</text>
+  </g>
+  {% endfor %}
+  {% if subtitle %}
+  <text x="160" y="{{ top + (lines|length - 1) * size * 1.16 + theme.subtitle.size * 2 }}" font-family="{{ theme.subtitle.font }}" font-size="{{ theme.subtitle.size }}" font-weight="{{ theme.subtitle.weight }}" fill="{{ cover.muted }}" opacity="{{ ease(t, 0.2, 0.6, 0, 1) }}">{{ wrap(subtitle, 1600, theme.subtitle, 1)[0] }}</text>
+  {% endif %}
+</g>
+{% if clip %}
+{% set full = fit(clip) %}
+{% set w = 1440 %}
+{% set peek = {"x": (1920 - w) / 2, "y": ease(t, 0, 0.7, 1080, 820) + ease_in_out(t, 0.7, seconds - 1.5, 0, -70), "width": w, "height": w * clip.height / clip.width} %}
+{% set view = mix(peek, full, g) %}
+<clipPath id="title-screen"><rect x="{{ view.x|round }}" y="{{ view.y|round }}" width="{{ view.width|round }}" height="{{ view.height|round }}" rx="{{ 24 * (1 - g) }}" /></clipPath>
+<rect x="{{ view.x - 2 }}" y="{{ view.y - 2 }}" width="{{ view.width + 4 }}" height="{{ view.height + 4 }}" rx="{{ 26 * (1 - g) }}" fill="{{ cover.frame }}" opacity="{{ 1 - g }}" />
+<image href="clip" x="{{ view.x|round }}" y="{{ view.y|round }}" width="{{ view.width|round }}" height="{{ view.height|round }}" clip-path="url(#title-screen)" />
+{% endif %}
+</g>

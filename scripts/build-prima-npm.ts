@@ -31,6 +31,7 @@ const root = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const manifest = JSON.parse(readFileSync(TEMPLATE, 'utf8'));
 manifest.version = root.version;
 manifest.dependencies = root.dependencies;
+manifest.optionalDependencies = root.optionalDependencies;
 manifest.overrides = root.overrides;
 manifest.resolutions = root.resolutions;
 

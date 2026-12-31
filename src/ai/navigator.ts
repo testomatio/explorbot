@@ -22,6 +22,7 @@ import { RulesLoader } from '../utils/rules-loader.ts';
 import { normalizeInlineText } from '../utils/strings.ts';
 import type { UrlFilter } from '../utils/url-filter.ts';
 import { extractStatePath, isSameHostFamily, matchesNavigationUrl, matchesUrl } from '../utils/url-matcher.js';
+import { sanitizeCodeBlock } from '../utils/web-sandbox.ts';
 import type { Agent, AgentDeps } from './agent.js';
 import { type Decision, JUDGE_PAGE_CAP, type Judge, UNDECIDED } from './judge.ts';
 import type { Provider } from './provider.js';
@@ -904,7 +905,7 @@ class Navigator implements Agent {
               return;
             }
 
-            codeBlocks = extractCodeBlocks(aiResponse);
+            codeBlocks = extractCodeBlocks(aiResponse).filter((block) => sanitizeCodeBlock(block));
           }
 
           if (codeBlocks.length === 0) {
@@ -946,13 +947,18 @@ class Navigator implements Agent {
 
     const totalAttempted = Math.min(codeBlocks.length, this.verifyAttempts);
     let verified = successfulCodes.length > 0 && !failures;
-    if (successfulCodes.length && failures) verified = (await this.provider.oracle(message, { assertions: results.map(({ code, passed, error }) => ({ code, passed, error })) }, { agentName: 'navigator', telemetry: { functionId: 'navigator.verifyState' } })) === true;
+    const pageAria = actionResult.getCompactARIA().slice(0, JUDGE_PAGE_CAP);
+    if (successfulCodes.length && failures) {
+      const note = 'A model wrote these assertions to test the claim, so a failed one may have selected the wrong elements. The page is what the claim is about.';
+      const assertions = results.map(({ code, passed, error }) => ({ code, passed, error }));
+      verified = (await this.provider.oracle(message, { page: pageAria, assertions, note }, { agentName: 'navigator', telemetry: { functionId: 'navigator.verifyState' } })) === true;
+    }
     if (alreadyVerified) verified = true;
 
     const inexpressible = !alreadyVerified && totalAttempted === 0;
     if (inexpressible) {
       tag('warning').log('No assertion could express this claim');
-      const judged = await this.judge?.decide('The page shows that this claim is true.', null, { claim: message, page: actionResult.getCompactARIA().slice(0, JUDGE_PAGE_CAP) });
+      const judged = await this.judge?.decide('The page shows that this claim is true.', null, { claim: message, page: pageAria });
       return { verified: false, inexpressible, results, successfulCodes, assertionSteps, totalAttempted, judged };
     }
 

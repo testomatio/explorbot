@@ -159,6 +159,7 @@ describe('renderAssertion', () => {
   });
 
   it('renders dontSeeElement → toBeHidden', () => {
+    expect(renderAssertion(assertion('seeNumberOfVisibleElements', '.row', 3))).toBe(`await expect(page.locator(".row").filter({ visible: true })).toHaveCount(3);`);
     expect(renderAssertion(assertion('dontSeeElement', '#modal'))).toBe(`await expect(page.locator("#modal")).toBeHidden();`);
   });
 

@@ -29,6 +29,7 @@
     "boat/doc-collector/package.json",
     "boat/prima/src/**/*.ts",
     "boat/prima/bin/**/*.ts",
+    "boat/prima/video-template/",
     "boat/prima/package.json",
     "boat/prima/README.md",
     "rules/",
@@ -136,6 +137,12 @@
     "yaml": "^2.8.3",
     "yargs": "^17.7.2",
     "zod": "^4.1.8"
+  },
+  "optionalDependencies": {
+    "@testomatio/prima-video-darwin-arm64": "0.1.0",
+    "@testomatio/prima-video-darwin-x64": "0.1.0",
+    "@testomatio/prima-video-linux-arm64": "0.1.0",
+    "@testomatio/prima-video-linux-x64": "0.1.0"
   },
   "devDependencies": {
     "@biomejs/biome": "^1.5.3",

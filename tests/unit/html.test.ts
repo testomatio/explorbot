@@ -253,6 +253,15 @@ describe('HTML Parsing Library', () => {
       expect(result).not.toContain('>Short<');
     });
 
+    it('should keep a short label inside a control', () => {
+      const html = '<html><body><a href="/b/zed"><span class="title">Zed</span></a><p>Short</p></body></html>';
+
+      const result = htmlCombinedSnapshot(html);
+
+      expect(result).toContain('Zed');
+      expect(result).not.toContain('Short');
+    });
+
     it('should truncate long text content', () => {
       const html = `
         <html>

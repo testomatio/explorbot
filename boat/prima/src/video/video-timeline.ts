@@ -1,9 +1,10 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import type { NetworkCall } from '../../../src/action-result.ts';
-import type { ExecutedStep } from '../../../src/action.ts';
-import { type LogDestination, type TaggedLogEntry, addDestination } from '../../../src/utils/logger.ts';
-import { truncate } from '../../../src/utils/strings.ts';
+import type { NetworkCall } from '../../../../src/action-result.ts';
+import type { ExecutedStep } from '../../../../src/action.ts';
+import type { PointerMark } from '../../../../src/utils/screencast-pointer.ts';
+import { type LogDestination, type TaggedLogEntry, addDestination } from '../../../../src/utils/logger.ts';
+import { truncate } from '../../../../src/utils/strings.ts';
 import type { VideoSegment } from './video-editor.ts';
 
 export const TIMELINE_FILE = 'timeline.json';
@@ -18,12 +19,17 @@ export class VideoTimeline implements LogDestination {
   private active = false;
   private startedAt = 0;
 
-  constructor(readonly steps: TimelineStep[] = []) {}
+  /** seconds of the recording when the page only showed it was loading */
+  constructor(
+    readonly steps: TimelineStep[] = [],
+    public loading: Array<[number, number]> = []
+  ) {}
 
   static load(dir: string): VideoTimeline | null {
     const file = path.join(dir, TIMELINE_FILE);
     if (!existsSync(file)) return null;
-    return new VideoTimeline(JSON.parse(readFileSync(file, 'utf-8')).steps || []);
+    const { steps = [], loading = [] } = JSON.parse(readFileSync(file, 'utf-8'));
+    return new VideoTimeline(steps, loading);
   }
 
   start(startedAt: number): void {
@@ -32,21 +38,20 @@ export class VideoTimeline implements LogDestination {
     addDestination(this);
   }
 
-  save(dir: string): void {
+  /** marks and loading in performance.now() time, as the recording took them */
+  save(dir: string, marks: PointerMark[] = [], loading: Array<[number, number]> = []): void {
     this.active = false;
-    writeFileSync(path.join(dir, TIMELINE_FILE), JSON.stringify({ steps: this.steps }, null, 2), 'utf-8');
+    this.loading = loading.map(([start, end]) => [this.seconds(start), this.seconds(end)]);
+    for (const step of this.steps) {
+      const target = marks.findLast((mark) => this.seconds(mark.time) >= step.start && this.seconds(mark.time) <= step.end)?.target;
+      if (target) step.target = target;
+    }
+    writeFileSync(path.join(dir, TIMELINE_FILE), JSON.stringify({ steps: this.steps, loading: this.loading }, null, 2), 'utf-8');
   }
 
   idleStart(): number {
     if (!this.steps.length) return 0;
     return Math.max(0, this.steps[0].start - LEAD_SECONDS);
-  }
-
-  shift(seconds: number): void {
-    for (const step of this.steps) {
-      step.start = Math.max(0, step.start - seconds);
-      step.end = Math.max(0, step.end - seconds);
-    }
   }
 
   isEnabled(): boolean {
@@ -67,7 +72,7 @@ export class VideoTimeline implements LogDestination {
     ];
     // what an execution logged or requested is shown on the step that ended it
     steps.forEach((step, index) => {
-      const at: TimelineStep = { label: step.command, ok: step.success, start: this.seconds(step.startedAt!), end: this.seconds(step.endedAt!), events: [] };
+      const at: TimelineStep = { label: step.command, ok: step.success, start: this.seconds(step.startedAt!), end: this.seconds(step.endedAt!), url: payload.url, events: [] };
       if (index === steps.length - 1) at.events = events;
       this.steps.push(at);
     });
@@ -96,7 +101,7 @@ export class VideoTimeline implements LogDestination {
   private stepSegment(index: number, overlays: string[]): VideoSegment {
     const step = this.steps[index];
     const next = this.steps[index + 1]?.start ?? Number.POSITIVE_INFINITY;
-    return this.withOverlay({ start: step.start, end: Math.min(next, step.end + STEP_TAIL_SECONDS) }, step, overlays);
+    return this.withOverlay({ start: step.start, end: Math.min(next, step.end + STEP_TAIL_SECONDS), step: index + 1, url: step.url, target: step.target, done: step.end }, step, overlays);
   }
 
   private rangeSegments(part: string, overlays: string[]): VideoSegment[] {
@@ -106,17 +111,18 @@ export class VideoTimeline implements LogDestination {
       .map((value) => Number.parseFloat(value));
     if (!(end > start)) throw new Error(`"${part}" must be @<from>-<to> in seconds, e.g. @4.0-9.5`);
     const cuts = [start, ...this.steps.map((step) => step.start).filter((time) => time > start && time < end), end];
-    return cuts.slice(1).map((cut, index) => {
-      const from = cuts[index];
-      const step = this.steps.findLast((candidate) => candidate.start <= from);
-      return this.withOverlay({ start: from, end: cut }, step, overlays);
+    return cuts.slice(1).map((cut, part) => {
+      const from = cuts[part];
+      const index = this.steps.findLastIndex((candidate) => candidate.start <= from);
+      return this.withOverlay({ start: from, end: cut, step: index + 1, url: this.steps[index]?.url, target: this.steps[index]?.target, done: this.steps[index]?.end }, this.steps[index], overlays);
     });
   }
 
   private withOverlay(segment: VideoSegment, step: TimelineStep | undefined, overlays: string[]): VideoSegment {
     const shown = (step?.events || []).filter((event) => overlays.some((kind) => overlayShows(kind, event)));
     if (!shown.length) return segment;
-    segment.overlay = [...new Set(shown.map((event) => truncate(event.text, OVERLAY_LINE_CAP)))].slice(0, OVERLAY_LINES);
+    const lines = new Map(shown.map((event) => [event.text, { ...event, text: truncate(event.text, OVERLAY_LINE_CAP) }]));
+    segment.events = [...lines.values()].slice(0, OVERLAY_LINES);
     segment.alert = shown.some((event) => event.error);
     return segment;
   }
@@ -139,10 +145,13 @@ export interface TimelineStep {
   ok: boolean;
   start: number;
   end: number;
+  url?: string;
+  /** what the step clicked or filled, as fractions of the page shown */
+  target?: PointerMark['target'];
   events: TimelineEvent[];
 }
 
-interface TimelineEvent {
+export interface TimelineEvent {
   source: 'console' | 'network';
   error: boolean;
   text: string;

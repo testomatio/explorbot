@@ -152,6 +152,8 @@ These are **data formats**: written and read back inside the runtime loop (knowl
 | Session report | `output/reports/<mode>-<name>.md`, session-analyst.ts | fixed h2 sections: Coverage / What works / Defects / UX issues / Execution Issues, then a code-built `## States` mermaid flowchart |
 | Generated tests | `output/tests/*.js`, historian | runnable CodeceptJS only — rerun consumes it as a new run's input, not as internal state |
 | Screenshots / screencast | `output/…`, action.ts / historian | PNG / video files |
+| Prima video | `output/prima/purposes/<purpose>.webm`, video-editor.ts / video-renderer.ts | video file |
+| Prima video project | `output/prima/purposes/<purpose>-video/`, video-project.ts | `storyboard.json`, `footage/` and `STYLE.md` are rewritten on every run; `design.json`, `scenes/*.svg` and `media/` are copied once and then belong to the user's agent |
 
 Artifacts follow looser rules than data formats: no envelope checklist applies. The only invariants are their owners (one writer each) and that generated tests stay runnable CodeceptJS.
 

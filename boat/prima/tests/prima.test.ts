@@ -618,6 +618,45 @@ describe('Prima.do', () => {
     expect(envelope.steps?.every((step) => step.ok)).toBe(true);
   });
 
+  test('a turn that acted and ended in text is judged at once, without another model call', async () => {
+    const { prima } = fakePrima();
+    let calls = 0;
+    (prima as any).bot.getProvider = () =>
+      fakeProvider(async () => {
+        calls++;
+        return { toolExecutions: [toolExecution("I.click('Invoices')")], response: { text: 'I opened the invoices page.' } };
+      });
+    (prima as any).bot.judge = () => ({ decide: async () => new Decision('yes', 0.9) });
+
+    const envelope = await prima.do(['open the invoices page']);
+
+    expect(calls).toBe(1);
+    expect(envelope.verdict).toEqual({ status: 'passed' });
+  });
+
+  test('an instruction the judge does not confirm goes back to the model', async () => {
+    const { prima } = fakePrima();
+    let calls = 0;
+    (prima as any).bot.getProvider = () =>
+      fakeProvider(async () => {
+        calls++;
+        if (calls === 1) return { toolExecutions: [toolExecution("I.click('Invoices')")], response: { text: 'The list is open.' } };
+        return { toolExecutions: [toolExecution("I.click('Download')"), completedExecution([2], 'the file is saved')] };
+      });
+    (prima as any).bot.judge = () => ({
+      decide: async (question: string) => {
+        if (question.includes('download')) return new Decision(null, 0.1);
+        return new Decision('yes', 0.9);
+      },
+    });
+
+    const envelope = await prima.do(['open the invoices page', 'download the PDF']);
+
+    expect(calls).toBe(2);
+    expect(envelope.steps?.map((step) => step.label)).toContain("I.click('Download')");
+    expect(envelope.verdict).toEqual({ status: 'passed' });
+  });
+
   test('an undecided judge leaves unreported instructions to the model', async () => {
     const { prima } = fakePrima();
     const prompts: string[] = [];
@@ -1396,6 +1435,17 @@ describe('Prima.check', () => {
 
     expect(envelope.assertions).toEqual([]);
     expect(envelope.ok).toBe(true);
+  });
+
+  test('verify is not ok when the judge does not confirm a claim no assertion could express', async () => {
+    const { prima } = fakePrima();
+    (prima as any).bot.agentNavigator = () => ({
+      verifyState: async () => ({ verified: false, inexpressible: true, results: [], successfulCodes: [], assertionSteps: [], totalAttempted: 0, judged: { answered: true, approved: false, rejected: true } }),
+    });
+
+    const envelope = await prima.verify('the save button is disabled');
+
+    expect(envelope.ok).toBe(false);
   });
 
   test('research returns UI map in envelope', async () => {
