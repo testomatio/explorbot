@@ -845,6 +845,9 @@ A few commands add their own:
 | Command | Option | Description |
 |---|---|---|
 | `check` | `--expected <outcome>` | An outcome the run must reach; repeat the flag for several |
+| `do`, `check`, `pw` | `--video` | Record the command for `prima video`; needs `--purpose` and `ffmpeg` |
+| `do`, `check`, `pw` | `--blur <selector>` | With `--video`: blur what a CSS selector matches for the whole recording, such as names and photos of people; repeatable |
+| `browser start` | `--scale <factor>` | Draw this many device pixels per page pixel, so recordings come out that much larger and stay sharp when a styled video zooms in |
 | `ask` | `--no-vision` | Answer from page structure only, without a screenshot |
 | `research` | `--data` | Include data extraction in the map |
 | `research` | `--deep` | Expand hidden elements for a deeper map |

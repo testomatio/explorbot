@@ -1,0 +1,72 @@
+{
+  "name": "presentation",
+  "extends": "montage",
+  "for": "prima video --style presentation: a finished video for people who did not take part in the work, watched once, without sound: a cover, the recording over the whole frame, check results and an end card.",
+  "canvas": {
+    "why": "Full HD is what players, slides and chats show without scaling. style.css is laid out in pixels of this canvas: change both together.",
+    "width": 1920,
+    "height": 1080
+  },
+  "stills": {
+    "why": "Waits are cut, not only shortened as in a montage: a second without a change becomes a beat of 0.3 s before the cut and 0.25 s after it. A step that ends waiting keeps 0.6 s, enough to notice its result; --hold gives more.",
+    "seconds": 1,
+    "keptBefore": 0.3,
+    "keptAfter": 0.25,
+    "keptAtEnd": 0.6
+  },
+  "camera": {
+    "why": "1.5 is as close as a recording made with --scale 1.5 stays sharp, and still shows where on the page the step is. A second for a move is slow enough to follow with the eyes. A held result gets a slow move of 1.08 instead of standing still.",
+    "zoom": 1.5,
+    "maxZoom": 4,
+    "margin": 0.9,
+    "moveSeconds": 1,
+    "returnSeconds": 0.8,
+    "heldZoom": 1.08
+  },
+  "focus": {
+    "why": "0.55 leaves the page around readable while the element stands out. 14 px keep the shade off the border of a control.",
+    "dim": 0.55,
+    "padding": 14,
+    "afterSeconds": 0.15,
+    "fadeSeconds": 0.4,
+    "moveSeconds": 0.5
+  },
+  "transitions": {
+    "why": "A quick dissolve hides a cut without drawing attention. The other kinds are asked for with --transition and take longer, because the picture moves.",
+    "default": { "kind": "fade", "seconds": 0.24 },
+    "maxSeconds": 3,
+    "seconds": { "cut": 0, "fade": 0.4, "slide": 0.5, "zoom": 0.6 }
+  },
+  "recording": {
+    "why": "Edits of one video, empty until a recording needs them: which edge of a recording taller than the frame is cut, as { \"0001\": \"top\" }, and which captions go to the top edge, as [\"0001.2\"].",
+    "crop": {},
+    "raisedCaptions": []
+  },
+  "theme": {
+    "why": "Every value becomes a CSS variable: cover.paper is var(--cover-paper). The strong colors belong to the cover and the end card; red, amber and green mean failed, not verified and passed, and nothing else.",
+    "paper": "#F3F4F8",
+    "glow": "#D9DCFB",
+    "ink": "#151823",
+    "muted": "#5D6475",
+    "card": "#FFFFFF",
+    "plate": "rgba(27, 28, 32, 0.88)",
+    "passed": "#197A4A",
+    "failed": "#C22F3D",
+    "unsure": "#9A6200",
+    "event": { "ok": "#5AD6A0", "error": "#FF6B78" },
+    "cover": { "paper": "#4944C3", "light": "#8A8CF5", "deep": "#6A3BD6", "ink": "#FFFFFF", "muted": "#DAD9FF", "frame": "#2B2870" }
+  },
+  "labels": {
+    "why": "Words drawn by the scenes; write them in the language of the captions.",
+    "summary": "checks passed",
+    "failed": "Failed",
+    "contradiction": "Contradiction",
+    "unverified": "Not verified"
+  },
+  "scenes": [
+    { "why": "Time to read a title of four to seven words, then 1.5 s for the screen to grow into the recording.", "scene": "cover", "seconds": 3.8 },
+    { "why": "As long as its recording; the 0.4 s let the last frame settle.", "scene": "recording", "each": "clips", "seconds": 0.4 },
+    { "why": "Four results are what fits at a readable size; each takes about 1.2 s to read.", "scene": "results", "each": "checks", "perPage": 4, "seconds": 2.5, "secondsPerItem": 1.2 },
+    { "why": "1.5 s for the last screen to leave, the rest to read three short lines. Shown only when --end gave lines.", "scene": "end", "when": "end", "seconds": 4.2 }
+  ]
+}

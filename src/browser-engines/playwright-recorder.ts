@@ -306,6 +306,7 @@ export function renderAssertion(assertion: { name: string; args: any[] }): strin
   if (target) {
     if (assertion.name === 'seeElement') return `await expect(${target}).toBeVisible();`;
     if (assertion.name === 'dontSeeElement') return `await expect(${target}).toBeHidden();`;
+    if (assertion.name === 'seeNumberOfVisibleElements') return `await expect(${target}.filter({ visible: true })).toHaveCount(${args[1]});`;
     if (assertion.name === 'seeInField' && args[1] !== undefined) return `await expect(${target}).toHaveValue(${JSON.stringify(String(args[1]))});`;
     if (assertion.name === 'dontSeeInField' && args[1] !== undefined) return `await expect(${target}).not.toHaveValue(${JSON.stringify(String(args[1]))});`;
   }

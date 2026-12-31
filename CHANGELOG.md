@@ -9,9 +9,123 @@
   explorbot plan /shares --requirements ./wiki --requirements ./product-docs
   ```
 
+- **`prima install video-editor`** — Installs what `prima video --style` needs, once and only when asked: the capture engine of HyperFrames, about 90 MB, and the headless Chromium of Playwright when it is missing. Nothing is downloaded on its own.
+  ```bash
+  prima-cli install video-editor
+  ```
+
+- **`prima video --frames <moments>`** — With `--style`, draws only these moments as pictures, in seconds or percent of the video, to check an edit without making the whole video.
+  ```bash
+  prima-cli video --purpose "checkout" --style presentation --frames 4s,50%
+  ```
+
 ### Changes
+- Prima: how a video looks is now a preset in `boat/prima/video/presets`: a `preset.json` whose groups say what each number is for, and `style.css` and `scenes/*.js` for a styled video. `montage`, `presentation` and `evidence` are built in. Your own go to `./video-presets/<name>/` and may extend another. A styled video also leaves a contact sheet, `sheet.jpg`, in its project folder.
+- Prima: `--caption` with a place that is not a command and a step, such as `0002.x`, is refused with the shape it should have, as `--zoom` and `--hold` are, instead of being dropped without a word.
+- Prima: `prima video --style` checks for its video editor before anything else and stops with how to install it when it is missing. A render gives up after 30 minutes.
+- Prima: while a video is recorded, only the recorded page shows the pointer and glides to what it acts on; once recording ends, Playwright works exactly as without Prima.
 - `--spec` and `EXPLORBOT_SPEC` no longer stop with `Invalid application spec format` when the folder also holds ordinary markdown with a `url`, `version` or `format` in its front matter. Such files are left to Scout. Docbot's own pages are still checked for their version and URL.
 - [Scout] Searches the documentation folders directly instead of loading their files first. There is no limit of 500 files anymore, files whose front matter cannot be parsed are no longer skipped, and `rg` or `grep` does not have to be installed.
+
+## 2026-12-24
+
+### New CLI Options
+- **`prima video --keep-loading`** — Keeps the moments a page only shows it is loading. Without it `prima video` now cuts them out by itself: spinners, skeletons and busy progress bars that come and go on one page while the pointer rests, and what `playwright.spinnerSelectors` in the config matches. `prima video --list` shows where they were found, and the video's summary what was cut. For recordings made from now on.
+  ```bash
+  prima-cli video --purpose "slow search" --keep-loading
+  ```
+
+### Changes
+- Prima: a caption a `pw --video` function shows with `caption()` is taken away once its command is done, so the next command starts without it.
+- Prima: `--blur` warns when a selector matches nothing on the page a recording ended on, so a wrong selector shows before the video is made.
+- Prima: in a styled video, `--zoom` with an area that leaves out the element the step clicks or fills moves the camera there once the click or typing is done, so the action itself stays in view; an area around that element is approached while the step acts, as before. When `--steps` cuts such a step into pieces, the camera goes on from where the piece before left it instead of jumping.
+- Prima: a caption in a styled video moves to the top only when the element under it is really behind the caption, not merely at the same height off to the side.
+- Prima: a caption in a styled video fades out when no other caption takes its place, instead of vanishing at once.
+- Prima: in a recording the page scrolls to an element out of sight smoothly, the way a person would, before the pointer moves to it, instead of jumping there. This covers clicks, typing and `I.scrollTo`; whole-page scrolls such as `I.scrollPageToBottom` still jump.
+- Prima: in a styled video, a `--zoom` area that the camera approaches after the click no longer zooms onto the old page when the click ends its piece of the recording, as when the page loads something new right after it; the camera moves there once the new page shows. Camera moves take 1 second instead of 0.8, the first screen grows from the cover into the full frame in 1.5 seconds instead of 0.9, and the last one shrinks onto the end card as slowly. 
+
+## 2026-12-23
+
+### New CLI Options
+- **`prima browser start --scale <factor>`** — Starts the browser drawing more device pixels for each page pixel, as a high-density screen does. The page keeps its layout, recordings come out that much larger, and a presentation video stays sharp where the camera moves in. `browser start` prints the size recordings come out at, and says so when the open browser was started at another scale.
+  ```bash
+  prima-cli browser start https://app.example.com --scale 1.5
+  ```
+- **`--blur <selector>`** on `do`, `check` and `pw` — With `--video`, blurs what a CSS selector matches for the whole recording, across pages, such as names and photos of people. Repeat it for several.
+  ```bash
+  prima-cli do "open the team page" --purpose "team" --video --blur ".avatar" --blur ".user-name"
+  ```
+- **`prima pw --video`** — Records a Playwright script as one take, without pauses for the model to think: the way to an untouched evidence video. The function gets `caption(text)` beside `page`: a caption on the dark plate of styled videos, part of the take until the next one.
+  ```bash
+  prima-cli pw --video "async ({ page, caption }) => { await caption('Open the cart'); await page.getByRole('link', { name: 'Cart' }).click(); }"
+  ```
+  ```bash
+  prima-cli pw "async ({ page }) => { await page.getByRole('button', { name: 'Save' }).click(); await page.waitForTimeout(1500); }" --purpose "save bug" --video
+  ```
+- **`prima video --zoom <place>=[level]@<area>`** — In a styled video, moves the camera onto an area of the recording instead of the element the step acted on, given as `x,y,width,height` in fractions of a frame. For a step that shows more than one element, such as a name together with its buttons, or a step that only checks or waits.
+  ```bash
+  prima-cli video --purpose "checkout" --style presentation --zoom 1.3=1.4@0.1,0.2,0.3,0.15
+  prima-cli video --purpose "checkout" --style presentation --zoom 1.5=@0.55,0.1,0.4,0.5
+  ```
+
+### Changes
+- Prima: `--hold` on a step is no longer lost when `--steps` leaves only a sliver of that step at its end, or when the step shows nothing new and is left out of a styled video: the video rests on the piece before it.
+- Prima: a recording stops as soon as the last step is done, so it no longer ends on seconds of a still page.
+- Prima: a recording made with `--scale` no longer flashes a small picture on gray when Prima takes a screenshot between steps.
+- Prima: waits are now found in every recording, whatever its size, and cut down to a beat in styled videos. Before, small changes such as a blinking text cursor kept them in.
+- Prima: in a styled video a caption moves to the top of the frame by itself when the element its step acts on is under it.
+- Prima: the cover and the end card of a styled video stand on a purple background, and the screen of the app on them has rounded corners and an edge. Their colors are under `theme.cover` in the video project's `preset.json`.
+- Prima: areas hidden with `--blur` have rounded corners.
+
+## 2026-12-17
+
+### New CLI Options
+- **`prima video --style <name>`** — Makes a 1920x1080 WebM at 30 frames a second to show to other people instead of a plain montage: a cover that opens into the first screen of the app, the recording over the whole frame with a short caption for each step at the bottom, the results of the purpose's checks, with failed and unverified ones shown as such, and an optional end card. Waits inside steps are cut down to a beat, and a held result is approached slowly by the camera, so the picture does not freeze. The video is encoded once, straight to WebM. All other `video` options work with it. The built-in style is `presentation`; your own go to `./video-presets/<name>/`.
+  ```bash
+  prima-cli video --purpose "checkout" --style presentation --caption 0001.1="Add tea to the cart" --caption 0001.2="Place the order"
+  ```
+- **`prima video --title <text>`** — Title of a styled video. Without it the purpose is shown.
+  ```bash
+  prima-cli video --purpose "checkout" --style presentation --title "An order takes three clicks"
+  ```
+- **`prima video --subtitle <text>`** — One short line under the title on the cover of a styled video.
+  ```bash
+  prima-cli video --purpose "checkout" --style presentation --title "An order takes three clicks" --subtitle "No account, no second form"
+  ```
+- **`prima video --end <line>`** — Adds a line to the end card of a styled video; repeat it for each line. Without it the video ends on the last recording or result.
+  ```bash
+  prima-cli video --purpose "checkout" --style presentation --end "Shop" --end "Orders in three clicks" --end "shop.example"
+  ```
+- **`prima video --zoom <place[=level]>`** — In a styled video, moves the camera onto the element a step clicked or filled and back, 1.5 times larger unless a level is given. Zoomed steps next to each other keep the camera close and move it from one element to the next.
+  ```bash
+  prima-cli video --purpose "settings" --style presentation --zoom 1.2 --zoom 1.4=1.3
+  ```
+- **`prima video --focus <place>`** — In a styled video, dims everything around the element a step clicked or filled.
+  ```bash
+  prima-cli video --purpose "settings" --style presentation --focus 1.3
+  ```
+- **`prima video --transition <kind>`** — In a styled video, how the video moves on at a cut: `cut`, `fade`, `slide` or `zoom`, with optional seconds. Without a place it sets every cut; with one, a single cut between two commands or between two steps of one command.
+  ```bash
+  prima-cli video --purpose "settings" --style presentation --transition fade --transition 1>3=slide --transition 3.2>3.5=zoom:0.8
+  ```
+- **`prima video --speed`, `--hold` for steps** — Both take a step or a range of steps as well as a whole command, and command numbers may drop their leading zeros.
+  ```bash
+  prima-cli video --purpose "settings" --speed 1.2-4=0.5 --hold 1.4=1
+  ```
+- **`prima video --evidence <numbers>`** — Commands whose check results a styled video shows. Without it every check of the purpose is shown, with the latest result when the same outcome was checked more than once.
+  ```bash
+  prima-cli video --purpose "checkout" --style presentation --evidence 0002,0003
+  ```
+
+### Changes
+- [Prima] A styled video keeps a project folder next to the video. Colors, labels and scenes can be edited there, by you or your coding agent, and running the same command again keeps the edits while it renews recordings and results.
+- [Prima] A styled video names the recordings that do not fill the frame because their window was not 16:9, and how to fix that. In the project's `preset.json`, `recording.crop` cuts the top or bottom edge of such a recording and `recording.raisedCaptions` moves a caption to the top when it covers what the step shows.
+- [Prima] Recordings made with `--video` run at 30 frames a second, and a styled video shows every frame of them once, so scrolling and opening dialogs do not stutter. A cut between steps of one recording dissolves for a quarter of a second instead of jumping.
+- [Prima] Recordings made with `--video` draw their own pointer instead of the browser automation one: it travels to each target on a soft arc and takes the shape the page shows there (a hand over buttons and links, a text cursor in fields). It rests on the control for about half a second, presses, and stays on screen between pages. Nothing else is drawn over the page: no outline around the clicked control and no line naming the action. Session screencasts are unchanged.
+- [Prima] Recordings made with `--video` remember the element each step clicked or filled, and `video --list` marks those steps with `element`.
+- [Prima] `video` refuses a command number followed by other characters, such as `0002x`, instead of reading it as `0002`.
+- [Prima] `video --only` says which value is not a command number instead of reporting a missing recording.
+- [Prima] The `prima` skill explains how to make a presentation video. Run `prima-cli skills install` to update it.
 
 ## 2026-12-23
 
@@ -94,6 +208,10 @@
 ## 2026-12-16
 
 ### New CLI Options
+- **`prima video --caption <command>.<step>=<text>`** — Shows a caption from that step until the next captioned one, so a whole flow recorded by one `do` can be explained step by step. A number without a step still captions the whole command.
+  ```bash
+  prima-cli video --purpose "checkout" --caption 0001.1="Add to cart" --caption 0001.4="Check the total"
+  ```
 - **`--engine <name>`** — Browser engine to drive: `playwright` (default), `moli` or `lightpanda`, lighter browsers that Explorbot starts and drives over the Chrome DevTools Protocol. Environment twin: `EXPLORBOT_ENGINE`, or `defaultEngine` in a config file.
   ```bash
   explorbot explore /login --engine moli
@@ -108,6 +226,20 @@
 - **`engine.<name>`** — Settings of one engine — `endpoint`, `binary`, `args` — read when a run drives it. Default: none.
 
 ### Changes
+- [Prima] Recording a video is faster. Each recorded command no longer re-encodes its clip when it ends, joining takes less time, and key presses are shown for a quarter of a second per action instead of half. Session screencasts show actions for the same shorter time.
+- [Prima] The wait before the first action is now cut when clips are joined, so the recording of a single command keeps it and the times in `video --list` include it.
+- [Prima] A joined video ends on the true last frame. Small final changes, such as a tab becoming underlined, used to be missing.
+- [Prima] `do` settles its steps as soon as the AI acts and says it is finished, instead of asking it again to report each step.
+- [Prima] The installed skill tells agents to record a whole flow in one `do`, to repeat the steps that worked when asked for the same video with a change, and not to investigate or record again because of unrelated changes on the page. Run `prima-cli skill --install` to update it.
+- Clicks by ref work on code editors that draw their text over the real input field. Before, such a click waited for a timeout, failed, and could scroll the page sideways.
+- [Navigator] Checks and clicks scoped to a dropdown, menu or popover no longer fail with "was not found" or "is not visible" when its wrapper has no size of its own but its content is on screen. Collapsed and hidden blocks still count as not visible.
+- [Navigator] Verification can check how many elements are visible, and is told how to tell which group an item belongs to when headings and items form one flat list.
+- [Navigator] When some checks of a claim pass and others fail, the verdict is now settled against the page itself, so one badly chosen locator no longer fails a true claim.
+- [Navigator] When the AI answers with an explanation instead of a check, the claim is no longer reported as failed with `No valid I.* or page.* commands found in code block`. It is treated as a claim no check could express.
+- [Prima] `verify` exits with `ok: false` when no check could express the claim and the decision model did not confirm it. Before, it exited with `ok: true`.
+- [Prima] `do` no longer tends to repeat a click that already worked, which closed the menu it had just opened. When a click by ref does undo the previous one, the step says so.
+- [Prima] `do` is told not to put page refs into form code and selectors, which made the first attempt at filling a form fail.
+- Short labels (up to 5 characters) inside links, buttons and other controls are no longer missing from the page HTML the AI reads.
 - [Explorer] The browser comes from an engine. `playwright` behaves exactly as before, including the persistent browser server; `moli` starts a Moli server, drives it over the DevTools Protocol and leaves the rest of a run unchanged. An engine switches off what it cannot do — on Moli nothing is switched off; see [Browser engines](docs/web-testing/engines.md).
 - `bunx bunosh engine:probe --engine <name>` checks an engine against the fixture app (connection, ARIA refs, events, every capability) and writes `output/engine-probe-<engine>.md`.
 

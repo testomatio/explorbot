@@ -1,3 +1,6 @@
+import { CAPTION_KEY, captionHtml, clearCaption } from '../../../src/utils/screencast.ts';
+import { VideoPreset } from './video/video-preset.ts';
+
 const FUNCTION_SHAPE = /^(async\s+)?(function\b|\()/;
 
 export function isFunctionExpression(expr: string): { valid: boolean; error?: string } {
@@ -12,8 +15,14 @@ export function isFunctionExpression(expr: string): { valid: boolean; error?: st
   return { valid: true };
 }
 
+/** The function gets the Playwright objects and caption(text), which shows a caption over the page until the next one; caption('') takes it away. The page keeps the caption shown, so the command takes it away once its recording has stopped */
 export function toCodeceptWrapper(expr: string): string {
-  return `return I.usePlaywrightTo('pw', async (playwright) => (${expr.trim()})(playwright))`;
+  const css = Object.entries(VideoPreset.load('evidence').settings.caption.css || {})
+    .map(([name, value]) => `${name}:${value}`)
+    .join(';');
+  const shown = `playwright.page['${CAPTION_KEY}']`;
+  const caption = `const caption = async (text) => { await (${clearCaption.toString()})(playwright.page, '${CAPTION_KEY}'); if (text) ${shown} = await playwright.page.screencast.showOverlay((${captionHtml.toString()})(String(text), ${JSON.stringify(css)})); };`;
+  return `return I.usePlaywrightTo('pw', async (playwright) => { ${caption} return (${expr.trim()})(Object.assign(Object.create(playwright), { caption })); })`;
 }
 
 export function takePwValue(held: unknown): string | undefined {

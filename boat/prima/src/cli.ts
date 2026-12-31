@@ -32,6 +32,8 @@ function buildOptions(subcommand: any): PrimaOptions {
     pwSession: options.pwSession,
     purpose: options.purpose,
     video: options.video,
+    blur: options.blur,
+    scale: options.scale,
   };
 }
 
@@ -119,7 +121,12 @@ export function createPrimaCommands(name = 'prima'): Command {
   rootOptions = () => cmd.opts();
 
   addCommonOptions(
-    cmd.command('browser').description('Report the playwright-cli session prima drives; start opens one through playwright-cli, stop closes it, clear removes the profile kept for this directory').argument('[action]', 'start, stop or clear', 'start').argument('[url]', 'Page to open on start')
+    cmd
+      .command('browser')
+      .description('Report the playwright-cli session prima drives; start opens one through playwright-cli, stop closes it, clear removes the profile kept for this directory')
+      .argument('[action]', 'start, stop or clear', 'start')
+      .argument('[url]', 'Page to open on start')
+      .option('--scale <factor>', 'With start: the browser draws this many device pixels per page pixel, as a high density screen does, so recordings come out that much larger and stay sharp when a styled video moves the camera in; 1.5 for a presentation')
   ).action(async (action, url, options) => {
     if (!['start', 'stop', 'clear'].includes(action)) cmd.error(`error: unknown browser action '${action}', use start, stop or clear`);
     if (url) options.url = url;
@@ -140,15 +147,12 @@ export function createPrimaCommands(name = 'prima'): Command {
     await runPrima(options, `go ${target}`, (prima) => prima.go(target));
   });
 
-  addCommonOptions(cmd.command('do <instructions...>').description('Run instructions, one argument each'))
-    .option('--video', 'Record video for prima video; needs --purpose and ffmpeg')
-    .action(async (instructions, options) => {
-      await runPrima(options, `do ${instructions.join(' ')}`, (prima) => prima.do(instructions));
-    });
+  addVideoOptions(addCommonOptions(cmd.command('do <instructions...>').description('Run instructions, one argument each'))).action(async (instructions, options) => {
+    await runPrima(options, `do ${instructions.join(' ')}`, (prima) => prima.do(instructions));
+  });
 
-  addCommonOptions(cmd.command('check <scenario>').description('Run a scenario as a test, with verification'))
-    .option('--expected <outcome>', 'An outcome the run must reach; repeat the flag for several', (value: string, all: string[]) => [...all, value], [])
-    .option('--video', 'Record video for prima video; needs --purpose and ffmpeg')
+  addVideoOptions(addCommonOptions(cmd.command('check <scenario>').description('Run a scenario as a test, with verification')))
+    .option('--expected <outcome>', 'An outcome the run must reach; repeat the flag for several', repeat, [])
     .action(async (scenario, options) => {
       await runPrima(options, `check ${scenario}`, (prima) => prima.check(scenario, options.expected));
     });
@@ -157,20 +161,48 @@ export function createPrimaCommands(name = 'prima'): Command {
     await runPrima(options, ['ux', focus].filter(Boolean).join(' '), (prima) => prima.ux(focus));
   });
 
-  const repeat = (value: string, all: string[]) => [...all, value];
   addCommonOptions(cmd.command('video').description('Join the do and check recordings of a purpose into one video, with optional edits'))
     .option('--list', 'List the commands of the purpose with their numbers')
     .option('--only <numbers>', 'Commands to join, in this order, e.g. 0001,0003,0002; repeatable', repeat, [])
-    .option('--caption <number=text>', 'Caption shown over one command, e.g. 0002="Add to cart"; repeatable', repeat, [])
-    .option('--speed <number=factor>', 'Play one command faster (2) or slower (0.5); repeatable', repeat, [])
-    .option('--hold <number=seconds>', 'Hold the last frame of one command for this long; repeatable', repeat, [])
+    .option('--caption <number=text>', 'Caption shown over one command, e.g. 0002="Add to cart", or from one of its steps on, e.g. 0002.3="Add to cart"; repeatable', repeat, [])
+    .option('--speed <place=factor>', 'Play a command (3=2) or some of its steps (3.2-4=0.5) faster or slower; repeatable', repeat, [])
+    .option('--hold <place=seconds>', 'Hold the last frame of a command (3=1.5) or of a step (3.4=1) for this long; repeatable', repeat, [])
     .option('--steps <number=steps>', 'Steps of one command to keep, by number or @from-to seconds, e.g. 0002=1,3-5 or 0002=@4.0-9.5; repeatable', repeat, [])
     .option('--step-time <seconds>', 'Longest a step may play; a longer step is sped up to fit')
     .option('--overlay <kind>', 'Show what each step logged over its video: console-errors, console-logs, network or network-errors; repeatable', repeat, [])
+    .option('--keep-loading', 'Keep the moments a page only shows it is loading (spinners, skeletons, busy progress bars), which are cut out by default')
+    .option('--style <name>', 'Make a presentation instead of a plain montage: title, framed recording, captions and check results. Built in: presentation')
+    .option('--title <text>', 'Title of a styled video; the purpose when not given')
+    .option('--subtitle <text>', 'With --style: one short line under the title on the cover')
+    .option('--end <line>', 'With --style: a line of the end card, e.g. the product, what the video showed, an address; repeat for each line; no end card when not given', repeat, [])
+    .option('--transition <kind>', 'With --style: how the video moves on at a cut, everywhere (fade) or at one place (1>3=zoom, 3.2>3.5=slide:0.6); cut, fade, slide or zoom; repeatable', repeat, [])
+    .option('--zoom <place[=level][@area]>', 'With --style: move the camera onto the element a step clicked or filled, e.g. 3.2 or 3.2=2.5, or onto an area of the recording as x,y,width,height fractions, e.g. 3.2=@0.1,0.2,0.3,0.15; repeatable', repeat, [])
+    .option('--focus <place>', 'With --style: dim all but the element a step clicked or filled, e.g. 4.1; repeatable', repeat, [])
+    .option('--evidence <numbers>', 'Commands whose check results a styled video shows, e.g. 0002,0003; all of them when not given; repeatable', repeat, [])
+    .option('--frames <moments>', 'With --style: draw only these moments, as pictures, instead of the video, in seconds or percent, e.g. 4s,50%; repeatable', repeat, [])
     .action(async (options) => {
       setQuietMode(!isVerboseMode());
       const output = await (await primaFor(options))
-        .video({ list: options.list, only: options.only, caption: options.caption, speed: options.speed, hold: options.hold, steps: options.steps, stepTime: options.stepTime, overlay: options.overlay })
+        .video({
+          list: options.list,
+          only: options.only,
+          caption: options.caption,
+          speed: options.speed,
+          hold: options.hold,
+          transition: options.transition,
+          zoom: options.zoom,
+          focus: options.focus,
+          steps: options.steps,
+          stepTime: options.stepTime,
+          overlay: options.overlay,
+          keepLoading: options.keepLoading,
+          style: options.style,
+          title: options.title,
+          subtitle: options.subtitle,
+          end: options.end,
+          evidence: options.evidence,
+          frames: options.frames,
+        })
         .catch((error: unknown) => browserErrorMessage(error));
       console.log(output);
       process.exit(0);
@@ -194,7 +226,7 @@ export function createPrimaCommands(name = 'prima'): Command {
     await runPrima(options, 'research', (prima) => prima.research({ data: options.data, deep: options.deep, fresh: options.fresh }));
   });
 
-  addCommonOptions(cmd.command('pw <fn>').description('Run a Playwright function expression against the open page')).action(async (fn, options) => {
+  addVideoOptions(addCommonOptions(cmd.command('pw <fn>').description('Run a Playwright function expression against the open page'))).action(async (fn, options) => {
     await runPrima(options, `pw ${fn}`, (prima) => prima.pw(fn));
   });
 
@@ -220,6 +252,15 @@ export function createPrimaCommands(name = 'prima'): Command {
     process.exit(0);
   });
 
+  cmd
+    .command('install <component>')
+    .description('Install a part that does not come with prima: video-editor, which prima video --style needs')
+    .action(async (component) => {
+      if (component !== 'video-editor') cmd.error(`error: unknown component '${component}', use video-editor`);
+      const { VideoRenderer } = await import('./video/video-renderer.ts');
+      for (const line of new VideoRenderer().install()) console.log(line);
+    });
+
   RecommendedModelsCommand.register(cmd);
 
   SkillsCommand.register(cmd, { defaults: ['prima'], cli: PrimaHelp.invokedAs() });
@@ -242,4 +283,12 @@ export function createPrimaCommands(name = 'prima'): Command {
     });
 
   return cmd;
+}
+
+function addVideoOptions(cmd: Command): Command {
+  return cmd.option('--video', 'Record video for prima video; needs --purpose and ffmpeg').option('--blur <selector>', 'With --video: blur what this CSS selector matches while recording, such as names and photos of people; repeatable', repeat, []);
+}
+
+function repeat(value: string, all: string[]): string[] {
+  return [...all, value];
 }

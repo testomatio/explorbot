@@ -27,14 +27,19 @@ import { compactAriaSnapshot } from '../../../src/utils/aria.ts';
 import { browserErrorMessage } from '../../../src/utils/browser-errors.ts';
 import { pluralize } from '../../../src/utils/logger.ts';
 import { mdq } from '../../../src/utils/markdown-query.ts';
-import { Screencast } from '../../../src/utils/screencast.ts';
+import { Screencast, clearCaption } from '../../../src/utils/screencast.ts';
+import { viewSize } from '../../../src/utils/screencast-pointer.ts';
 import { safeFilename, truncate } from '../../../src/utils/strings.ts';
 import { type ArtifactPaths, type EnvelopeData, type HistoryEntry, type InstanceInfo, STATUS_FILE, STEP_FILES, VIDEO_FILE, readArtifacts, writeArtifacts } from './envelope.ts';
 import { isFunctionExpression, takePwValue, toCodeceptWrapper } from './pw-parser.ts';
 import { type PwServerDescriptor, readDescriptors, selectDescriptor } from './pw-registry.ts';
-import { type SessionRun, commandNumber, latestSessionFile, purposeFile, readSession, recordCommand, sessionFile, sessionsDir } from './session-log.ts';
-import { type VideoClip, VideoEditor } from './video-editor.ts';
-import { OVERLAY_KINDS, type TimelineStep, VideoTimeline } from './video-timeline.ts';
+import { type SessionRun, commandNumber, commandPosition, commandPositions, latestSessionFile, purposeFile, readSession, recordCommand, sessionFile, sessionsDir } from './session-log.ts';
+import { type VideoClip, VideoEditor } from './video/video-editor.ts';
+import { type Storyboard, type VideoCheck, VideoProject } from './video/video-project.ts';
+import { VideoPreset } from './video/video-preset.ts';
+import { VideoRenderer } from './video/video-renderer.ts';
+import { VideoEffects } from './video/video-effects.ts';
+import { OVERLAY_KINDS, type TimelineStep, VideoTimeline } from './video/video-timeline.ts';
 
 const WITHHELD_TOOLS = ['learnExperience', 'askUser', 'research'];
 const ITERATIONS_PER_INSTRUCTION = 2;
@@ -44,6 +49,8 @@ const MAX_TOOL_ROUNDTRIPS = 5;
 const UX_SESSION_COMMANDS = 8;
 const AI_AGENT_NAME = 'prima';
 const CONNECT_TIMEOUT = 3000;
+const MAX_BROWSER_SCALE = 3;
+const SCALE_FLAG = '--force-device-scale-factor';
 const HISTORY_TITLE_CAP = 90;
 const HISTORY_DETAIL_CAP = 160;
 const requireLib = createRequire(import.meta.url);
@@ -83,6 +90,7 @@ export class Prima {
   private attached: string | null = null;
   private session: SessionRun | null = null;
   private screencast: Screencast | null = null;
+  private recordingStopped: Promise<boolean> | null = null;
   private recordingStartedAt = 0;
   private timeline: VideoTimeline | null = null;
 
@@ -146,6 +154,8 @@ export class Prima {
     } catch (error) {
       executionError = error;
     }
+    await this.finishRecording();
+    await clearCaption(this.bot.getExplorer()?.page);
 
     if (executionError) return this.failureEnvelope(command, executionError, previousState);
 
@@ -218,6 +228,7 @@ export class Prima {
         continue;
       }
 
+      const acted = used.length;
       for (const execution of executions) {
         const output = execution.output || {};
 
@@ -241,13 +252,16 @@ export class Prima {
 
         const codes = this.executedCodes(output.code);
         used.push(...codes);
-        trace.push({ label: codes.join('; ') || execution.toolName || 'action', ok: true, proof: consoleErrors.join('\n') });
+        trace.push({ label: codes.join('; ') || execution.toolName || 'action', ok: true, proof: [output.undone, ...consoleErrors].filter(Boolean).join('\n') });
         await this.writeStepFiles(trace.length, codes.join(' ') || execution.toolName || 'action', output.pageDiff?.ariaChanges || '');
         failure = null;
       }
 
+      if (used.length > acted && invoked.response?.text?.trim()) await this.judgeUnreportedInstructions(ledger, trace);
+
       if (ledger.every((entry) => entry.status !== 'open')) break;
     }
+    await this.finishRecording();
 
     if (aiError) {
       const envelope = await this.failureEnvelope(command, aiError, previousState);
@@ -347,8 +361,8 @@ export class Prima {
     if (current) page = ((await this.refAriaSnapshot(ActionResult.fromState(current))) || '').slice(0, JUDGE_PAGE_CAP);
     const actions = trace
       .map((step) => {
-        if (step.ok) return `ok ${step.label}`;
-        return `FAIL ${step.label}`;
+        if (!step.ok) return `FAIL ${step.label}`;
+        return ['ok', step.label, step.proof].filter(Boolean).join(' ');
       })
       .join('\n');
     const state = { actions, finalUrl: current?.url || '', finalPage: page };
@@ -555,6 +569,7 @@ export class Prima {
 
     const envelope = await this.reportEnvelope(command, result, previousState, outcome);
     if (outcome.assertions?.length && !verification.verified) envelope.ok = false;
+    if (verification.judged?.answered && verification.judged.rejected) envelope.ok = false;
     return envelope;
   }
 
@@ -638,17 +653,20 @@ export class Prima {
 
   async browserCheck(): Promise<string> {
     const config = await this.loadConfig();
+    const scale = this.requestedScale();
     let discovery = await this.discover();
     if (!discovery.match && (this.pwSessionTitle() || !discovery.candidates.length)) {
-      this.openPlaywrightSession();
+      this.openPlaywrightSession(scale);
       discovery = await this.discover();
     }
     const { match, candidates, browser } = discovery;
+    let picture = '';
+    if (scale && match) picture = await this.pictureLine(browser, scale);
     await browser?.close().catch(() => {});
     if (!match) throw this.missingSessionError(candidates);
     let ai = 'none, only pw and state work until a provider API key is exported';
     if (config.ai?.model) ai = `${modelProvider(config.ai.model)} ${modelName(config.ai.model)}`;
-    return `browser: ${this.attachmentLabel(match)} at ${match.endpoint}\nai: ${ai}`;
+    return [`browser: ${this.attachmentLabel(match)} at ${match.endpoint}`, picture, `ai: ${ai}`].filter(Boolean).join('\n');
   }
 
   async browserStop(): Promise<string> {
@@ -686,6 +704,8 @@ export class Prima {
   }
 
   async startVideo(): Promise<void> {
+    const { blur = [] } = this.options;
+    if (!this.options.video && blur.length) throw new Error('--blur changes a recording: add --video');
     if (!this.options.video) return;
     if (!this.options.purpose) throw new Error('--video records into a purpose: add --purpose "<what these commands are for>", then join the recordings with prima video --purpose "<the same text>"');
     VideoEditor.requireFfmpeg();
@@ -695,7 +715,7 @@ export class Prima {
     mkdirSync(this.statusDir(), { recursive: true });
     const screencast = new Screencast(page, path.join(this.statusDir(), VIDEO_FILE));
     await screencast.stop().catch(() => {});
-    await screencast.start();
+    await screencast.start({}, true, blur, this.bot.getConfig().playwright?.spinnerSelectors);
     this.screencast = screencast;
     this.recordingStartedAt = performance.now();
     this.timeline = new VideoTimeline();
@@ -704,22 +724,11 @@ export class Prima {
 
   async stopVideo(envelope: EnvelopeData): Promise<void> {
     if (!this.screencast) return;
-    const recording = this.screencast.path;
-    const stopped = await this.screencast
-      .stop()
-      .then(() => true)
-      .catch(() => false);
-    const idle = this.timeline?.idleStart() || 0;
-    if (stopped && idle && new VideoEditor().trimStart(recording, idle)) {
-      this.timeline?.shift(idle);
-      for (const step of envelope.steps || []) {
-        if (step.at === undefined) continue;
-        step.at = Math.max(0, step.at - idle);
-      }
-    }
-    this.timeline?.save(path.dirname(recording));
+    const stopped = await this.finishRecording();
+    const missed = await this.screencast.missedBlur();
+    if (missed.length) envelope.warning = [envelope.warning, `--blur ${missed.map((selector) => `"${selector}"`).join(', ')} matched nothing on the page the recording ended on: check what it should hide before the next take`].filter(Boolean).join('\n');
     if (!stopped || !envelope.artifacts) return;
-    envelope.artifacts.video = recording;
+    envelope.artifacts.video = this.screencast.path;
   }
 
   async video(edits: VideoEdits = {}): Promise<string> {
@@ -739,8 +748,10 @@ export class Prima {
           if (recorded.includes(command)) video = 'video   ';
           const line = [`#${command.number}`, status, video, command.title].join('  ');
           if (!recorded.includes(command)) return line;
-          const steps = VideoTimeline.load(path.dirname(command.file))?.steps || [];
-          return [line, ...steps.flatMap((step, index) => this.timelineLines(step, index + 1))].join('\n');
+          const timeline = VideoTimeline.load(path.dirname(command.file));
+          const lines = [line, ...(timeline?.steps || []).flatMap((step, index) => this.timelineLines(step, index + 1))];
+          if (timeline?.loading.length) lines.push(`    loading, cut unless --keep-loading: ${timeline.loading.map(seconds).join(', ')}`);
+          return lines.join('\n');
         })
         .join('\n');
     }
@@ -756,51 +767,66 @@ export class Prima {
     if (!order.length && picks.size) order = [...picks.keys()].map((key) => key.toString(16));
     if (order.length) {
       selected = [];
-      for (const number of order.flatMap((value) => value.split(','))) {
-        const command = recorded.find((candidate) => Number.parseInt(candidate.number, 16) === Number.parseInt(number, 16));
+      for (const number of commandPositions(order).map(commandNumber)) {
+        const command = recorded.find((candidate) => candidate.number === number);
         if (command) selected.push(command);
-        if (!command) missing.push(number.trim());
+        if (!command) missing.push(number);
       }
     }
     if (missing.length) return `No recording for ${missing.map((number) => `#${number}`).join(', ')} under purpose "${purpose}". prima video --purpose "${purpose}" --list shows what was recorded.`;
     if (!selected.length) return `No successful recording under purpose "${purpose}". Run do or check with --purpose "${purpose}" --video first.`;
 
-    const captions = this.numbered(edits.caption);
-    const speeds = this.numbered(edits.speed);
-    const holds = this.numbered(edits.hold);
+    let preset = VideoPreset.load('montage');
+    let project: VideoProject | null = null;
+    if (edits.style) {
+      project = new VideoProject(purposeFile(purpose, `-${safeFilename(edits.style)}`), VideoPreset.styled(edits.style));
+      preset = project.preset;
+    }
+    const { settings } = preset;
+    const effects = new VideoEffects(edits, settings);
+    if (!project && effects.styled.length) return `${effects.styled.join(', ')} ${pluralize(effects.styled.length, 'needs', 'need')} a styled video: add --style presentation`;
+    const captions = this.captions(edits.caption);
     const stepTime = Number.parseFloat(edits.stepTime || '');
     const uncut: string[] = [];
     const clips: VideoClip[] = [];
     for (const command of selected) {
       const key = Number.parseInt(command.number, 16);
       const clip: VideoClip = { number: command.number, title: command.title, file: command.file };
-      if (captions.has(key)) clip.caption = captions.get(key);
-      if (speeds.has(key)) clip.speed = Number(speeds.get(key));
-      if (holds.has(key)) clip.hold = Number(holds.get(key));
+      const texts = captions.get(key) || new Map<number, string>();
+      const captionedSteps = [...texts.keys()].filter((step) => step > 0);
+      clip.caption = texts.get(0);
+      effects.applyToCommand(clip);
       if (stepTime > 0) clip.stepTime = stepTime;
       clips.push(clip);
-      if (!picks.has(key) && !clip.stepTime && !overlays.length) continue;
       const timeline = VideoTimeline.load(path.dirname(command.file));
+      if (timeline?.loading.length && !edits.keepLoading) clip.loading = timeline.loading;
+      const bySteps = picks.has(key) || captionedSteps.length > 0 || effects.cutsSteps(command.number);
+      if (!edits.style && !bySteps && !clip.stepTime && !overlays.length) {
+        if (timeline) clip.segments = [{ start: timeline.idleStart(settings), end: Number.POSITIVE_INFINITY }];
+        continue;
+      }
       if (!timeline?.steps.length) {
-        if (picks.has(key)) return `#${command.number} was recorded without step times, so its steps cannot be picked. Record it again with --video.`;
+        if (bySteps) return `#${command.number} was recorded without step times, so its steps cannot be picked, captioned or edited. Record it again with --video.`;
         uncut.push(`  #${command.number} ${command.title}`);
         continue;
       }
       try {
-        clip.segments = timeline.segments(picks.get(key) || '', overlays);
+        clip.segments = timeline.segments(picks.get(key) || '', overlays, settings);
       } catch (error) {
         return `#${command.number}: ${(error as Error).message}`;
       }
+      for (const segment of clip.segments) {
+        const step = captionedSteps.filter((captioned) => captioned <= (segment.step || 0)).sort((a, b) => b - a)[0];
+        if (step) segment.caption = texts.get(step);
+      }
     }
 
+    effects.apply(clips);
+    const editor = new VideoEditor(settings);
+    if (project) return this.styledVideo(purpose, project, editor, edits, clips, uncut);
     const output = purposeFile(purpose, '.webm');
-    const { used, still } = new VideoEditor().render(clips, output);
-    const lines: string[] = [];
-    if (used.length) lines.push(`video: ${output}`, `joined ${used.length} ${pluralize(used.length, 'command')}:`, ...used.map((clip) => `  #${clip.number} ${clip.title}`));
-    if (!used.length) lines.push(`No video written: nothing moved on screen in any selected recording of purpose "${purpose}".`);
-    if (still.length) lines.push('left out, nothing moved on screen:', ...still.map((clip) => `  #${clip.number} ${clip.title}`));
-    if (uncut.length) lines.push('joined whole, recorded without step times:', ...uncut);
-    return lines.join('\n');
+    const { used, still } = editor.render(clips, output);
+    return this.videoSummary(purpose, output, used, still, uncut);
   }
 
   async report(): Promise<string> {
@@ -870,11 +896,95 @@ export class Prima {
   private timelineLines(step: TimelineStep, number: number): string[] {
     let status = 'ok  ';
     if (!step.ok) status = 'FAIL';
-    const line = `    ${String(number).padStart(3)}  ${status}  @${step.start.toFixed(1)}-${step.end.toFixed(1)}s  ${truncate(step.label, HISTORY_DETAIL_CAP)}`;
+    let element = '       ';
+    if (step.target) element = 'element';
+    const line = `    ${String(number).padStart(3)}  ${status}  ${seconds([step.start, step.end])}  ${element}  ${truncate(step.label, HISTORY_DETAIL_CAP)}`;
     const errors = step.events.filter((event) => event.error).map((event) => `           ! ${truncate(event.text, HISTORY_DETAIL_CAP)}`);
     const quiet = step.events.length - errors.length;
     if (quiet) errors.push(`           ${quiet} more console ${pluralize(quiet, 'message')} and requests`);
     return [line, ...errors];
+  }
+
+  private finishRecording(): Promise<boolean> {
+    const screencast = this.screencast;
+    if (!screencast) return Promise.resolve(false);
+    this.recordingStopped ||= screencast
+      .stop()
+      .then(
+        () => true,
+        () => false
+      )
+      .then((stopped) => {
+        this.timeline?.save(path.dirname(screencast.path), screencast.marks, screencast.loadingSpans());
+        return stopped;
+      });
+    return this.recordingStopped;
+  }
+
+  private async styledVideo(purpose: string, project: VideoProject, editor: VideoEditor, edits: VideoEdits, clips: VideoClip[], uncut: string[]): Promise<string> {
+    const renderer = new VideoRenderer();
+    renderer.locate();
+    VideoEditor.requireFfmpeg();
+    const checks = this.recordedChecks(purpose, edits.evidence);
+    const output = purposeFile(purpose, '.webm');
+    const { used, still } = editor.byMotion(clips);
+    const summary = this.videoSummary(purpose, output, used, still, uncut);
+    if (!used.length) return summary;
+
+    const storyboard = project.write({ title: edits.title || purpose, subtitle: edits.subtitle || '', end: edits.end || [] }, used, checks, editor);
+    if (edits.frames?.length) return ['frames:', ...(await renderer.pictures(project, storyboard, edits.frames, editor)).map((file) => `  ${file}`)].join('\n');
+    await renderer.render(project, storyboard, output, editor);
+    const sheet = path.join(project.dir, 'sheet.jpg');
+    editor.sheet(output, sheet);
+
+    return [
+      summary,
+      `evidence: ${checks.length} ${pluralize(checks.length, 'check')}, ${storyboard.passed} passed`,
+      ...this.marginNotes(storyboard, project.preset),
+      `scenes:   ${storyboard.scenes.map(({ scene, at, seconds }) => `${scene} ${at.toFixed(1)}-${(at + seconds).toFixed(1)}s`).join(', ')}`,
+      `sheet:    ${sheet}`,
+      `project:  ${project.dir}`,
+      '',
+      'To improve the video, read STYLE.md there, edit preset.json, style.css and scenes/*.js, then run the same command again: it keeps your edits.',
+      'Add --frames 4s,50% to the command to draw only these moments, as pictures in frames/ of the project.',
+    ].join('\n');
+  }
+
+  private marginNotes({ clips }: Storyboard, preset: VideoPreset): string[] {
+    const notes = clips.flatMap(({ number, width, height }) => {
+      if (Math.abs(width / height - preset.ratio) < 0.01) return [];
+      return [`  #${number} ${width}x${height}`];
+    });
+    if (!notes.length) return [];
+    const { width, height } = preset.settings.canvas;
+    return [`not the shape of the ${width}x${height} frame, so unless recording.crop in preset.json cuts them they have empty margins:`, ...notes, `To fill the frame, run playwright-cli resize ${width} ${height} and record them again.`];
+  }
+
+  private videoSummary(purpose: string, output: string, used: VideoClip[], still: VideoClip[], uncut: string[]): string {
+    const lines: string[] = [];
+    if (used.length) lines.push(`video: ${output}`, `joined ${used.length} ${pluralize(used.length, 'command')}:`, ...used.map((clip) => `  #${clip.number} ${clip.title}`));
+    if (!used.length) lines.push(`No video written: nothing moved on screen in any selected recording of purpose "${purpose}".`);
+    if (still.length) lines.push('left out, nothing moved on screen:', ...still.map((clip) => `  #${clip.number} ${clip.title}`));
+    if (uncut.length) lines.push('joined whole, recorded without step times:', ...uncut);
+    const loading = used.filter((clip) => clip.loading?.length);
+    if (loading.length) lines.push('cut where the page only showed it was loading (--keep-loading keeps it):', ...loading.map((clip) => `  #${clip.number} ${clip.loading!.map(seconds).join(', ')}`));
+    return lines.join('\n');
+  }
+
+  private recordedChecks(purpose: string, evidence: string[] = []): VideoCheck[] {
+    const wanted = commandPositions(evidence);
+    const found = new Set<number>();
+    const latest = new Map<string, VideoCheck>();
+    readSession(purposeFile(purpose)).tests.forEach((test, index) => {
+      if (wanted.length && !wanted.includes(index + 1)) return;
+      for (const { text, status, evidence } of this.readStatus(test.rid)?.envelope?.expectations || []) {
+        latest.set(text, { number: commandNumber(index + 1), text, status, evidence });
+        found.add(index + 1);
+      }
+    });
+    const missing = wanted.filter((number) => !found.has(number));
+    if (missing.length) throw new Error(`No check results for ${missing.map((number) => `#${commandNumber(number)}`).join(', ')} under purpose "${purpose}"`);
+    return [...latest.values()];
   }
 
   private numbered(values: string[] = []): Map<number, string> {
@@ -882,9 +992,24 @@ export class Prima {
     for (const value of values) {
       const separator = value.indexOf('=');
       if (separator < 0) throw new Error(`"${value}" must be <number>=<value>, e.g. 0002=2`);
-      byNumber.set(Number.parseInt(value.slice(0, separator), 16), value.slice(separator + 1));
+      byNumber.set(commandPosition(value.slice(0, separator)), value.slice(separator + 1));
     }
     return byNumber;
+  }
+
+  private captions(values: string[] = []): Map<number, Map<number, string>> {
+    const byCommand = new Map<number, Map<number, string>>();
+    for (const value of values) {
+      const separator = value.indexOf('=');
+      if (separator < 0) throw new Error(`"${value}" must be <number>=<text>, e.g. 0002="Add to cart" or 0002.3="Add to cart"`);
+      const place = VideoEffects.place(`--caption ${value}`, value.slice(0, separator), false);
+      const command = commandPosition(place.command);
+      const step = place.steps?.[0] || 0;
+      const text = value.slice(separator + 1);
+      const texts = byCommand.get(command) || new Map<number, string>();
+      byCommand.set(command, texts.set(step, text));
+    }
+    return byCommand;
   }
 
   private async loadRecordedConfig(): Promise<ExplorbotConfig> {
@@ -949,12 +1074,46 @@ export class Prima {
     `);
   }
 
-  private openPlaywrightSession(): void {
+  private openPlaywrightSession(scale: number): void {
     const args = ['open'];
     if (!this.options.incognito) args.push(`--profile=${this.profileDir()}`);
+    if (scale) args.push(`--config=${this.scaledConfig(scale)}`);
     const url = this.options.url || this.configBaseUrl();
     if (url) args.push(url);
     this.playwrightCli(args);
+  }
+
+  private requestedScale(): number {
+    if (!this.options.scale) return 0;
+    const scale = Number(this.options.scale);
+    if (!(scale >= 1 && scale <= MAX_BROWSER_SCALE)) throw new Error(`--scale takes a number from 1 to ${MAX_BROWSER_SCALE}, such as 2`);
+    return scale;
+  }
+
+  // playwright-cli reads one config: the one of this directory, with the scale added
+  private scaledConfig(scale: number): string {
+    const own = path.join(process.cwd(), '.playwright', 'cli.config.json');
+    let config: any = {};
+    if (existsSync(own)) config = JSON.parse(readFileSync(own, 'utf-8'));
+    config.browser ||= {};
+    config.browser.launchOptions ||= {};
+    const args: string[] = (config.browser.launchOptions.args || []).filter((arg: string) => !arg.startsWith(SCALE_FLAG));
+    config.browser.launchOptions.args = [...args, `${SCALE_FLAG}=${scale}`];
+    const file = path.join(globalDir(), 'playwright', `${path.basename(this.profileDir())}-scale.json`);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify(config, null, 2), 'utf-8');
+    return file;
+  }
+
+  private async pictureLine(browser: Browser | undefined, scale: number): Promise<string> {
+    const page: any = browser?.contexts()[0]?.pages()[0];
+    if (!page) return '';
+    const frame = await Screencast.frameSize(page);
+    const view = await viewSize(page);
+    if (!frame || !view?.width) return '';
+    const drawn = Math.round((frame.width / view.width) * 100) / 100;
+    if (Math.abs(drawn - scale) > 0.01) throw new Error(`the open browser draws ${drawn} device pixels per page pixel, not ${scale}: run prima-cli browser stop, then prima-cli browser start --scale ${scale}`);
+    return `picture: ${drawn} device pixels per page pixel, so a ${view.width}x${view.height} page records at ${frame.width}x${frame.height} and stays sharp in a styled video up to --zoom ${drawn}`;
   }
 
   private profileDir(): string {
@@ -1116,6 +1275,9 @@ export class Prima {
       exact element, so it cannot match several by mistake and costs nothing to resolve. This is the cheapest way to act.
       Use click() with a role and name for anything clickRef cannot take, and narrow with the container it sits in when a name
       appears more than once, rather than guessing at an id or a class.
+      A ref is not part of the page: it is no attribute, id or class, and no I.* command or locator takes one. clickRef is a tool
+      you call on its own, so it cannot be written inside the code of another tool. Fill fields by their role and name, without a
+      container: the context shows roles, not the classes a container selector would need.
       Refs belong to the context you were given. Use the ones in your newest context, never one you invented or remembered from
       an older page. When the element an instruction needs is missing from that context, call context() and act on what it returns.
       </targets>
@@ -1522,10 +1684,9 @@ export class Prima {
     }
 
     const dir = this.statusDir(hash);
-    const statusFile = path.join(dir, STATUS_FILE);
-    if (!existsSync(statusFile)) return this.toolFailureEnvelope(`status ${hash}`, `No command was recorded under ${dir}. Every envelope prints its own hash on the Instance line.`);
+    const saved = this.readStatus(hash);
+    if (!saved) return this.toolFailureEnvelope(`status ${hash}`, `No command was recorded under ${dir}. Every envelope prints its own hash on the Instance line.`);
 
-    const saved = JSON.parse(readFileSync(statusFile, 'utf-8'));
     if (saved.envelope) return { ...saved.envelope, artifacts: readArtifacts(dir) };
     return {
       ok: true,
@@ -1607,6 +1768,12 @@ export class Prima {
     return path.join(this.artifactsDir, hash);
   }
 
+  private readStatus(hash = ''): any {
+    const statusFile = path.join(this.statusDir(hash), STATUS_FILE);
+    if (!existsSync(statusFile)) return null;
+    return JSON.parse(readFileSync(statusFile, 'utf-8'));
+  }
+
   private tabCount(): number {
     const page = this.bot.getExplorer()?.page;
     if (!page) return 0;
@@ -1616,6 +1783,10 @@ export class Prima {
   private instanceName(): string {
     return this.options.instance || 'default';
   }
+}
+
+function seconds([start, end]: [number, number]): string {
+  return `@${start.toFixed(1)}-${end.toFixed(1)}s`;
 }
 
 interface Discovery {
@@ -1636,9 +1807,19 @@ export interface VideoEdits {
   caption?: string[];
   speed?: string[];
   hold?: string[];
+  zoom?: string[];
+  focus?: string[];
+  transition?: string[];
   steps?: string[];
   stepTime?: string;
   overlay?: string[];
+  keepLoading?: boolean;
+  style?: string;
+  title?: string;
+  subtitle?: string;
+  end?: string[];
+  evidence?: string[];
+  frames?: string[];
 }
 
 export interface PrimaOptions {
@@ -1655,4 +1836,6 @@ export interface PrimaOptions {
   pwSession?: string;
   purpose?: string;
   video?: boolean;
+  blur?: string[];
+  scale?: string;
 }

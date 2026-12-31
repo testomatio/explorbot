@@ -489,7 +489,7 @@ class Action {
       this.executedSteps = executedSteps;
       this.restorePageTimeout();
       detachResponses();
-      tag('data').log('action', { steps: withTargets(this.playwrightHelper?.browserContext, executedSteps, startedAt), logs: (settled?.browserLogs || []).map(toBrowserLog), requests: settled?.networkRequests || [] });
+      tag('data').log('action', { url: settled?.url, steps: withTargets(this.playwrightHelper?.browserContext, executedSteps, startedAt), logs: (settled?.browserLogs || []).map(toBrowserLog), requests: settled?.networkRequests || [] });
       if (settled) await this.sendLiveFrame();
       if (groupId) await this.recorder!.endAction();
       detachSteps();
@@ -598,7 +598,7 @@ async function captureTitle(page: any, actor: any): Promise<string> {
   return '';
 }
 
-const ASSERTION_STEP_NAMES = new Set(['see', 'dontSee', 'seeElement', 'dontSeeElement', 'seeInField', 'dontSeeInField', 'seeInCurrentUrl', 'dontSeeInCurrentUrl']);
+const ASSERTION_STEP_NAMES = new Set(['see', 'dontSee', 'seeElement', 'dontSeeElement', 'seeNumberOfVisibleElements', 'seeInField', 'dontSeeInField', 'seeInCurrentUrl', 'dontSeeInCurrentUrl']);
 
 type StepListener = (step: any, error?: any) => void;
 

@@ -35,6 +35,8 @@ prima-cli browser stop
 
 `browser start` keeps one browser profile per directory, so a login survives `browser stop` and the next `browser start` in that directory is already signed in. Profiles live in `~/.explorbot/profiles`, one per directory and `--pw-session`. `--incognito` opens a clean profile instead; `browser clear` closes the session and removes the kept one.
 
+`browser start --scale 1.5` starts the browser drawing 1.5 device pixels for each page pixel, as a high-density screen does: the page keeps its layout and recordings come out 1.5 times larger, so a presentation video stays sharp where the camera moves in. A session already open at another scale has to be stopped first.
+
 ## Commands
 
 | Command | What it does |
@@ -52,6 +54,7 @@ prima-cli browser stop
 | `status --purpose <text>` | Show the current page and every command run with that purpose, with its verdict |
 | `report` | Turn every command of a session into one html and markdown report |
 | `video` | Join and edit the `do` and `check` recordings of a purpose into one video |
+| `install video-editor` | Install what `video --style` needs |
 | `browser start [url]` | Open a playwright-cli session for prima to drive, or report the one already open |
 | `browser stop` | Close the playwright-cli session |
 | `browser clear` | Close the session and remove the profile kept for this directory |
@@ -74,7 +77,7 @@ prima-cli browser stop
 
 Each command run with a purpose gets a number, `#0001`, `#0002` and so on in hex, printed on its `purpose:` line.
 
-`--video` on `do` or `check` records the command. `video --purpose <text>` joins the recordings into one webm and prints its path:
+`--video` on `do`, `check` or `pw` records the command; `pw --video` records a Playwright script as one take, without pauses for the model to think; the function gets `caption(text)` beside `page`, which shows a caption on a dark plate until the next one. `--blur <selector>`, repeatable, blurs what a CSS selector matches for the whole recording, such as names and photos of people. `video --purpose <text>` joins the recordings into one webm and prints its path:
 
 ```bash
 prima-cli do "add an item to the cart" --purpose "checkout" --video
@@ -95,18 +98,89 @@ Edits refer to commands by number:
 | `--steps 0002=1,3-5` | Keep only these steps of a command; `0002=@4.0-9.5` keeps a span in seconds. Without `--only`, the commands named here are joined, in this order |
 | `--step-time 1s` | Longest a step plays; a 5s step is sped up 5 times, a shorter one keeps its speed |
 | `--overlay console-errors` | Show what each step logged over that step only: `console-errors`, `console-logs`, `network` or `network-errors`; repeat for several |
-| `--caption 0001="Add to cart"` | Show a caption over one command |
-| `--speed 0001=2` | Play one command faster (`2`) or slower (`0.5`) |
-| `--hold 0003=3` | Hold the last frame of one command for 3 seconds |
+| `--keep-loading` | Keep the moments a page only shows it is loading. By default they are cut out: spinners, skeletons and busy progress bars that come and go while the pointer rests, and what `playwright.spinnerSelectors` in the config matches. `--list` shows where they were found |
+| `--caption 0001="Add to cart"` | Show a caption over one command; `0001.3="Add to cart"` shows it from step 3 until the next captioned step |
+| `--speed 0001=2` | Play one command faster (`2`) or slower (`0.5`); `1.2-4=0.5` slows steps 2 to 4 only |
+| `--hold 0003=3` | Hold the last frame of one command for 3 seconds; `3.4=1` holds step 4 for a second |
 
 `--caption`, `--speed`, `--hold` and `--steps` repeat for several commands:
 
 ```bash
 prima-cli video --purpose "checkout" --only 0002,0001 --caption 0002="Cart total updates" --speed 0001=2 --hold 0002=3
+prima-cli video --purpose "checkout" --caption 0001.1="Add to cart" --caption 0001.4="Check the total" --hold 0001=3
 prima-cli video --purpose "checkout" --steps 0001=2-4 --steps 0003=1,5 --step-time 1s --overlay console-errors --overlay network-errors
 ```
 
 A step is cut from its start until the next step starts, at most 1.5 seconds past its end, so the page has time to show the result.
+
+The quickest way to a finished video is one `do --video` with every step as its own argument, then one `video` with a caption per step.
+
+### Presentation videos
+
+`--style presentation` makes a WebM to show to other people instead of a plain montage: a cover, the recording over the whole frame with a caption for each step at the bottom, the results of the purpose's checks and an end card. Waits inside steps are cut down to a beat.
+
+```bash
+prima-cli do "add tea to the cart" "open the cart" "place the order" --purpose "checkout" --video
+prima-cli check "the order is placed" --expected "a confirmation is shown" --expected "the cart is empty" --purpose "checkout"
+prima-cli video --purpose "checkout" --style presentation --title "An order takes three clicks" --caption 0001.1="Add tea to the cart" --caption 0001.2="Open the cart" --caption 0001.3="Place the order"
+```
+
+| Option | Effect |
+| --- | --- |
+| `--style presentation` | Make a styled video. All options above work with it |
+| `--title "<text>"` | Title of the video; the purpose when not given |
+| `--subtitle "<text>"` | One short line under the title on the cover |
+| `--end "<line>"` | A line of the end card; repeat for each line, such as the product, what the video showed and an address. No end card without it |
+| `--evidence 0002,0003` | Show check results of these commands only. By default every check of the purpose is shown, with the latest result when the same `--expected` text was checked more than once. Failed and unverified ones are shown as such |
+| `--zoom 1.2` | Move the camera onto the element step 2 of command 1 clicked or filled, and back; `1.2=1.3` zooms 1.3 times instead of 1.5. Zoomed steps next to each other keep the camera close |
+| `--zoom 1.2=1.3@0.1,0.2,0.3,0.15` | Move the camera onto an area of the recording instead, as `x,y,width,height` in fractions of a frame: for a step that shows more than its element, or acted on none. An area that leaves out the element the step acts on is approached once the action is done, so the click itself stays in view |
+| `--focus 1.3` | Dim all around the element step 3 clicked or filled |
+| `--transition fade` | How the video moves on at every cut: `cut`, `fade`, `slide` or `zoom`, optionally with seconds, `fade:0.6`. With a place, only there: `1>3=slide` between commands 1 and 3, `1.2>1.5=zoom` where steps 3 and 4 are cut out. Without it, cuts dissolve in a quarter of a second |
+
+Effects take a place written the same way: `3` or `0003` is a command, `3.2` its step, `3.2-4` a range of steps, `1>3` and `3.2>3.5` a cut. Every flag repeats:
+
+```bash
+prima-cli video --purpose "settings" --only 1,3,4 --style presentation --speed 3=2 --transition fade --transition 3>4=zoom --zoom 1.2 --focus 4.1
+```
+
+Zoom and focus follow the element a step clicked or filled, which recordings keep since this version; `video --list` marks those steps with `element`.
+
+The video is 1920x1080 at 30 frames a second, the rate Prima records at, encoded once to WebM (VP9). A recording made in a 1920x1080 window fills it; a smaller 16:9 one is enlarged and looks soft. Started with `browser start --scale 1.5`, the browser records 1.5 times the pixels of the video, so the picture stays sharp up to a 1.5 times zoom. One of another shape is shown whole with empty margins, and Prima names it in the output. Resize the window with `playwright-cli resize 1920 1080` before recording, or cut an edge of the recording with `recording.crop` in `preset.json`.
+
+Next to the video Prima keeps a project folder, `<purpose>-presentation`. Edit `preset.json` (sizes, times, colors, labels, scene order and length), `style.css` and `scenes/*.js` there, or let your coding agent do it, and run the same command again: edits are kept, recordings and results are renewed. `STYLE.md` in that folder describes the scenes and the style, and `sheet.jpg` shows pictures from the whole video at a glance. Add `--frames 4s,50%` to draw only these moments, as pictures, in a few seconds.
+
+#### Video presets
+
+What a video looks like is a preset: a folder with `preset.json`, where every group of numbers says in `why` what they are for, and for a styled video `style.css`, `scenes/` and `media/`. Three come with Prima:
+
+| Preset | Used by | For |
+| ------ | ------- | --- |
+| `montage` | `video` | The recordings joined one after another, with captions and logs |
+| `presentation` | `video --style presentation` | A finished video for people who did not take part |
+| `evidence` | `pw --video` | An untouched take for a bug report; styles only the caption |
+
+To make your own, write `./video-presets/<name>/preset.json` with only what differs, and pass `--style <name>`:
+
+```json
+{
+  "name": "release",
+  "extends": "presentation",
+  "theme": { "cover": { "paper": "#0F766E" } },
+  "labels": { "summary": "tests passed" }
+}
+```
+
+Files the folder has, such as `style.css` or `scenes/cover.js`, replace those of the preset it extends. A folder named like a built-in preset replaces that one, and may extend it by the same name.
+
+#### The video editor
+
+`--style` needs a video editor that does not come with Prima. Install it once, about 90 MB:
+
+```bash
+prima-cli install video-editor
+```
+
+It puts [`@hyperframes/engine`](https://github.com/heygen-com/hyperframes), the part of HyperFrames that films a page frame by frame, into `~/.explorbot/video-editor`, and the headless Chromium of Playwright when it is missing. Without it `--style` stops before doing any work and says so; `prima video` without `--style` needs only `ffmpeg`.
 
 ## AI model
 

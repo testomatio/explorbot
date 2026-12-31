@@ -1257,7 +1257,7 @@ function shouldKeepCombined(element: parse5TreeAdapter.Element, htmlConfig?: Htm
   if (TEXT_ELEMENT_TAGS.has(tagName)) {
     if (tagName.startsWith('h')) return true;
     const text = getTextContent(element).trim();
-    if (text.length <= 5) return false;
+    if (text.length <= 5) return !!text && hasInteractiveAncestor(element);
     return true;
   }
 
@@ -1295,6 +1295,17 @@ function hasTextAncestor(element: parse5TreeAdapter.Element): boolean {
       return true;
     }
 
+    parent = parent.parentNode;
+  }
+
+  return false;
+}
+
+function hasInteractiveAncestor(element: parse5TreeAdapter.Element): boolean {
+  let parent = element.parentNode;
+
+  while (parent && 'tagName' in parent) {
+    if (INTERACTIVE_TAGS.has(parent.tagName.toLowerCase())) return true;
     parent = parent.parentNode;
   }
 
