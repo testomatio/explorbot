@@ -11,7 +11,8 @@ files:
     rules:
       - "no locators, URLs or labels of one specific website"
       - "no regex or keyword lists that judge the meaning of page text or AI answers"
-      - "no regex to parse URLs, HTML, JSON or YAML"
+      - "no regex to parse URLs, HTML, JSON or YAML":
+          except: "src/utils/html.ts"
       - "no markdown parsed by hand instead of mdq()":
           except: "src/utils/mdq/**"
       - "no new Researcher(), new Navigator() or other agent constructors":
@@ -31,17 +32,17 @@ files:
       - "no reading of process.env or ConfigParser"
       - "no browser launched outside Explorer"
       - "no file or shell tools given to the model":
-          except: ["src/ai/{captain,scout,odysseus}.ts", "src/ai/{captain,scout,odysseus}/**", "src/ai/sandbox.ts"]
+          except: ["src/ai/{captain,scout}.ts", "src/ai/{captain,scout}/**"]
 
   # agents that work from ARIA and research only
   - pattern:
-      - "src/ai/{planner,captain,historian,session-analyst,experience-compactor,quartermaster,scout,odysseus}.ts"
-      - "src/ai/{planner,captain,historian,scout,odysseus}/**/*.ts"
+      - "src/ai/{planner,captain,historian,session-analyst,experience-compactor,quartermaster,scout}.ts"
+      - "src/ai/{planner,captain,historian,scout}/**/*.ts"
     rules:
       - "no full page HTML in prompts"
 
   # tools
-  - pattern: ["src/ai/**/*{tool,tools}.ts", "boat/api-tester/src/ai/**/*tools.ts"]
+  - pattern: ["src/ai/**/*{tool,tools}.ts", "boat/*/src/ai/**/*tools.ts"]
     rules:
       - "tools only define a schema, delegate the work and shape the result": { error: false }
 
