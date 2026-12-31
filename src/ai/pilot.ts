@@ -353,7 +353,7 @@ export class Pilot implements Agent {
       3) Intermediate action outcomes (diagnostic, not decisive)
       Mixed evidence with a clear final-state success → pass. Mixed with unclear final state → continue.
 
-      WHEN THE RESULT IS NOT IN SIGHT, the change may still be saved. Usual reasons:
+      When the result is not in sight, the change may still be saved. Usual reasons:
       - Side loading: a list shows its first portion and requests the rest on scroll, by a button or by pages.
       - Virtual list: only the rows around the scroll position exist in the page, others are drawn on scroll.
       - One-way sending: the page sends the change and does not read it back, so it shows old data until reloaded.
