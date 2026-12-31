@@ -70,6 +70,9 @@ jspm_packages/
 # Optional eslint cache
 .eslintcache
 
+# lintobot answers cache
+.lintobot/
+
 # Optional stylelint cache
 .stylelintcache
 
