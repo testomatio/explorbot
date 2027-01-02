@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
+import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import type { ModelMessage } from 'ai';
 import { APICallError, tool } from 'ai';
 import { MockLanguageModelV3 } from 'ai/test';
@@ -387,6 +388,57 @@ describe('Provider', () => {
       expect(filePart).toBeDefined();
       const raw = filePart.data?.type === 'data' ? filePart.data.data : filePart.data;
       expect(raw).toBe(Buffer.from('fakepng').toString('base64'));
+    });
+  });
+
+  describe('reasoning effort', () => {
+    async function requestBody(aiOverrides: any, call: (provider: Provider, model: any) => Promise<any>) {
+      let body: any;
+      const openrouter = createOpenRouter({
+        apiKey: 'test-key',
+        fetch: (async (_url: any, init: any) => {
+          body = JSON.parse(init.body);
+          const message = { role: 'assistant', content: 'ok' };
+          return Response.json({ id: 'x', model: body.model, choices: [{ index: 0, message, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } });
+        }) as any,
+      });
+      const model = openrouter('test/model');
+      await call(new Provider({ ...aiConfig, model, visionModel: model, ...aiOverrides }), model);
+      return body;
+    }
+
+    const messages: ModelMessage[] = [{ role: 'user', content: 'hi' }];
+    const chat = (p: Provider, model: any) => p.chat(messages, model, { agentName: 'researcher' });
+
+    it('sends the agent reasoning effort to OpenRouter', async () => {
+      const body = await requestBody({ agents: { researcher: { reasoning: 'low' } } }, chat);
+      expect(body.reasoning).toEqual({ effort: 'low' });
+    });
+
+    it('sends the effort of the model role to OpenRouter', async () => {
+      const reasoning = { model: 'low', visionModel: 'high' };
+      expect((await requestBody({ reasoning }, (p, model) => p.chat(messages, model))).reasoning).toEqual({ effort: 'low' });
+      expect((await requestBody({ reasoning }, (p) => p.processImage('What is here?', 'aGk='))).reasoning).toEqual({ effort: 'high' });
+    });
+
+    it('sends it with images too', async () => {
+      const body = await requestBody({ agents: { researcher: { reasoning: 'low' } } }, (p) => p.processImage('What is here?', 'aGk=', { agentName: 'researcher' }));
+      expect(body.reasoning).toEqual({ effort: 'low' });
+    });
+
+    it('leaves the request alone when no effort is asked for', async () => {
+      expect((await requestBody({}, chat)).reasoning).toBeUndefined();
+      expect((await requestBody({ agents: { researcher: { reasoning: 'provider-default' } } }, chat)).reasoning).toBeUndefined();
+    });
+
+    it('does not send none, which models with mandatory reasoning reject', async () => {
+      expect((await requestBody({ agents: { researcher: { reasoning: 'none' } } }, chat)).reasoning).toBeUndefined();
+    });
+
+    it('lets providerOptions win over the agent reasoning effort', async () => {
+      const providerOptions = { openrouter: { reasoning: { effort: 'high' } } };
+      const body = await requestBody({ agents: { researcher: { reasoning: 'low', providerOptions } } }, chat);
+      expect(body.reasoning).toEqual({ effort: 'high' });
     });
   });
 

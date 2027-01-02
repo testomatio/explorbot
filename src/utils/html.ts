@@ -2,6 +2,7 @@ import { minify } from 'html-minifier-next';
 import { parse, parseFragment, serialize } from 'parse5';
 import type * as parse5TreeAdapter from 'parse5/lib/tree-adapters/default';
 import type { HtmlConfig } from '../config.ts';
+import { isSamePageFamily } from './url-matcher.ts';
 
 /**
  * HTML parsing library that preserves original structure while filtering content
@@ -79,6 +80,12 @@ const INTERACTIVE_TAGS = new Set(['a', 'button', 'details', 'input', 'option', '
 const INTERACTIVE_ROLES = new Set(['button', 'checkbox', 'combobox', 'link', 'listbox', 'radio', 'search', 'switch', 'tab', 'textbox']);
 
 const INTERACTIVE_EVENT_ATTRIBUTES = new Set(['onclick', 'onchange', 'onblur', 'onfocus', 'onmousedown', 'onmouseup']);
+
+const CHOICE_TAGS = new Set(['nav', 'form', 'select']);
+const CHOICE_ROLES = new Set(['navigation', 'tablist', 'menu', 'menubar', 'toolbar', 'radiogroup', 'listbox']);
+const MIN_REPEATED_ROWS = 5;
+const KEPT_ROWS = 2;
+const MIN_ROW_ELEMENTS = 5;
 
 const HIDDEN_CLASSES = new Set(['hidden', 'invisible', 'd-none', 'hide', 'dn', 'u-hidden', 'is-hidden', 'visually-hidden', 'sr-only', 'screen-reader-only', 'visuallyhidden', 'opacity-0']);
 
@@ -955,6 +962,15 @@ export function cleanHtmlSnippet(html: string): string {
   return serialize(fragment);
 }
 
+export function collapseRepeatedRows(html: string): string {
+  const document = parse(html);
+  const body = findBody(document);
+  if (!body) return html;
+
+  collapseRows(body);
+  return serialize(document);
+}
+
 /**
  * Creates text-only snapshot with markdown formatting
  */
@@ -1192,6 +1208,67 @@ function processHtmlForText(element: parse5TreeAdapter.Element, htmlConfig?: Htm
 }
 
 // Helper functions
+
+function collapseRows(element: parse5TreeAdapter.Element): void {
+  if (CHOICE_TAGS.has(element.tagName) || CHOICE_ROLES.has(getAttribute(element, 'role') || '')) return;
+
+  const rows = childElements(element).map(describeRow);
+  let start = 0;
+  while (start < rows.length) {
+    let end = start + 1;
+    while (end < rows.length && isSameKindOfRow(rows[start], rows[end])) end++;
+    if (end - start >= MIN_REPEATED_ROWS) dropKnownRows(element, rows.slice(start, end));
+    start = end;
+  }
+
+  for (const child of childElements(element)) collapseRows(child);
+}
+
+function dropKnownRows(list: parse5TreeAdapter.Element, rows: RowDescription[]): void {
+  const seen = new Set<string>();
+  const dropped = new Set<parse5TreeAdapter.ChildNode>();
+  for (const [index, row] of rows.entries()) {
+    const known = [...row.controls].every((control) => seen.has(control));
+    for (const control of row.controls) seen.add(control);
+    if (index >= KEPT_ROWS && known) dropped.add(row.element);
+  }
+  if (dropped.size === 0) return;
+
+  const marker: parse5TreeAdapter.TextNode = { nodeName: '#text', value: ` [${dropped.size} more items with the same controls] `, parentNode: list };
+  list.childNodes.splice(list.childNodes.indexOf([...dropped].at(-1)!) + 1, 0, marker);
+  list.childNodes = list.childNodes.filter((node) => !dropped.has(node));
+}
+
+function describeRow(element: parse5TreeAdapter.Element): RowDescription {
+  const nodes = selfAndDescendants(element);
+  const controls = new Set<string>();
+  let path = '';
+  for (const node of nodes) {
+    const href = getAttribute(node, 'href') || '';
+    if (!path && href && !href.startsWith('#')) path = URL.parse(href, 'http://localhost')?.pathname || '';
+    const annotated = !!getAttribute(node, 'eidx');
+    if (!annotated && !INTERACTIVE_TAGS.has(node.tagName)) continue;
+
+    const icons = selfAndDescendants(node).filter((child) => child.tagName === 'svg');
+    const looks = [node, ...icons].map((part) => getAttribute(part, 'class') || '');
+    controls.add([annotated, node.tagName, getAttribute(node, 'role'), getAttribute(node, 'type'), ...looks].join('|'));
+  }
+  return { element, path, controls, size: nodes.length };
+}
+
+function isSameKindOfRow(a: RowDescription, b: RowDescription): boolean {
+  if (a.element.tagName !== b.element.tagName) return false;
+  if (a.path !== b.path) return !!a.path && !!b.path && isSamePageFamily(a.path, b.path);
+  return a.size >= MIN_ROW_ELEMENTS && getAttribute(a.element, 'class') === getAttribute(b.element, 'class');
+}
+
+function childElements(element: parse5TreeAdapter.Element): parse5TreeAdapter.Element[] {
+  return element.childNodes.filter((child): child is parse5TreeAdapter.Element => 'tagName' in child);
+}
+
+function selfAndDescendants(element: parse5TreeAdapter.Element): parse5TreeAdapter.Element[] {
+  return [element, ...childElements(element).flatMap(selfAndDescendants)];
+}
 
 function findBody(document: parse5TreeAdapter.Document): parse5TreeAdapter.Element | null {
   const html = document.childNodes.find((node) => node.nodeName === 'html');
@@ -1556,6 +1633,13 @@ function convertExplorbotAttributes(element: parse5TreeAdapter.Element): void {
   });
 
   element.attrs.push(...explorbotAttrs);
+}
+
+interface RowDescription {
+  element: parse5TreeAdapter.Element;
+  path: string;
+  controls: Set<string>;
+  size: number;
 }
 
 export interface ExtractedLink {

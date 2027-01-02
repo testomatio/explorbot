@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { createDebug, tag } from './logger.js';
 
 const debugLog = createDebug('explorbot:retry');
@@ -11,9 +12,10 @@ export interface RetryOptions {
   maxDelay?: number;
   backoffMultiplier?: number;
   retryCondition?: (error: Error) => boolean;
+  signal?: AbortSignal;
 }
 
-const defaultOptions: Required<RetryOptions> = {
+const defaultOptions: Required<Omit<RetryOptions, 'signal'>> = {
   maxAttempts: 3,
   baseDelay: 1000,
   maxDelay: 10000,
@@ -29,6 +31,7 @@ function isRateLimitError(error: Error): boolean {
 
 export async function withRetry<T>(operation: () => Promise<T>, options: RetryOptions = {}): Promise<T> {
   const config = { ...defaultOptions, ...options };
+  const { signal } = config;
   let lastError: Error;
   let rateLimitAttempt = 0;
 
@@ -46,7 +49,7 @@ export async function withRetry<T>(operation: () => Promise<T>, options: RetryOp
       if (isRateLimitError(lastError) && rateLimitAttempt < RATE_LIMIT_DELAYS.length) {
         const delay = RATE_LIMIT_DELAYS[rateLimitAttempt];
         tag('warning').log(`Rate limit hit, waiting ${delay / 1000}s before retry (${rateLimitAttempt + 1}/${RATE_LIMIT_MAX_ATTEMPTS})...`);
-        await new Promise((resolve) => setTimeout(resolve, delay));
+        await sleep(delay, undefined, { signal });
         rateLimitAttempt++;
         attempt--;
         continue;
@@ -65,7 +68,7 @@ export async function withRetry<T>(operation: () => Promise<T>, options: RetryOp
       const delay = Math.min(config.baseDelay * config.backoffMultiplier ** (attempt - 1), config.maxDelay);
 
       debugLog(`Retrying in ${delay}ms. Error: ${lastError.message}`);
-      await new Promise((resolve) => setTimeout(resolve, delay));
+      await sleep(delay, undefined, { signal });
     }
   }
 

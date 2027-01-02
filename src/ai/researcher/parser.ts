@@ -1,3 +1,4 @@
+import { isAriaRef } from '../../utils/aria-ref.ts';
 import { parseAriaLocator } from '../../utils/aria.ts';
 import { pluralize } from '../../utils/logger.ts';
 import { jsonToTable, parseSections, tableToJson } from '../../utils/markdown-parser.ts';
@@ -65,7 +66,7 @@ export function mapRowToElement(row: Record<string, string>): ResearchElement | 
 
   let eidxRaw = (colMap.eidx || '').trim();
   if (eidxRaw && /^\d+$/.test(eidxRaw)) eidxRaw = `e${eidxRaw}`;
-  if (eidxRaw && !/^e\d+$/i.test(eidxRaw)) {
+  if (eidxRaw && !isAriaRef(eidxRaw)) {
     eidxRaw = '';
   }
 

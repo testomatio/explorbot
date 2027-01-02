@@ -212,6 +212,16 @@ describe('Planner with aimock', () => {
     expect(prompt).toContain('Filter Dropdown');
   });
 
+  it('plans from the ARIA snapshot when research gives no map', async () => {
+    const state = { ...fakeState, ariaSnapshot: '- button "Archive board"' };
+    planner = new Planner({ ...createMockDeps(state), ai: provider } as any, { research: async () => '' } as any);
+    await planner.plan();
+
+    const prompt = extractPromptText(mock.getLastRequest());
+    expect(prompt).toContain('<page_research>');
+    expect(prompt.split('<page_research>')[1].split('</page_research>')[0]).toContain('Archive board');
+  });
+
   it('injects normal style by default (iteration 0)', async () => {
     await planner.plan();
 

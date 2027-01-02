@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { computeHtmlFingerprint, htmlDiff, liveRegionMessages, pathToXPath } from '../../src/utils/html-diff.ts';
-import { extractHeadings, extractLinks, htmlCombinedSnapshot, htmlMinimalUISnapshot, inferHtmlRole, sanitizeHtmlString } from '../../src/utils/html.ts';
+import { collapseRepeatedRows, extractHeadings, extractLinks, htmlCombinedSnapshot, htmlMinimalUISnapshot, inferHtmlRole, sanitizeHtmlString } from '../../src/utils/html.ts';
 import { controls, fc, label, word } from './generators.ts';
 
 const page = fc.tuple(label, controls, fc.array(fc.constantFrom('div', 'section', 'article'), { maxLength: 8 })).map(([heading, nodes, tags]) => {
@@ -70,6 +70,35 @@ test('insertion and deletion report the mutated control and its sibling position
       const live = `${before}<div role="status">Updated ${nodes.length}</div>`;
       expect(liveRegionMessages(live, live)).toEqual([]);
       expect(liveRegionMessages(live, live.replace('Updated ', 'Saved '))).toContain(`Saved ${nodes.length}`);
+    })
+  );
+});
+
+const recordRow = (id: number, kind: string) => `<li><a href="/users/${id}" eidx="e${id}">User ${id}</a><button class="${kind}" eidx="f1e${id}">Go</button></li>`;
+
+test('collapsing a list of records keeps every kind of control and accounts for every row', () => {
+  fc.assert(
+    fc.property(fc.array(fc.constantFrom('open', 'retry', 'remove'), { minLength: 1, maxLength: 40 }), (kinds) => {
+      const html = collapseRepeatedRows(`<html><head></head><body><ul>${kinds.map((kind, i) => recordRow(i + 1, kind)).join('')}</ul></body></html>`);
+      const kept = html.split('<li>').length - 1;
+      const collapsed = Number(html.split('[')[1]?.split(' ')[0] || 0);
+      expect(kept + collapsed).toBe(kinds.length);
+      if (kinds.length < 5) expect(collapsed).toBe(0);
+      if (kinds.length >= 5) expect(kept).toBeLessThanOrEqual(4);
+      for (const kind of new Set(kinds)) expect(html).toContain(`class="${kind}"`);
+    })
+  );
+});
+
+test('controls that are distinct choices are never collapsed', () => {
+  fc.assert(
+    fc.property(fc.uniqueArray(word, { minLength: 5, maxLength: 30 }), fc.constantFrom('path', 'query', 'anchor'), (names, target) => {
+      const href = { path: (name: string) => `/${name}z`, query: (name: string) => `/list?tab=${name}`, anchor: () => '#' }[target]!;
+      const body = names.map((name) => `<div class="item"><a href="${href(name)}" eidx="e1"><svg class="icon"></svg><span>${name}</span></a></div>`).join('');
+      const html = `<html><head></head><body>${body}</body></html>`;
+      expect(collapseRepeatedRows(html)).toBe(html);
+      const nav = `<html><head></head><body><nav>${names.map((_, i) => recordRow(i + 1, 'open')).join('')}</nav></body></html>`;
+      expect(collapseRepeatedRows(nav)).toBe(nav);
     })
   );
 });

@@ -815,7 +815,8 @@ export function createAgentTools({ explorer, stateManager, ai, judge, researcher
 
           if (!researchResult) {
             return failedToolResult('research', 'No UI map is available for this page.', {
-              suggestion: 'Use context() to read the page structure and act on the elements it lists.',
+              aria: cap(ActionResult.fromState(currentState).getInteractiveARIA(), ARIA_OUTPUT_CAP),
+              suggestion: 'Act on the elements listed in aria. Use context() to read the page structure when it is not enough.',
             });
           }
 

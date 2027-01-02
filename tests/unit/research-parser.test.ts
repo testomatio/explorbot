@@ -190,3 +190,18 @@ describe('formatResearchSummary', () => {
     expect(sections[0].elements[1].eidx).toBe('e42');
   });
 });
+
+describe('eidx column', () => {
+  const eidxOf = (value: string) => parseResearchSections(`## Content\n\n| Element | ARIA | CSS | eidx |\n|---|---|---|---|\n| 'Save' | - | 'button.save' | ${value} |`)[0].elements[0].eidx;
+
+  it('keeps plain refs and refs prefixed after a navigation', () => {
+    expect(eidxOf('e5')).toBe('e5');
+    expect(eidxOf('5')).toBe('e5');
+    expect(eidxOf('f12e229')).toBe('f12e229');
+  });
+
+  it('drops values that are not refs', () => {
+    expect(eidxOf('-')).toBeNull();
+    expect(eidxOf('button.save')).toBeNull();
+  });
+});

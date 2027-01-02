@@ -122,6 +122,18 @@ describe('WebElement.commonAncestor', () => {
     expect(ancestor?.filteredClasses).toContain('detail-view-resizable');
   });
 
+  it('accepts the refs Playwright prefixes after a navigation', async () => {
+    const dom = new JSDOM(`
+      <main>
+        <div class="panel"><button data-explorbot-eidx="f2e1">Save</button><button data-explorbot-eidx="f2e2">Cancel</button></div>
+      </main>
+    `);
+    useDom(dom);
+    mockVisibleBox(dom.window.document.querySelector('.panel')!);
+
+    expect((await WebElement.commonAncestor(fakePage(), ['f2e1', 'f2e2']))?.filteredClasses).toContain('panel');
+  });
+
   it('returns null for a single element', async () => {
     const dom = new JSDOM(`
       <main>

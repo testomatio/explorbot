@@ -1,3 +1,4 @@
+import { isAriaRef } from './aria-ref.ts';
 import { ELEMENT_EXTRACTION_CONFIG, EXPLORBOT_ATTRS, type ElementExtractionConfig, type RawElementData, extractElementData, getElementDataExtractorSource } from './html.ts';
 import { type XPathMatch, buildClickableXPath, evaluateXPath, isDynamicId, isGenericClass } from './xpath.ts';
 
@@ -126,7 +127,7 @@ export class WebElement {
   }
 
   static async fromEidxList(page: any, eidxList: string[]): Promise<WebElement[]> {
-    const validEidxList = eidxList.filter((eidx) => /^e\d+$/i.test(eidx));
+    const validEidxList = eidxList.filter(isAriaRef);
     if (validEidxList.length === 0) return [];
 
     const rawList: RawElementData[] = await page.evaluate(
@@ -148,7 +149,7 @@ export class WebElement {
   }
 
   static async commonAncestor(page: any, eidxList: string[]): Promise<WebElement | null> {
-    const validEidxList = eidxList.filter((eidx) => /^e\d+$/i.test(eidx));
+    const validEidxList = eidxList.filter(isAriaRef);
     if (validEidxList.length < 2) return null;
 
     const raw: RawElementData | null = await page.evaluate(

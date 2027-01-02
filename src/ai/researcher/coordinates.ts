@@ -1,7 +1,9 @@
 import dedent from 'dedent';
 import type { Page } from 'playwright';
 import type { ActionResult } from '../../action-result.js';
+import { executionController } from '../../execution-controller.ts';
 import type Explorer from '../../explorer.ts';
+import { isAriaRef } from '../../utils/aria-ref.ts';
 import { tag } from '../../utils/logger.js';
 import { mdq } from '../../utils/markdown-query.ts';
 import { eidxByLocator } from '../../utils/web-eidx.ts';
@@ -140,7 +142,7 @@ export function WithCoordinates<T extends Constructor>(Base: T) {
       `;
 
       try {
-        const aiResult = await this.provider.processImage(prompt, image.toString('base64'));
+        const aiResult = await this.provider.processImage(prompt, image.toString('base64'), { agentName: 'researcher' });
         const text = aiResult.text || '';
         const rows = mdq(text).query('table').toJson();
         for (const row of rows) {
@@ -187,6 +189,7 @@ export function WithCoordinates<T extends Constructor>(Base: T) {
       for (const section of sections) {
         let sectionMerged = false;
         for (const el of section.elements) {
+          if (executionController.isInterrupted()) break;
           let eidx = el.eidx || null;
           if (!eidx) {
             const locator = el.css || el.xpath || (el.aria ? `role=${el.aria.role}[name=${JSON.stringify(el.aria.text)}]` : null);
@@ -210,7 +213,7 @@ export function WithCoordinates<T extends Constructor>(Base: T) {
       const eidxWithoutCoords: string[] = [];
       for (const section of sections) {
         for (const el of section.elements) {
-          if (el.eidx && /^e\d+$/i.test(el.eidx) && !el.coordinates) eidxWithoutCoords.push(el.eidx);
+          if (el.eidx && isAriaRef(el.eidx) && !el.coordinates) eidxWithoutCoords.push(el.eidx);
         }
       }
       if (eidxWithoutCoords.length === 0) return;
