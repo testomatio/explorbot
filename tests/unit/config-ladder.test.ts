@@ -158,7 +158,7 @@ describe('config-free state root', () => {
 
     expect(parser.getOutputDir()).toBe(path.join(stateRoot, 'output'));
     expect(parser.resolveProjectDir(config.dirs!.knowledge)).toBe(path.join(stateRoot, 'knowledge'));
-    expect(parser.resolveProjectDir(config.dirs!.experience)).toBe(path.join(stateRoot, 'experience'));
+    expect(parser.resolveProjectDir(config.dirs!.experience)).toBe(path.join(stateRoot, 'output', 'experience'));
   });
 
   test('uses a temp state root when EXPLORBOT_EPHEMERAL is set', async () => {

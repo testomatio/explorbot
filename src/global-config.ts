@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import dedent from 'dedent';
 
 const GLOBAL_CONFIG_NAMES = ['config.js', 'config.mjs', 'config.ts'];
-const SITE_DIRS = ['knowledge', 'experience', 'output'];
+const SITE_DIRS = ['knowledge', 'output'];
 const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 
 export const EXPLORBOT_CONFIG_PATHS = ['explorbot.config.js', 'explorbot.config.mjs', 'explorbot.config.ts'];

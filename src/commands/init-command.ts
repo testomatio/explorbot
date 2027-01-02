@@ -5,6 +5,7 @@ import figureSet from 'figures';
 import { ConfigParser, type ModelRole, PROVIDERS, missingModelRoles } from '../config.ts';
 import { findGlobalConfig, globalConfigPath, globalDir, globalEnvPath } from '../global-config.ts';
 import { getCliName } from '../utils/cli-name.ts';
+import { ensureGitignored } from '../utils/gitignore.ts';
 import { log, tag } from '../utils/logger.js';
 import { type NextStepCommand, type NextStepSection, printNextSteps, relativeToCwd } from '../utils/next-steps.ts';
 
@@ -183,6 +184,8 @@ export function runInitCommand(options: InitCommandOptions): void {
       mkdirSync('./output', { recursive: true });
       tag('success').log(`${figureSet.tick} Created directory: output`);
     }
+    const ignored = ensureGitignored('.', ['output']);
+    if (ignored.length) tag('success').log(`${figureSet.tick} Added to .gitignore: ${ignored.join(', ')}`);
 
     log('');
     log(`${figureSet.star} What's next:`);

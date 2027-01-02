@@ -75,4 +75,4 @@ CLI mode makes Explorbot scriptable by anything that can run a shell command —
 
 ## Running in CI
 
-Because CLI commands exit cleanly and keep their learning in cacheable directories, Explorbot fits scheduled pipelines: run `explore` nightly with a test budget, cache `experience/` and `output/` between runs, and upload the reports. See [Continuous Integration](../workflow/ci.md) for worked examples.
+Because CLI commands exit cleanly and keep their learning in cacheable directories, Explorbot fits scheduled pipelines: run `explore` nightly with a test budget, cache `output/` between runs (experience lives in `output/experience/`), and upload the reports. See [Continuous Integration](../workflow/ci.md) for worked examples.

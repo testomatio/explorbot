@@ -15,6 +15,10 @@
 
 ## 2026-12-23
 
+### Changes
+- Experience files now live in `output/experience/` instead of a separate `experience/` folder, so one folder holds everything Explorbot generates. A project that already has an `experience/` folder keeps using it and sees a note on how to move; `dirs.experience` still sets the folder explicitly. `explorbot clean` without a target removes experience together with `output/`.
+- `explorbot init` adds `output/` to the `.gitignore` of the project when it is missing, so generated files are not committed by accident. Outside a git repository nothing is written.
+
 ### Configuration
 - **`ai.reasoning`** — Default reasoning effort per model role, for example `{ model: 'low' }`. Roles: `model`, `visionModel`, `agenticModel`. An agent's own `reasoning` wins. Default: unset, or the recommended effort when the models come from `ai.recommendedModels` or `EXPLORBOT_AI_PROVIDER`.
 

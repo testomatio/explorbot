@@ -18,7 +18,7 @@ For login, commit your `knowledge/` directory to the repo — it's the input you
 Three directories, three fates:
 
 - **Commit `knowledge/`.** It's authored by you and versioned like code.
-- **Cache `experience/` and `output/`.** `experience/` carries lessons between runs — fewer repeated failures, faster runs — so a cached CI job gets smarter every night instead of starting from zero. `output/` carries `session.json` plus previous plans and generated tests; with `--configure` the next run reloads a saved plan and re-runs its tests regression-style instead of planning everything fresh (see the [`--configure` reference](../reference/commands.md#explore)).
+- **Cache `output/`.** `output/experience/` carries lessons between runs — fewer repeated failures, faster runs — so a cached CI job gets smarter every night instead of starting from zero. The rest of `output/` carries `session.json` plus previous plans and generated tests; with `--configure` the next run reloads a saved plan and re-runs its tests regression-style instead of planning everything fresh (see the [`--configure` reference](../reference/commands.md#explore)).
 - **Upload `output/reports/`, `output/tests/`, and `output/screencasts/` as artifacts.** Reports and screencasts are for humans to review after the run; generated tests are code you may want to review and commit. If you send results to Testomat.io with artifact storage, screencasts are already attached to tests there — see [Reporting on CI](#reporting-on-ci).
 
 ## Exit codes and gating
@@ -119,7 +119,6 @@ explorbot:
   cache:
     key: explorbot
     paths:
-      - experience/
       - output/
   script:
     - npm ci
@@ -135,7 +134,7 @@ explorbot:
 
 ## Jenkins
 
-Jenkins has no built-in cross-run cache, but the workspace persists between builds on the same agent — so `experience/` and `output/` carry over as long as you don't wipe the workspace (skip `cleanWs`, or use the Job Cacher plugin on those two directories).
+Jenkins has no built-in cross-run cache, but the workspace persists between builds on the same agent — so `output/` carries over, experience included, as long as you don't wipe the workspace (skip `cleanWs`, or use the Job Cacher plugin on that directory).
 
 ```groovy
 pipeline {
