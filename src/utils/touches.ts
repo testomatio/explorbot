@@ -34,6 +34,8 @@ function reportTouches(binding: string): void {
   const report = (event: Event) => {
     const element = event.composedPath()[0];
     if (!(element instanceof Element)) return;
+    // A field sends its change as it is left: that belongs to no step
+    if (event.type === 'change' && event.isTrusted && !element.matches(':focus')) return;
     const box = element.getBoundingClientRect();
     const target = { url: location.href, x: box.x + box.width / 2, y: box.y + box.height / 2, left: box.x, top: box.y, width: box.width, height: box.height };
     if (event instanceof PointerEvent) {

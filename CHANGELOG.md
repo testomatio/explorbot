@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-29
+
+### Changes
+- With `--ws`, an action that fills several fields names the right field in each step's `target`. Every field after the first used to get the field filled before it.
+
 ## 2026-12-28
 
 ### New CLI Options
