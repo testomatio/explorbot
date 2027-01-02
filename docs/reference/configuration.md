@@ -40,6 +40,9 @@ rules/
       normal.md
       psycho.md
       curious.md
+  odysseus/           # How the change digest is written (extract-rules odysseus)
+    routes.md
+    cases.md
 ```
 
 Each rule file is plain markdown. Its content is appended to the agent's prompt.
@@ -180,6 +183,7 @@ Each agent takes its own model and system prompt.
 | `analyst` | Writes the end-of-session markdown report |
 | `fisherman` | Prepares test data through API requests |
 | `scout` | Retrieves relevant documentation for the Planner |
+| `odysseus` | Charts a code diff into a change digest for `diff` and `--diff` |
 | `chief` | API test planning |
 | `curler` | API test execution |
 

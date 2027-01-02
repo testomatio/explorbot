@@ -9,6 +9,8 @@ import { Fisherman } from './ai/fisherman.ts';
 import { Historian } from './ai/historian.ts';
 import { Judge } from './ai/judge.ts';
 import { Navigator } from './ai/navigator.ts';
+import { Odysseus } from './ai/odysseus.ts';
+import { loadSpecCorpus } from './ai/odysseus/tools.ts';
 import { Pilot } from './ai/pilot.ts';
 import { Planner } from './ai/planner.ts';
 import { AIProvider } from './ai/provider.ts';
@@ -35,6 +37,7 @@ import { Stats } from './stats.ts';
 import type { Suite } from './suite.ts';
 import { Plan, type Test } from './test-plan.ts';
 import { browserErrorMessage } from './utils/browser-errors.ts';
+import { type DigestOrigin, digestSlug } from './utils/change-digest.ts';
 import { parseDocsRepoUrl, resolveDocsRepo } from './utils/docs-repo.ts';
 import { setVerboseMode, tag } from './utils/logger.ts';
 import { relativeToCwd } from './utils/next-steps.ts';
@@ -53,6 +56,7 @@ export interface ExplorBotOptions {
   session?: string | boolean;
   instance?: string;
   optionalAi?: boolean;
+  urlOptional?: boolean;
   reporter?: ReporterConfig;
   attachedBrowser?: Browser;
   applicationSpec?: string | string[];
@@ -404,6 +408,10 @@ export class ExplorBot {
     return (this.agents.scout ||= this.createAgent(({ ai }) => new Scout(ai, dirs)));
   }
 
+  agentOdysseus(): Odysseus {
+    return (this.agents.odysseus ||= new Odysseus(this.provider, loadSpecCorpus(this.scoutCorpusDirs())));
+  }
+
   private scoutCorpusDirs(): string[] {
     const dirs: string[] = [];
 
@@ -438,7 +446,7 @@ export class ExplorBot {
     this.agents.planner = undefined;
   }
 
-  async plan(feature?: string, opts: { fresh?: boolean; style?: string; extend?: Plan; noSave?: boolean; minTests?: number; maxTests?: number } = {}) {
+  async plan(feature?: string, opts: { fresh?: boolean; style?: string; extend?: Plan; noSave?: boolean; minTests?: number; maxTests?: number; codeChanges?: string; targetPages?: string } = {}) {
     this.planFeature = feature;
 
     if (opts.fresh) {
@@ -458,6 +466,8 @@ export class ExplorBot {
     if (opts.minTests !== undefined || opts.maxTests !== undefined) {
       planner.setTestCount({ minTests: opts.minTests, maxTests: opts.maxTests });
     }
+    planner.setCodeChanges(opts.codeChanges || '');
+    planner.setTargetPages(opts.targetPages || '');
     if (this.currentPlan) {
       planner.setPlan(this.currentPlan);
     }
@@ -503,7 +513,8 @@ export class ExplorBot {
     return planPath;
   }
 
-  generatePlanFilename(feature?: string): string {
+  generatePlanFilename(feature?: string, digest?: DigestOrigin): string {
+    if (digest) return `diff-${digestSlug(digest)}.md`;
     const state = this._stateManager?.getCurrentState();
     const urlPath = state?.url || '/';
     const urlPart = sanitizeFilename(urlPath) || 'root';

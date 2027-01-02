@@ -67,7 +67,14 @@ export class MarkdownQuery {
   }
 
   text(): string {
-    return this.matches.map((range) => this.source.slice(range.start, range.start + range.length)).join('');
+    return this.matches
+      .map((range, index) => {
+        const own = this.source.slice(range.start, range.start + range.length);
+        const next = this.matches[index + 1];
+        if (!range.trailing || next?.start !== range.trailing.start + range.trailing.length) return own;
+        return own + this.source.slice(range.trailing.start, range.trailing.start + range.trailing.length);
+      })
+      .join('');
   }
 
   plainText(): string {

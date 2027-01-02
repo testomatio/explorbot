@@ -429,6 +429,7 @@ type PlanChangeListener = (tests: Test[]) => void;
 
 export class Plan {
   title: string;
+  description?: string;
   tests: Test[] = [];
   url?: string;
   filePath?: string;

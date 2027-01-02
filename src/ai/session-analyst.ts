@@ -48,6 +48,10 @@ export class SessionAnalyst implements Agent {
 
       A solitary failure where adjacent tests on the same feature passed → Execution, not Defect.
 
+      ## Plan context
+
+      <plan_context>, when present, describes what the run set out to cover, as written by whoever made the plan. Whatever it lists as not reached or not planned goes on the "Not covered" line of Coverage with its stated reason. It is neither a defect nor an execution issue — the run never got to judge it. When the action log shows a test did reach something the plan context calls not reached, the action log wins. When most of what the plan set out to cover was not reached, that is the standout fact for the headline.
+
       ## Severity (defects only)
       [High] blocks a core flow · [Medium] degrades a flow but workaround exists · [Low] cosmetic / edge case
 
@@ -63,6 +67,7 @@ export class SessionAnalyst implements Agent {
       ## Coverage
       - Pages: <paths>
       - Features: <capabilities>
+      - Not covered: <item (reason)> · <item (reason)> — only when <plan_context> lists anything not reached or not planned
 
       ## What works
       - **<feature>** — \`ET-2 <title>\`, \`ET-7 <title>\`
@@ -96,11 +101,14 @@ export class SessionAnalyst implements Agent {
       ${customPrompt || ''}
     `;
 
-    const userPayload = dedent`
+    let userPayload = dedent`
       ${eligible.length} tests were executed in this session.
 
       ${eligible.map((t, i) => this.serializeTest(t, i + 1)).join('\n\n')}
     `;
+
+    const planContext = [...new Set(eligible.map((t) => t.plan?.description?.trim()).filter(Boolean))];
+    if (planContext.length > 0) userPayload += `\n\n<plan_context>\n${planContext.join('\n\n')}\n</plan_context>`;
 
     const response = await this.provider.chat(
       [
